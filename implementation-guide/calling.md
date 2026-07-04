@@ -95,7 +95,7 @@ Any rejected socket action emits `call:error` **back to the emitting socket only
 | `not_found` | `providerId` doesn't resolve to any `User`, **or** it resolves to a `User` whose `role` is not `"service_provider"` (e.g. targeting a regular `user` or an `admin`). Also fires from `call:offer`/`call:answer`/`call:ice-candidate`/`call:end` if `callId` isn't a live entry in the in-memory call registry (unknown id, or the call already ended/was removed). | `call:initiate`; relay handlers; `call:end` |
 | `provider_offline` | The target resolves to a real `service_provider`, but that user has no live socket connection per the presence map at the moment of `call:initiate`. Checked *after* `not_found`, *before* `busy`. | `call:initiate` |
 | `busy` | Either the caller **or** the target provider is already registered as a participant (caller or provider role) of any other live call in the in-memory registry — checked *after* `provider_offline`. Symmetric: it doesn't matter which of the two is the one already occupied. | `call:initiate` |
-| `insufficient_balance` | Caller's current `Wallet.balance` is less than the provider's **current** `ServiceProviderProfile.ratePerMinute` (read fresh at this exact moment, not cached) — i.e. the caller can't afford one full minute at today's rate. A rate of `0` always passes regardless of balance (including balance `0`). Checked last, after `busy`. | `call:initiate` |
+| `insufficient_balance` | Caller's current `Wallet.balance` is less than the provider's **current** rate **for the requested `callType`** — `ServiceProviderProfile.ratePerMinuteVideo` for a video call, `ratePerMinuteAudio` for an audio call (read fresh at this exact moment, not cached) — i.e. the caller can't afford one full minute at today's rate for that call type. A rate of `0` always passes regardless of balance (including balance `0`). Checked last, after `busy`. | `call:initiate` |
 | `forbidden` | `call:accept`/`call:reject`: the emitting socket's user id is not the `providerId` registered for that `callId`. Relay handlers (`call:offer`/`answer`/`ice-candidate`/`call:end`): the emitting socket's user id is neither the `callerId` nor `providerId` of that call — i.e. the call exists but you're not a participant of it (e.g. a third party guessing/reusing a `callId`). | `call:accept`, `call:reject`, relay handlers, `call:end` |
 
 Notes:
@@ -137,10 +137,10 @@ In every case the call is fully removed from the live registry and any pending r
 
 ## Rate snapshot (`ratePerMinuteSnapshot`)
 
-- Captured **once**, at the moment `call:initiate` succeeds, from the provider's `ServiceProviderProfile.ratePerMinute` at that instant.
-- It is stored on the `Call` document and **never updated again for that call**, even if the provider changes their rate via `PATCH /api/provider/rate` while the call is still `ringing` or `ongoing`.
+- Captured **once**, at the moment `call:initiate` succeeds, from the provider's `ServiceProviderProfile` at that instant — specifically the **rate matching the call's `callType`**: a `video` call snapshots `ratePerMinuteVideo`, an `audio` call snapshots `ratePerMinuteAudio`. The other call type's rate is irrelevant to this call.
+- It is stored on the `Call` document as a single `ratePerMinuteSnapshot` number and **never updated again for that call**, even if the provider changes their rates via `PATCH /api/provider/rate` while the call is still `ringing` or `ongoing`.
 - This is what a future "cost so far" UI (Phase 3 billing, not yet built) would multiply by elapsed minutes — but nothing today actually debits/credits the wallet during or after a call. See "What's NOT built yet."
-- The `insufficient_balance` check at initiate time compares the caller's wallet balance against the provider's rate **as read at that same moment** — i.e. the check and the snapshot are the same read, not two separate reads that could disagree.
+- The `insufficient_balance` check at initiate time compares the caller's wallet balance against that same call-type-specific rate **as read at that same moment** — i.e. the check and the snapshot are the same read, not two separate reads that could disagree.
 
 ## `callType`: audio vs video
 
@@ -157,8 +157,8 @@ Success — `200 OK`:
 ```json
 {
   "providers": [
-    { "id": "665f1a2b3c4d5e6f7a8b9c0d", "name": "Jane Provider", "ratePerMinute": 25, "online": true },
-    { "id": "665f1a2b3c4d5e6f7a8b9c0e", "name": "John Provider", "ratePerMinute": 0, "online": false }
+    { "id": "665f1a2b3c4d5e6f7a8b9c0d", "name": "Jane Provider", "ratePerMinuteAudio": 15, "ratePerMinuteVideo": 25, "online": true },
+    { "id": "665f1a2b3c4d5e6f7a8b9c0e", "name": "John Provider", "ratePerMinuteAudio": 0, "ratePerMinuteVideo": 0, "online": false }
   ]
 }
 ```
@@ -167,8 +167,11 @@ Success — `200 OK`:
 |---|---|---|
 | `id` | string | The provider's user id — this is the `providerId` you pass to `call:initiate`. |
 | `name` | string | `User.name`. |
-| `ratePerMinute` | number | Current rate from `ServiceProviderProfile`; `0` if the provider has never set one (never `null`/`undefined`). |
+| `ratePerMinuteAudio` | number | Current **audio** rate from `ServiceProviderProfile`; `0` if the provider has never set one (never `null`/`undefined`). |
+| `ratePerMinuteVideo` | number | Current **video** rate from `ServiceProviderProfile`; `0` if the provider has never set one (never `null`/`undefined`). |
 | `online` | boolean | **Computed live from the server's in-memory presence map at the exact moment the request is handled — not cached, not pushed.** |
+
+Pick the rate that matches the `callType` you intend to place: an `audio` call bills at `ratePerMinuteAudio`, a `video` call at `ratePerMinuteVideo`. That per-call-type rate is what gets locked into the call's `ratePerMinuteSnapshot` at initiate (see "Rate snapshot" below).
 
 Returns an entry for every account with `role: "service_provider"`, regardless of whether they've ever set a rate or ever connected a socket.
 

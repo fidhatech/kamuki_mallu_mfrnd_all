@@ -34,7 +34,7 @@ Success — `201 Created`:
 }
 ```
 
-Side effects: creates the `User`; creates a `Wallet` (balance 0) for role `user` or `service_provider`; additionally creates a `ServiceProviderProfile` (ratePerMinute 0) if role is `service_provider`. No token is returned from register — call login next.
+Side effects: creates the `User`; creates a `Wallet` (balance 0) for role `user` or `service_provider`; additionally creates a `ServiceProviderProfile` (`ratePerMinuteAudio` and `ratePerMinuteVideo` both 0) if role is `service_provider`. No token is returned from register — call login next.
 
 Errors:
 
@@ -106,7 +106,53 @@ Three roles, fixed at account creation: `admin`, `user`, `service_provider`.
 - **`POST /api/seed/topup` is the only way to add funds for testing right now.** There is no real payment/top-up flow.
 - Ledger transaction `type` enum currently includes `seed`, `topup`, `call_debit`, `call_credit` — the latter two exist in the schema for future phases but nothing in this phase writes them yet.
 
-There is no endpoint in this phase to read wallet balance or transaction history directly — the only way to observe a balance is the `wallet.balance` field returned inline by `POST /api/seed/user` / `POST /api/seed/topup` responses. A read endpoint for "my wallet" is not yet built; do not assume one exists.
+The authenticated balance and recent ledger are readable at rest via `GET /api/wallet` (see below) — that's the canonical "my wallet" read for a logged-in `user`/`service_provider`. The `wallet.balance` field returned inline by `POST /api/seed/user` / `POST /api/seed/topup` responses is dev-only out-of-band tooling and is not required to observe a balance.
+
+## Read wallet
+
+`GET /api/wallet`
+
+Auth: required (`requireAuth`), any role **that has a wallet** (`user` or `service_provider`). `admin` accounts have no wallet and get `404`.
+
+No request parameters, no pagination.
+
+Returns the caller's current balance plus their most recent ledger entries — always scoped internally by `req.user.id` from the JWT, so there is no way to read another user's wallet.
+
+Success — `200 OK`:
+
+```json
+{
+  "balance": 1200,
+  "transactions": [
+    {
+      "id": "665f1a2b3c4d5e6f7a8b9c1e",
+      "type": "topup",
+      "amount": 500,
+      "balanceAfter": 1200,
+      "reference": null,
+      "createdAt": "2026-07-04T12:34:56.000Z"
+    }
+  ]
+}
+```
+
+| Field | Type | Notes |
+|---|---|---|
+| `balance` | number (integer credits) | Current `Wallet.balance` at request time. |
+| `transactions` | array | Up to the **20 most recent** ledger entries, **newest first** (`createdAt` descending). Fewer than 20 (or empty) if the wallet has less history. |
+| `transactions[].id` | string | The `WalletTransaction` id. |
+| `transactions[].type` | string | One of `seed`, `topup`, `call_debit`, `call_credit`. |
+| `transactions[].amount` | number (integer, signed) | Positive for credits, negative for debits. |
+| `transactions[].balanceAfter` | number (integer credits) | Wallet balance snapshot immediately after this entry was applied. |
+| `transactions[].reference` | string \| null | Optional reference (e.g. a `callId` for `call_debit`/`call_credit`); `null` when none. |
+| `transactions[].createdAt` | string (ISO 8601) | When the entry was recorded. |
+
+Errors:
+
+| Status | When |
+|---|---|
+| 401 | Missing/invalid/expired token |
+| 404 | The account has **no wallet** — i.e. an `admin` account (only `user`/`service_provider` accounts have a wallet). Message: `"wallet not found"`. |
 
 ## Service provider rate
 
@@ -114,25 +160,30 @@ There is no endpoint in this phase to read wallet balance or transaction history
 
 Auth: required. Role required: `service_provider` only (`admin` and `user` get `403`).
 
+Rates are **split by call type**: a provider has a separate per-minute rate for audio calls and for video calls. Send whichever one(s) you want to change; the omitted field is left unchanged.
+
 Request body:
 
 | Field | Type | Required | Constraint |
 |---|---|---|---|
-| `ratePerMinute` | number | yes | Must be a finite number `>= 0`. Non-negative — a rate of `0` is valid (free calls), negative or non-numeric is rejected. |
+| `ratePerMinuteAudio` | number | conditional | Must be a finite number `>= 0`. A rate of `0` is valid (free audio calls); negative or non-numeric is rejected. |
+| `ratePerMinuteVideo` | number | conditional | Must be a finite number `>= 0`. A rate of `0` is valid (free video calls); negative or non-numeric is rejected. |
 
-Success — `200 OK`:
+**At least one of `ratePerMinuteAudio` / `ratePerMinuteVideo` is required.** A body with neither is rejected `400`. Any field you omit keeps its current stored value; any field you send is validated and updated.
+
+Success — `200 OK` (always returns **both** current rates, whichever you changed):
 
 ```json
-{ "ratePerMinute": 25 }
+{ "ratePerMinuteAudio": 15, "ratePerMinuteVideo": 25 }
 ```
 
-This is always the caller's **own** profile — scoped internally by `req.user.id` from the JWT, not by any ID in the body or URL. There is no way to pass another provider's ID and change their rate; the endpoint has no such parameter at all. Calling it before any rate has ever been set upserts a fresh `ServiceProviderProfile` (defaulting other fields).
+This is always the caller's **own** profile — scoped internally by `req.user.id` from the JWT, not by any ID in the body or URL. There is no way to pass another provider's ID and change their rate; the endpoint has no such parameter at all. Calling it before any rate has ever been set upserts a fresh `ServiceProviderProfile` (the field you didn't send defaults to `0`).
 
 Errors:
 
 | Status | When |
 |---|---|
-| 400 | `ratePerMinute` missing, not a number, `NaN`/`Infinity`, or negative |
+| 400 | Neither `ratePerMinuteAudio` nor `ratePerMinuteVideo` provided; or a provided value is not a number, `NaN`/`Infinity`, or negative |
 | 401 | Missing/invalid/expired token |
 | 403 | Authenticated but role is not `service_provider` |
 
@@ -150,14 +201,16 @@ Request body:
 | `password` | string | yes | Re-hashed and overwritten every call, even on an existing user. |
 | `name` | string | yes | Overwritten every call. |
 | `role` | string enum | yes | `admin`, `user`, or `service_provider` — **unlike register, admin is allowed here.** Overwritten every call — calling seed again with a different role on the same email changes that user's role. |
-| `ratePerMinute` | number | no | Only meaningful when `role` is `service_provider`; defaults to `0` if omitted on first creation. |
+| `ratePerMinuteAudio` | number | no | Only meaningful when `role` is `service_provider`; defaults to `0` if omitted on first creation. |
+| `ratePerMinuteVideo` | number | no | Only meaningful when `role` is `service_provider`; defaults to `0` if omitted on first creation. |
+| `ratePerMinute` | number | no | **Legacy convenience** — sets **both** `ratePerMinuteAudio` and `ratePerMinuteVideo` to this value. If you also send a specific `ratePerMinuteAudio`/`ratePerMinuteVideo`, that specific field wins for that call type. Only meaningful when `role` is `service_provider`. |
 | `initialBalance` | integer | no | Credits to add via the wallet ledger. Omit entirely to leave the wallet untouched on an existing user. |
 
 **Upsert semantics (by email, case-insensitive):**
 - If no user with that email exists: creates the `User`, a `Wallet` (for `user`/`service_provider` roles), and a `ServiceProviderProfile` (for `service_provider`) — returns `201`.
 - If a user with that email already exists: updates `name`, `role`, and `password` (re-hashed) in place — returns `200`. No new documents are created for the identity itself.
 - **`initialBalance` is additive through the ledger every time, never an overwrite.** Calling with `{ "initialBalance": 1000 }` twice against the same email yields a final balance of **2000**, not 1000 — each call inserts a new `seed`-type ledger row and increments `Wallet.balance` by that amount. Omitting `initialBalance` on a repeat call leaves the existing balance untouched (no zero-amount transaction is recorded).
-- `admin` role never gets a `Wallet` or `ServiceProviderProfile`, regardless of `ratePerMinute`/`initialBalance` being passed — those fields are silently ignored for `admin`.
+- `admin` role never gets a `Wallet` or `ServiceProviderProfile`, regardless of any rate field / `initialBalance` being passed — those fields are silently ignored for `admin`.
 
 Success response shape (`200` or `201`, same shape either way):
 
@@ -219,9 +272,9 @@ Errors:
 | 200 | Success — read or update (login, rate update, existing-user seed upsert, topup) |
 | 201 | Success — new resource created (register, first-time seed user) |
 | 400 | Request validation failed (bad/missing field, bad enum value, non-integer amount, negative rate, zero amount) |
-| 401 | No/invalid/expired JWT — applies to `requireAuth`-protected routes (currently only `/api/provider/rate`), and to login with wrong credentials |
+| 401 | No/invalid/expired JWT — applies to `requireAuth`-protected routes (e.g. `/api/provider/rate`, `GET /api/wallet`), and to login with wrong credentials |
 | 403 | Authenticated, but the caller's role isn't allowed on this route (RBAC failure) |
-| 404 | Referenced resource not found by email/id — currently only `/api/seed/topup` with an unknown email |
+| 404 | Referenced resource not found — `/api/seed/topup` with an unknown email, or `GET /api/wallet` for an account with no wallet (an `admin`) |
 | 409 | Conflict — register with an email that's already taken (register never upserts; only seed does) |
 | 422 | Reserved for "insufficient balance" inside `walletService.applyTransaction` (a debit that would take balance negative). **Not reachable from any route in this phase** — nothing in Phase 1 debits a wallet through an HTTP endpoint. It will start appearing once the billing engine (Phase 3) adds a debit-triggering endpoint. Don't build error handling for it yet against a real route, but don't be surprised if it appears later without a doc update lag. |
 | 500 | Unhandled server error (e.g. missing `JWT_SECRET` env var, DB failure) |
@@ -240,7 +293,7 @@ Error response body shape (all non-2xx responses):
 - **`passwordHash` is never returned** in any response from any endpoint (register, login, or seed) — the schema marks it `select: false` and controllers only ever project safe fields (`id`, `email`, `name`, `role`). Never expect a password or hash field in a response body.
 - **No PATCH/PUT on the user identity** — there's no endpoint for a logged-in user to change their own name, email, or password in this phase.
 - **No "get current user" / `/me` endpoint** — after login, the frontend must hold onto the `user` object returned by the login response itself (or decode the JWT payload for `id`/`role`) since there is nowhere to re-fetch it.
-- **Rate can be zero** — `ratePerMinute: 0` is a valid, accepted value (means free), not treated as "unset."
+- **Rate can be zero** — `ratePerMinuteAudio: 0` / `ratePerMinuteVideo: 0` is a valid, accepted value (means free for that call type), not treated as "unset."
 - **Seed role changes are real** — calling `/api/seed/user` on an existing email with a different `role` actually changes that user's role in the DB. This is fine for test tooching but don't call it against an email a real test session is depending on having a stable role.
 - **`initialBalance: 0` or omitted are different from a positive value** but both result in "no seed transaction recorded" — `0` is falsy so the `if (initialBalance)` check in the controller skips creating a ledger row even though `0` passed `Number.isInteger` validation. Practically: passing `0` behaves identically to omitting the field.
 
@@ -253,6 +306,5 @@ Do not build frontend flows that assume these exist — none of them are impleme
 - **Real payment top-up or withdrawal** — no payment provider integration. `POST /api/seed/topup` (dev-only, disabled in production) is the only way to add funds right now.
 - **Refresh tokens / token revocation / logout** — a single 30-day JWT is the entire session model. No refresh endpoint, no server-side session invalidation.
 - **Admin dashboard endpoints** — the `admin` role exists in the schema and is seedable via `/api/seed/user`, but no admin-only management routes exist (no user list, no manual balance adjustment, no moderation).
-- **Wallet read endpoints** — no "get my balance" or "get my transaction history" endpoint for a logged-in user. Balance is only visible via seed/topup responses in this phase.
-- **Profile fields beyond rate** — `ServiceProviderProfile` only has `ratePerMinute` today; no bio, photos, availability, categories, or ratings yet.
+- **Profile fields beyond rate** — `ServiceProviderProfile` only has `ratePerMinuteAudio` and `ratePerMinuteVideo` today; no bio, photos, availability, categories, or ratings yet.
 - **OAuth / MFA / password reset** — email+password only, no forgot-password flow.

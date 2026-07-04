@@ -29,7 +29,7 @@ Once a call is `ongoing` and the provider's rate is greater than 0, the server b
 
 - **Caller UI:** show a running "cost so far" and/or "balance remaining." Cost so far = `minutesBilled × ratePerMinuteSnapshot` (the rate you locked at call start — see below); balance remaining = `callerBalance` straight off the event. You do not need to compute the debit yourself — `callerBalance` is authoritative.
 - **Provider UI:** you also receive every tick. `minutesBilled` lets you show elapsed billed minutes / earnings so far (your earnings this call = `minutesBilled × ratePerMinuteSnapshot`, since you're credited the same amount the caller is debited). `callerBalance` is the **caller's** remaining balance — surface it if useful (e.g. warn "caller is running low" as it approaches the rate), so the provider isn't surprised when the call force-ends.
-- Treat each tick as the single source of truth for balance during a call. There is **no `GET` wallet-balance endpoint** (see "What's NOT built yet") — `call:billing-tick` is the only in-call balance visibility the API gives you.
+- Treat each tick as the live source of truth for balance **during** a call. There is now a `GET /api/wallet` endpoint (see `auth-and-wallet.md`) for reading a balance at rest — but it is not pushed and does not update mid-tick, so during an active call `call:billing-tick` remains the authoritative real-time balance. Use `GET /api/wallet` for a home/wallet screen outside a call (or to refresh after one ends); use `call:billing-tick` for the live in-call number.
 
 ## Billing timing — completed minutes only
 
@@ -82,7 +82,7 @@ Both happen together or neither does (server-side Mongo transaction) — there i
 
 ## `ratePerMinuteSnapshot` — locked at call start
 
-As `calling.md` already states, the rate is captured **once** when `call:initiate` succeeds and is **never changed for that call**, even if the provider updates their rate via `PATCH /api/provider/rate` mid-call. Consequences for the billing UI:
+As `calling.md` already states, the rate is captured **once** when `call:initiate` succeeds and is **never changed for that call**, even if the provider updates their rates via `PATCH /api/provider/rate` mid-call. The captured value is the provider's **rate for this call's `callType`** — a video call locks in `ratePerMinuteVideo`, an audio call locks in `ratePerMinuteAudio` — and that single snapshot is exactly what's debited from the caller (and credited to the provider) each completed minute. Consequences for the billing UI:
 
 - Every minute of a given call is billed at the **same** rate — the one in effect when the call started.
 - **Total charged = `minutesBilled × (the rate shown at call start)`.** You can rely on this arithmetic; a mid-call rate change does not retroactively (or prospectively) affect the ongoing call.
@@ -100,8 +100,7 @@ If the backend process restarts mid-call:
 
 Do not build frontend flows that assume these exist — none are implemented as of Phase 3:
 
-- **No `GET` wallet-balance endpoint.** The **only** in-app way to observe a balance is `callerBalance` on `call:billing-tick` **during a paid call**. Outside a call — and for the provider's own earnings balance — there is still no read endpoint; balances are otherwise only visible via the dev-only `POST /api/seed/user` / `POST /api/seed/topup` responses (out-of-band test tooling, disabled in production — see `auth-and-wallet.md`). This is a real gap: you cannot show a user their balance on a home/wallet screen yet.
-- **No transaction-history endpoint.** Every billed minute writes a `call_debit`/`call_credit` ledger row server-side (referenced by `callId`), but nothing exposes those rows to a client. No "call cost history" / "earnings history" screen can be built against this API yet.
+- **No call-scoped cost/earnings read.** Balance at rest is now readable via `GET /api/wallet` (see `auth-and-wallet.md`), which returns the current balance plus the 20 most recent ledger entries (including `call_debit`/`call_credit` rows, each referencing its `callId`). But there is no endpoint that aggregates a *single call's* total cost/earnings, and the wallet read is capped at the last 20 entries — so a full "call cost history" / "earnings history" screen still can't be built purely against this API. `callerBalance` on `call:billing-tick` remains the only live in-call balance.
 - **No withdrawal / cash-out of provider earnings.** Providers accumulate credits but there is no endpoint to convert them to real money or withdraw them.
 - **No call-history / call-list endpoint.** As in Phase 2, there's still no `GET` for past or in-progress `Call` records (`minutesBilled`, `endReason`, etc. live only on the server-side `Call` document). The only way a client learns about a call is by being a live socket participant while it happens.
 - **No partial-minute / pro-rated billing.** Billing is whole completed minutes only; the trailing partial minute is always free. There are no per-second charges and no rounding config.
