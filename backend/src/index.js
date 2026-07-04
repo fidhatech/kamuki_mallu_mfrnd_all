@@ -1,6 +1,7 @@
 import express from "express";
 import dotenv from "dotenv";
 import cors from "cors";
+import http from "node:http";
 import swaggerUi from "swagger-ui-express";
 
 import swaggerSpec from "./config/swagger.js";
@@ -10,6 +11,7 @@ import appLogger from "./utils/appLogger.js";
 import { asciiLogger } from "./utils/asciiLogger.js";
 import apiRoutes from "./routes/index.js";
 import seedRoutes from "./routes/seed.route.js";
+import { initRealtime } from "./realtime/index.js";
 
 const startServer = async () => {
   // Load environment variables from .env file
@@ -55,10 +57,13 @@ const startServer = async () => {
     });
   });
 
+  const httpServer = http.createServer(app);
+  initRealtime(httpServer);
+
   // --- Connect DB and Start Server ---
   try {
     await connectDB();
-    app.listen(PORT, () => {
+    httpServer.listen(PORT, () => {
       appLogger.info(`Server listening on http://localhost:${PORT}`, 'SERVER');
       appLogger.info(`API documentation available at http://localhost:${PORT}/api-docs`, 'SERVER');
     });
