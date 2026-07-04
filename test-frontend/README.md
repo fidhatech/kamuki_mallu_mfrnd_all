@@ -12,8 +12,14 @@ npm install
 npm run dev        # http://localhost:3001
 ```
 
-Point it at your backend from the **endpoint** field in the top bar
-(default `http://localhost:3000`). The API/socket status dots go green when the
+Point it at your backend two ways (runtime override wins):
+
+- **Env** — set `NEXT_PUBLIC_API_BASE_URL` (copy `.env.example` → `.env.local`).
+  This becomes the default endpoint, baked in at build time.
+- **Runtime** — the **endpoint** field in the top bar; saved to `localStorage`
+  and overrides the env default per-browser.
+
+Default is `http://localhost:3000`. The API/socket status dots go green when the
 backend is reachable.
 
 ## Place a real billed call (two tabs)

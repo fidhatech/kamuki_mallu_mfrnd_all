@@ -9,7 +9,15 @@ const BASE_KEY = "fidha.baseUrl";
 const TOKEN_KEY = "fidha.token";
 const USER_KEY = "fidha.user";
 
-export const DEFAULT_BASE = "http://localhost:3000";
+const stripTrailingSlashes = (url: string) => url.replace(/\/+$/, "");
+
+// Deployment default: NEXT_PUBLIC_API_BASE_URL (inlined at build time),
+// falling back to localhost. A runtime override saved from the TopBar
+// (localStorage) still wins over both.
+const ENV_BASE = process.env.NEXT_PUBLIC_API_BASE_URL;
+export const DEFAULT_BASE = ENV_BASE
+  ? stripTrailingSlashes(ENV_BASE)
+  : "http://localhost:3000";
 
 export function getBaseUrl(): string {
   if (typeof window === "undefined") return DEFAULT_BASE;
@@ -17,7 +25,7 @@ export function getBaseUrl(): string {
 }
 
 export function setBaseUrl(url: string) {
-  localStorage.setItem(BASE_KEY, url.replace(/\/+$/, ""));
+  localStorage.setItem(BASE_KEY, stripTrailingSlashes(url));
 }
 
 export function getToken(): string | null {
