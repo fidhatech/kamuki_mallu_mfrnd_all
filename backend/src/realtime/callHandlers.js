@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import Call from "../models/Call.js";
 import ServiceProviderProfile from "../models/ServiceProviderProfile.js";
 import Wallet from "../models/Wallet.js";
@@ -8,15 +9,69 @@ import {
   getCall,
   removeCall,
   setTimeoutHandle,
+  setBillingInterval,
   setStatus,
   isUserBusy,
   findCallByUser,
 } from "./callRegistry.js";
+import { applyTransaction } from "../services/walletService.js";
+import { AppError } from "../utils/AppError.js";
+import appLogger from "../utils/appLogger.js";
 
 const RING_TIMEOUT_MS = Number(process.env.RING_TIMEOUT_MS) || 30_000;
+const BILLING_TICK_MS = Number(process.env.BILLING_TICK_MS) || 60_000;
 
 const emitError = (socket, code, message) => {
   socket.emit("call:error", { code, message });
+};
+
+const endCall = async (io, callId, entry, reason) => {
+  clearTimeout(entry.timeoutHandle);
+  clearInterval(entry.billingIntervalHandle);
+  await Call.findByIdAndUpdate(callId, { status: "ended", endReason: reason, endedAt: new Date() });
+  io.to(getSocketId(entry.callerId)).emit("call:ended", { callId, reason });
+  io.to(getSocketId(entry.providerId)).emit("call:ended", { callId, reason });
+  removeCall(callId);
+};
+
+const billOneMinute = async (io, callId, callerId, providerId, rate) => {
+  const entry = getCall(callId);
+  if (!entry || entry.status !== "ongoing") return;
+
+  const session = await mongoose.startSession();
+  let insufficientBalance = false;
+
+  try {
+    await session.withTransaction(async () => {
+      await applyTransaction(callerId, "call_debit", -rate, callId, session);
+      await applyTransaction(providerId, "call_credit", rate, callId, session);
+    });
+  } catch (err) {
+    if (err instanceof AppError && err.status === 422) {
+      insufficientBalance = true;
+    } else {
+      await session.endSession();
+      appLogger.error("Billing tick failed", "BILLING", err);
+      return;
+    }
+  }
+
+  await session.endSession();
+
+  if (insufficientBalance) {
+    return endCall(io, callId, entry, "insufficient_balance");
+  }
+
+  const call = await Call.findByIdAndUpdate(
+    callId,
+    { $inc: { minutesBilled: 1 } },
+    { returnDocument: "after" }
+  );
+  const wallet = await Wallet.findOne({ userId: callerId });
+
+  const tickPayload = { callId, minutesBilled: call.minutesBilled, callerBalance: wallet.balance };
+  io.to(getSocketId(callerId)).emit("call:billing-tick", tickPayload);
+  io.to(getSocketId(providerId)).emit("call:billing-tick", tickPayload);
 };
 
 export const registerCallHandlers = (io, socket) => {
@@ -95,10 +150,22 @@ export const registerCallHandlers = (io, socket) => {
 
     clearTimeout(entry.timeoutHandle);
     setStatus(callId, "ongoing");
-    await Call.findByIdAndUpdate(callId, { status: "ongoing", startedAt: new Date() });
+    const call = await Call.findByIdAndUpdate(
+      callId,
+      { status: "ongoing", startedAt: new Date() },
+      { returnDocument: "after" }
+    );
 
     io.to(getSocketId(entry.callerId)).emit("call:accepted", { callId });
     io.to(getSocketId(entry.providerId)).emit("call:accepted", { callId });
+
+    if (call.ratePerMinuteSnapshot > 0) {
+      const handle = setInterval(
+        () => billOneMinute(io, callId, entry.callerId, entry.providerId, call.ratePerMinuteSnapshot),
+        BILLING_TICK_MS
+      );
+      setBillingInterval(callId, handle);
+    }
   });
 
   socket.on("call:reject", async ({ callId }) => {
@@ -138,12 +205,7 @@ export const registerCallHandlers = (io, socket) => {
       return emitError(socket, "forbidden", "not a participant of this call");
     }
 
-    clearTimeout(entry.timeoutHandle);
-    await Call.findByIdAndUpdate(callId, { status: "ended", endedAt: new Date() });
-
-    const otherUserId = entry.callerId === userId ? entry.providerId : entry.callerId;
-    io.to(getSocketId(otherUserId)).emit("call:ended", { callId });
-    removeCall(callId);
+    await endCall(io, callId, entry, "ended_by_participant");
   });
 
   socket.on("disconnect", async () => {
@@ -151,18 +213,16 @@ export const registerCallHandlers = (io, socket) => {
     if (!found) return;
 
     const { callId, entry } = found;
-    clearTimeout(entry.timeoutHandle);
-    const otherUserId = entry.callerId === userId ? entry.providerId : entry.callerId;
 
     if (entry.status === "ringing") {
+      clearTimeout(entry.timeoutHandle);
       const isCaller = entry.callerId === userId;
+      const otherUserId = isCaller ? entry.providerId : entry.callerId;
       await Call.findByIdAndUpdate(callId, { status: isCaller ? "cancelled" : "missed" });
       io.to(getSocketId(otherUserId)).emit(isCaller ? "call:cancelled" : "call:missed", { callId });
+      removeCall(callId);
     } else {
-      await Call.findByIdAndUpdate(callId, { status: "ended", endedAt: new Date() });
-      io.to(getSocketId(otherUserId)).emit("call:ended", { callId });
+      await endCall(io, callId, entry, "ended_by_participant");
     }
-
-    removeCall(callId);
   });
 };

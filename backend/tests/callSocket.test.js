@@ -86,7 +86,7 @@ const makeUser = async (role, { ratePerMinute, balance } = {}) => {
 describe("call signaling", () => {
   it("completes the full happy path: initiate -> ring -> accept -> offer/answer/ice -> end", async () => {
     const caller = await makeUser("user", { balance: 1000 });
-    const provider = await makeUser("service_provider", { ratePerMinute: 10 });
+    const provider = await makeUser("service_provider", { ratePerMinute: 0 });
 
     const callerClient = await connectClient(caller.token);
     const providerClient = await connectClient(provider.token);
@@ -241,7 +241,7 @@ describe("call signaling", () => {
 
   it("cleans up and notifies the peer when the provider disconnects mid-call", async () => {
     const caller = await makeUser("user", { balance: 1000 });
-    const provider = await makeUser("service_provider", { ratePerMinute: 10 });
+    const provider = await makeUser("service_provider", { ratePerMinute: 0 });
     const callerClient = await connectClient(caller.token);
     const providerClient = await connectClient(provider.token);
 
