@@ -6,6 +6,7 @@ export const registerCall = (callId, { callerId, providerId }) => {
     providerId: providerId.toString(),
     status: "ringing",
     timeoutHandle: null,
+    billingIntervalHandle: null,
   });
 };
 
@@ -18,6 +19,11 @@ export const removeCall = (callId) => {
 export const setTimeoutHandle = (callId, handle) => {
   const entry = activeCalls.get(callId);
   if (entry) entry.timeoutHandle = handle;
+};
+
+export const setBillingInterval = (callId, handle) => {
+  const entry = activeCalls.get(callId);
+  if (entry) entry.billingIntervalHandle = handle;
 };
 
 export const setStatus = (callId, status) => {
