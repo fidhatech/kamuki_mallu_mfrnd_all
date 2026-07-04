@@ -12,6 +12,7 @@ import { asciiLogger } from "./utils/asciiLogger.js";
 import apiRoutes from "./routes/index.js";
 import seedRoutes from "./routes/seed.route.js";
 import { initRealtime } from "./realtime/index.js";
+import { reconcileStaleCalls } from "./services/callReconciliationService.js";
 
 const startServer = async () => {
   // Load environment variables from .env file
@@ -60,9 +61,18 @@ const startServer = async () => {
   const httpServer = http.createServer(app);
   initRealtime(httpServer);
 
-  // --- Connect DB and Start Server ---
+  // --- Connect DB, Reconcile Stale State, and Start Server ---
   try {
     await connectDB();
+
+    const { missedRinging, endedOngoing } = await reconcileStaleCalls();
+    if (missedRinging || endedOngoing) {
+      appLogger.info(
+        `Reconciled stale calls on startup: ${missedRinging} marked missed, ${endedOngoing} marked ended`,
+        'SERVER'
+      );
+    }
+
     httpServer.listen(PORT, () => {
       appLogger.info(`Server listening on http://localhost:${PORT}`, 'SERVER');
       appLogger.info(`API documentation available at http://localhost:${PORT}/api-docs`, 'SERVER');
