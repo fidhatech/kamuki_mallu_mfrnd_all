@@ -1,36 +1,43 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Fidha Switchboard — API test console
 
-## Getting Started
+An operator console for exercising the Fidha backend end to end: auth, wallet,
+provider directory, live WebRTC audio/video calls, and per-minute billing.
 
-First, run the development server:
+## Run it
+
+The backend runs on port **3000**, so this app runs on **3001**.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev        # http://localhost:3001
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Point it at your backend from the **endpoint** field in the top bar
+(default `http://localhost:3000`). The API/socket status dots go green when the
+backend is reachable.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Place a real billed call (two tabs)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Each browser tab holds one login (token in `sessionStorage`), so two tabs are
+two parties.
 
-## Learn More
+1. On the sign-in screen, **Seed test lines**: create a `user` (with an initial
+   balance) and a `service_provider` (with a rate/min).
+2. **Tab A** — sign in as the provider. Leave it open so they show `online` in
+   the directory (presence = live socket).
+3. **Tab B** — sign in as the user, pick the provider from the directory, and
+   place an **audio** or **video** call.
+4. Accept in Tab A. The **billing meter** ticks once per minute — the caller's
+   balance drains, the provider's earnings rise, and every socket event streams
+   in the right rail.
 
-To learn more about Next.js, take a look at the following resources:
+> Per-minute billing needs the backend pointed at a **replica-set** Mongo
+> (transactions). Without it, calls connect but never bill. Set `TURN_SECRET` /
+> `TURN_HOST` on the backend for calls to traverse NATs.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## What it exercises
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`POST /api/auth/register` · `POST /api/auth/login` · `PATCH /api/provider/rate` ·
+`GET /api/providers` · `GET /api/turn-credentials` · `POST /api/seed/user` ·
+`POST /api/seed/topup` · the full `call:*` socket lifecycle and
+`call:billing-tick`.
