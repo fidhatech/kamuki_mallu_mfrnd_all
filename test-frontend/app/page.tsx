@@ -45,9 +45,13 @@ export default function Home() {
             <AuthGate onAuthed={setUser} />
           </main>
         ) : (
-          <main className="flex-1 p-5">
-            <div className="grid h-full gap-5 lg:grid-cols-[300px_minmax(0,1fr)_360px]">
-              <div>
+          <main className="flex-1 p-4 sm:p-5">
+            <div className="grid h-full gap-4 sm:gap-5 lg:grid-cols-[300px_minmax(0,1fr)_360px]">
+              {/* Workspace leads on mobile; the rail sits left on desktop. */}
+              <div className="order-1 lg:order-2 lg:col-start-2">
+                <Workspace user={user} sb={sb} balance={balance} />
+              </div>
+              <div className="order-2 lg:order-1 lg:col-start-1 lg:row-start-1">
                 <LineRail
                   user={user}
                   balance={balance}
@@ -58,10 +62,7 @@ export default function Home() {
                   }}
                 />
               </div>
-              <div>
-                <Workspace user={user} sb={sb} balance={balance} />
-              </div>
-              <div className="min-h-[520px] lg:h-[calc(100vh-116px)]">
+              <div className="order-3 min-h-[440px] lg:order-3 lg:col-start-3 lg:row-start-1 lg:h-[calc(100vh-116px)] lg:min-h-0">
                 <EventLog log={sb.log} onClear={sb.clearLog} />
               </div>
             </div>

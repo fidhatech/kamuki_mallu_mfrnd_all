@@ -39,11 +39,11 @@ export function AuthGate({ onAuthed }: { onAuthed: (u: SessionUser) => void }) {
   };
 
   return (
-    <div className="mx-auto grid max-w-5xl gap-6 px-5 py-10 md:grid-cols-[1.1fr_1fr]">
+    <div className="mx-auto grid max-w-5xl gap-6 px-4 py-8 sm:px-5 sm:py-10 md:grid-cols-[1.1fr_1fr]">
       <div>
         <Eyebrow>Operator sign-in</Eyebrow>
         <h1
-          className="mt-3 text-4xl font-semibold leading-[1.05] tracking-tight text-ink"
+          className="mt-3 text-3xl font-semibold leading-[1.05] tracking-tight text-ink sm:text-4xl"
           style={{ letterSpacing: "-0.02em" }}
         >
           Patch into a line.

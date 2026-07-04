@@ -73,7 +73,7 @@ function Directory({ user, sb }: { user: SessionUser; sb: Switchboard }) {
           {callable.map((p) => (
             <li
               key={p.id}
-              className="flex items-center justify-between py-3 first:pt-0 last:pb-0"
+              className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="flex items-center gap-3">
                 <StatusDot state={p.online ? "live" : "off"} />
@@ -92,6 +92,7 @@ function Directory({ user, sb }: { user: SessionUser; sb: Switchboard }) {
                   tone="ghost"
                   disabled={!p.online}
                   onClick={() => sb.initiate(p.id, "audio")}
+                  className="flex-1 sm:flex-none"
                 >
                   Audio · {p.ratePerMinuteAudio}
                 </Btn>
@@ -99,6 +100,7 @@ function Directory({ user, sb }: { user: SessionUser; sb: Switchboard }) {
                   tone="teal"
                   disabled={!p.online}
                   onClick={() => sb.initiate(p.id, "video")}
+                  className="flex-1 sm:flex-none"
                 >
                   Video · {p.ratePerMinuteVideo}
                 </Btn>
@@ -289,7 +291,7 @@ function BillingMeter({
           <div className="eyebrow mb-1">Minutes billed</div>
           <div
             key={lastTickAt}
-            className={`data meter-flash text-5xl ${debitTone}`}
+            className={`data meter-flash text-4xl sm:text-5xl ${debitTone}`}
             style={{ fontVariantNumeric: "tabular-nums" }}
           >
             {String(minutesBilled).padStart(2, "0")}
@@ -299,7 +301,7 @@ function BillingMeter({
           <div className="eyebrow mb-1">
             {role === "provider" ? "Caller balance" : "Line balance"}
           </div>
-          <div className="data text-5xl text-ink">
+          <div className="data text-4xl text-ink sm:text-5xl">
             {balance === null ? "—" : balance.toLocaleString()}
           </div>
         </div>
