@@ -193,6 +193,7 @@ function ActiveCall({
   }, []);
 
   const isVideo = sb.call.callType === "video";
+  const hasLocalVideo = !!sb.localStream?.getVideoTracks().length;
   const secWithinMinute = elapsed % 60;
   const shownBalance = sb.liveBalance ?? balance;
   const mm = String(Math.floor(elapsed / 60)).padStart(2, "0");
@@ -245,6 +246,13 @@ function ActiveCall({
               <span className="eyebrow absolute left-2 top-2 bg-bg/70 px-1.5 py-0.5">
                 you
               </span>
+              {!hasLocalVideo && (
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <span className="data text-xs text-dim">
+                    no camera · audio only
+                  </span>
+                </div>
+              )}
             </div>
           )}
         </div>

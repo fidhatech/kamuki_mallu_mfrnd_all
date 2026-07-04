@@ -7,8 +7,10 @@ import { StatusDot } from "./ui";
 
 export function TopBar({
   socket,
+  identity,
 }: {
   socket?: { connected: boolean; error: string | null };
+  identity?: { name: string; onSignOut: () => void };
 }) {
   const [base, setBase] = useState("");
   const [apiUp, setApiUp] = useState<boolean | null>(null);
@@ -101,6 +103,21 @@ export function TopBar({
             <span className="eyebrow">
               socket {socket.connected ? "live" : "off"}
             </span>
+          </div>
+        )}
+
+        {identity && (
+          <div className="flex items-center gap-2">
+            <span className="data hidden max-w-[28vw] truncate text-xs text-dim sm:inline">
+              {identity.name}
+            </span>
+            <button
+              onClick={identity.onSignOut}
+              className="border border-line px-2.5 py-1 text-xs text-ink hover:border-alert hover:text-alert"
+              style={{ borderRadius: 3 }}
+            >
+              sign out
+            </button>
           </div>
         )}
       </div>

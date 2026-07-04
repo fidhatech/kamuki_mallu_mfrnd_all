@@ -112,9 +112,47 @@ export function useSwitchboard(user: SessionUser | null): Switchboard {
     setLiveBalance(null);
   }, [teardownMedia]);
 
+  // Capture local media, degrading gracefully: video call with no camera
+  // falls back to audio-only; no devices at all falls back to receive-only.
+  const acquireLocalMedia = useCallback(
+    async (wantVideo: boolean): Promise<MediaStream | null> => {
+      const attempts: MediaStreamConstraints[] = wantVideo
+        ? [{ audio: true, video: true }, { audio: true, video: false }]
+        : [{ audio: true, video: false }];
+      for (const constraints of attempts) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia(constraints);
+          if (wantVideo && !constraints.video) {
+            addLog(
+              "info",
+              "No camera — sending audio only",
+              "you'll still receive the peer's video",
+            );
+          }
+          return stream;
+        } catch {
+          /* try the next, less demanding constraint set */
+        }
+      }
+      addLog(
+        "info",
+        "No mic or camera — receive-only",
+        "you'll still see/hear the peer",
+      );
+      return null;
+    },
+    [addLog],
+  );
+
   // Build the RTCPeerConnection, wire relay + media. Returns the pc.
+  // The caller (offerer) adds receive-only transceivers for any track kind it
+  // can't send, so the SDP still carries those m-lines and it receives them.
   const buildPeer = useCallback(
-    async (callId: string, callType: CallType) => {
+    async (
+      callId: string,
+      callType: CallType,
+      role: "caller" | "answerer",
+    ) => {
       let iceServers: IceServer[] = [
         { urls: "stun:stun.l.google.com:19302" },
       ];
@@ -133,14 +171,6 @@ export function useSwitchboard(user: SessionUser | null): Switchboard {
       const pc = new RTCPeerConnection({ iceServers });
       pcRef.current = pc;
 
-      const media = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-        video: callType === "video",
-      });
-      localStreamRef.current = media;
-      setLocalStream(media);
-      media.getTracks().forEach((track) => pc.addTrack(track, media));
-
       const remote = new MediaStream();
       setRemoteStream(remote);
       pc.ontrack = (ev) => {
@@ -156,9 +186,26 @@ export function useSwitchboard(user: SessionUser | null): Switchboard {
         }
       };
 
+      const wantVideo = callType === "video";
+      const media = await acquireLocalMedia(wantVideo);
+      if (media) {
+        localStreamRef.current = media;
+        setLocalStream(media);
+        media.getTracks().forEach((track) => pc.addTrack(track, media));
+      }
+
+      if (role === "caller") {
+        const haveAudio = !!media?.getAudioTracks().length;
+        const haveVideo = !!media?.getVideoTracks().length;
+        if (!haveAudio) pc.addTransceiver("audio", { direction: "recvonly" });
+        if (wantVideo && !haveVideo) {
+          pc.addTransceiver("video", { direction: "recvonly" });
+        }
+      }
+
       return pc;
     },
-    [addLog],
+    [addLog, acquireLocalMedia],
   );
 
   const flushIce = useCallback(async () => {
@@ -230,7 +277,7 @@ export function useSwitchboard(user: SessionUser | null): Switchboard {
       // The caller is the WebRTC offerer.
       if (cur.role === "caller" && cur.callType) {
         try {
-          const pc = await buildPeer(p.callId, cur.callType);
+          const pc = await buildPeer(p.callId, cur.callType, "caller");
           const offer = await pc.createOffer();
           await pc.setLocalDescription(offer);
           socket.emit("call:offer", { callId: p.callId, payload: offer });
@@ -248,7 +295,7 @@ export function useSwitchboard(user: SessionUser | null): Switchboard {
         const cur = callRef.current;
         if (!cur.callType) return;
         try {
-          const pc = await buildPeer(p.callId, cur.callType);
+          const pc = await buildPeer(p.callId, cur.callType, "answerer");
           await pc.setRemoteDescription(p.payload);
           await flushIce();
           const answer = await pc.createAnswer();

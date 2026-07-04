@@ -6,7 +6,7 @@ import { EventLog } from "../components/EventLog";
 import { LineRail } from "../components/LineRail";
 import { TopBar } from "../components/TopBar";
 import { Workspace } from "../components/Workspace";
-import { getUser } from "../lib/session";
+import { clearSession, getUser } from "../lib/session";
 import type { SessionUser } from "../lib/types";
 import { useSwitchboard } from "../lib/useSwitchboard";
 
@@ -37,6 +37,18 @@ export default function Home() {
         <TopBar
           socket={
             user ? { connected: sb.connected, error: sb.socketError } : undefined
+          }
+          identity={
+            user
+              ? {
+                  name: user.name,
+                  onSignOut: () => {
+                    clearSession();
+                    setUser(null);
+                    setManualBalance(null);
+                  },
+                }
+              : undefined
           }
         />
 
