@@ -966,7 +966,7 @@ describe("call signaling", () => {
     callerClient.close();
   });
 
-  it("notifies the provider as missed when the caller disconnects while ringing", async () => {
+  it("notifies the provider as cancelled when the caller disconnects while ringing", async () => {
     const caller = await makeUser("user", { balance: 1000 });
     const provider = await makeUser("service_provider", { ratePerMinute: 10 });
     const callerClient = await connectClient(caller.token);
@@ -976,12 +976,12 @@ describe("call signaling", () => {
     callerClient.emit("call:initiate", { providerId: provider.id, callType: "audio" });
     const ring = await ringPromise;
 
-    const missedPromise = waitFor(providerClient, "call:missed");
+    const cancelledPromise = waitFor(providerClient, "call:cancelled");
     callerClient.close();
-    await missedPromise;
+    await cancelledPromise;
 
     const call = await Call.findById(ring.callId);
-    expect(call.status).toBe("missed");
+    expect(call.status).toBe("cancelled");
 
     providerClient.close();
   });
