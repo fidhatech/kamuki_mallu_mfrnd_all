@@ -12,6 +12,11 @@ const callSchema = new mongoose.Schema(
       default: "ringing",
     },
     ratePerMinuteSnapshot: { type: Number, required: true, min: 0 },
+    minutesBilled: { type: Number, default: 0 },
+    endReason: {
+      type: String,
+      enum: ["ended_by_participant", "insufficient_balance", "server_restart"],
+    },
     startedAt: { type: Date },
     endedAt: { type: Date },
   },

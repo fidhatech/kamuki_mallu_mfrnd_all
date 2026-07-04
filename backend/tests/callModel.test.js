@@ -67,4 +67,38 @@ describe("Call", () => {
     expect(call.startedAt.getTime()).toBe(now.getTime());
     expect(call.endedAt.getTime()).toBe(now.getTime());
   });
+
+  it("defaults minutesBilled to 0", async () => {
+    const call = await Call.create({
+      callerId: new mongoose.Types.ObjectId(),
+      providerId: new mongoose.Types.ObjectId(),
+      callType: "audio",
+      ratePerMinuteSnapshot: 10,
+    });
+    expect(call.minutesBilled).toBe(0);
+  });
+
+  it("rejects an invalid endReason", async () => {
+    await expect(
+      Call.create({
+        callerId: new mongoose.Types.ObjectId(),
+        providerId: new mongoose.Types.ObjectId(),
+        callType: "audio",
+        ratePerMinuteSnapshot: 10,
+        endReason: "because_i_said_so",
+      })
+    ).rejects.toThrow();
+  });
+
+  it("stores a valid endReason", async () => {
+    const call = await Call.create({
+      callerId: new mongoose.Types.ObjectId(),
+      providerId: new mongoose.Types.ObjectId(),
+      callType: "audio",
+      ratePerMinuteSnapshot: 10,
+      status: "ended",
+      endReason: "insufficient_balance",
+    });
+    expect(call.endReason).toBe("insufficient_balance");
+  });
 });
