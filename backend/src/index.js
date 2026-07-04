@@ -9,6 +9,7 @@ import { connectDB } from "./config/database.js";
 import appLogger from "./utils/appLogger.js";
 import { asciiLogger } from "./utils/asciiLogger.js";
 import apiRoutes from "./routes/index.js";
+import seedRoutes from "./routes/seed.route.js";
 
 const startServer = async () => {
   // Load environment variables from .env file
@@ -32,6 +33,11 @@ const startServer = async () => {
 
   // --- API Routes ---
   app.use("/api", apiRoutes);
+
+  // --- Dev-only seed tooling ---
+  if (process.env.NODE_ENV !== "production") {
+    app.use("/api/seed", seedRoutes);
+  }
 
   // --- Root Endpoint ---
   app.get("/", (req, res) => {
