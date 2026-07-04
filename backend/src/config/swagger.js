@@ -8,6 +8,15 @@ const options = {
       description: 'API documentation for the backend application.',
     },
     servers: [{ url: 'http://localhost:3000', description: 'Development server' }],
+    components: {
+      securitySchemes: {
+        bearerAuth: {
+          type: 'http',
+          scheme: 'bearer',
+          bearerFormat: 'JWT',
+        },
+      },
+    },
   },
   apis: ['./src/routes/*.js'],
 };
