@@ -1,0 +1,24 @@
+import mongoose from "mongoose";
+
+const callSchema = new mongoose.Schema(
+  {
+    callerId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    providerId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    callType: { type: String, enum: ["audio", "video"], required: true },
+    status: {
+      type: String,
+      enum: ["ringing", "accepted", "rejected", "missed", "cancelled", "ongoing", "ended"],
+      required: true,
+      default: "ringing",
+    },
+    ratePerMinuteSnapshot: { type: Number, required: true, min: 0 },
+    startedAt: { type: Date },
+    endedAt: { type: Date },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } }
+);
+
+callSchema.index({ callerId: 1, createdAt: -1 });
+callSchema.index({ providerId: 1, createdAt: -1 });
+
+export default mongoose.model("Call", callSchema);
