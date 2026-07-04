@@ -4,6 +4,7 @@ import type {
   Role,
   SessionUser,
   TurnCredentials,
+  WalletSnapshot,
 } from "./types";
 
 export interface ApiResult<T> {
@@ -65,15 +66,20 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  setRate: (ratePerMinute: number) =>
-    request<{ ratePerMinute: number }>(
+  setRate: (rates: {
+    ratePerMinuteAudio?: number;
+    ratePerMinuteVideo?: number;
+  }) =>
+    request<{ ratePerMinuteAudio: number; ratePerMinuteVideo: number }>(
       "/api/provider/rate",
-      { method: "PATCH", body: JSON.stringify({ ratePerMinute }) },
+      { method: "PATCH", body: JSON.stringify(rates) },
       true,
     ),
 
   providers: () =>
     request<{ providers: Provider[] }>("/api/providers", {}, true),
+
+  wallet: () => request<WalletSnapshot>("/api/wallet", {}, true),
 
   turnCredentials: () =>
     request<TurnCredentials>("/api/turn-credentials", {}, true),
@@ -83,7 +89,8 @@ export const api = {
     password: string;
     name: string;
     role: Role;
-    ratePerMinute?: number;
+    ratePerMinuteAudio?: number;
+    ratePerMinuteVideo?: number;
     initialBalance?: number;
   }) =>
     request<{

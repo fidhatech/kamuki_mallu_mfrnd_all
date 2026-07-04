@@ -136,7 +136,8 @@ function SeedTools() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("password123");
   const [role, setRole] = useState<Role>("user");
-  const [rate, setRate] = useState("10");
+  const [rateAudio, setRateAudio] = useState("8");
+  const [rateVideo, setRateVideo] = useState("20");
   const [balance, setBalance] = useState("1000");
   const [topEmail, setTopEmail] = useState("");
   const [topAmount, setTopAmount] = useState("500");
@@ -149,7 +150,12 @@ function SeedTools() {
       password,
       name,
       role,
-      ...(role === "service_provider" ? { ratePerMinute: Number(rate) } : {}),
+      ...(role === "service_provider"
+        ? {
+            ratePerMinuteAudio: Number(rateAudio),
+            ratePerMinuteVideo: Number(rateVideo),
+          }
+        : {}),
       ...(balance ? { initialBalance: Number(balance) } : {}),
     });
     if (!res.ok) return setNote({ tone: "err", text: `seed: ${res.error}` });
@@ -208,19 +214,26 @@ function SeedTools() {
             onChange={(e) => setPassword(e.target.value)}
           />
         </div>
+        <Field
+          label="Initial balance"
+          value={balance}
+          inputMode="numeric"
+          onChange={(e) => setBalance(e.target.value)}
+        />
         <div className="grid grid-cols-2 gap-3">
           <Field
-            label="Initial balance"
-            value={balance}
-            inputMode="numeric"
-            onChange={(e) => setBalance(e.target.value)}
-          />
-          <Field
-            label="Rate / min (provider)"
-            value={rate}
+            label="Audio rate / min"
+            value={rateAudio}
             inputMode="numeric"
             disabled={role !== "service_provider"}
-            onChange={(e) => setRate(e.target.value)}
+            onChange={(e) => setRateAudio(e.target.value)}
+          />
+          <Field
+            label="Video rate / min"
+            value={rateVideo}
+            inputMode="numeric"
+            disabled={role !== "service_provider"}
+            onChange={(e) => setRateVideo(e.target.value)}
           />
         </div>
         <Btn tone="teal" onClick={seed} className="w-full">

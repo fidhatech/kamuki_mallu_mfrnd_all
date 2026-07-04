@@ -74,7 +74,10 @@ const makeUser = async (role, { ratePerMinute, balance } = {}) => {
     role,
   });
   if (role === "service_provider" && ratePerMinute !== undefined) {
-    await ServiceProviderProfile.findOneAndUpdate({ userId: user.id }, { ratePerMinute });
+    await ServiceProviderProfile.findOneAndUpdate(
+      { userId: user.id },
+      { ratePerMinuteAudio: ratePerMinute, ratePerMinuteVideo: ratePerMinute },
+    );
   }
   if (balance) {
     await applyTransaction(user.id, "seed", balance);

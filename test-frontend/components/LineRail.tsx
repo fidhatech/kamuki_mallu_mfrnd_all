@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { clearSession } from "../lib/session";
-import type { SessionUser } from "../lib/types";
+import type { SessionUser, WalletTxn } from "../lib/types";
 import { Btn, Eyebrow, Field, Panel } from "./ui";
 
 export function LineRail({
@@ -17,31 +17,54 @@ export function LineRail({
   onBalance: (n: number) => void;
   onSignOut: () => void;
 }) {
-  const [rate, setRate] = useState<number | null>(null);
-  const [rateInput, setRateInput] = useState("");
+  const [audio, setAudio] = useState("");
+  const [video, setVideo] = useState("");
+  const [rateAudio, setRateAudio] = useState<number | null>(null);
+  const [rateVideo, setRateVideo] = useState<number | null>(null);
   const [topAmount, setTopAmount] = useState("500");
+  const [ledger, setLedger] = useState<WalletTxn[]>([]);
   const [note, setNote] = useState<string | null>(null);
 
   const isProvider = user.role === "service_provider";
+  const hasWallet = user.role !== "admin";
 
-  // Read our own current rate off the provider directory (no dedicated GET).
+  const refreshWallet = useCallback(async () => {
+    const res = await api.wallet();
+    if (res.ok && res.data) {
+      onBalance(res.data.balance);
+      setLedger(res.data.transactions);
+    }
+  }, [onBalance]);
+
+  // Load balance + rates on mount; setState runs after the fetch resolves.
   useEffect(() => {
-    if (!isProvider) return;
-    api.providers().then((res) => {
-      const me = res.data?.providers.find((p) => p.id === user.id);
-      if (me) {
-        setRate(me.ratePerMinute);
-        setRateInput(String(me.ratePerMinute));
-      }
-    });
-  }, [isProvider, user.id]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (hasWallet) refreshWallet();
+    if (isProvider) {
+      api.providers().then((res) => {
+        const me = res.data?.providers.find((p) => p.id === user.id);
+        if (me) {
+          setRateAudio(me.ratePerMinuteAudio);
+          setRateVideo(me.ratePerMinuteVideo);
+          setAudio(String(me.ratePerMinuteAudio));
+          setVideo(String(me.ratePerMinuteVideo));
+        }
+      });
+    }
+  }, [hasWallet, isProvider, user.id, refreshWallet]);
 
   const saveRate = async () => {
     setNote(null);
-    const res = await api.setRate(Number(rateInput));
+    const res = await api.setRate({
+      ratePerMinuteAudio: Number(audio),
+      ratePerMinuteVideo: Number(video),
+    });
     if (!res.ok) return setNote(res.error ?? "failed");
-    setRate(res.data!.ratePerMinute);
-    setNote(`rate set to ${res.data!.ratePerMinute}/min`);
+    setRateAudio(res.data!.ratePerMinuteAudio);
+    setRateVideo(res.data!.ratePerMinuteVideo);
+    setNote(
+      `rates set · audio ${res.data!.ratePerMinuteAudio} · video ${res.data!.ratePerMinuteVideo}`,
+    );
   };
 
   const topupSelf = async () => {
@@ -51,7 +74,7 @@ export function LineRail({
       amount: Number(topAmount),
     });
     if (!res.ok) return setNote(res.error ?? "failed");
-    onBalance(res.data!.wallet.balance);
+    await refreshWallet();
     setNote(`balance → ${res.data!.wallet.balance}`);
   };
 
@@ -87,57 +110,100 @@ export function LineRail({
         </div>
       </Panel>
 
-      <Panel title="Wallet">
-        <div className="mb-1 flex items-baseline gap-2">
-          <span
-            className={`data text-4xl ${balance === null ? "text-dim" : "text-ink"}`}
-          >
-            {balance === null ? "—" : balance.toLocaleString()}
-          </span>
-          <span className="eyebrow">credits</span>
-        </div>
-        <p className="mb-4 text-[11px] leading-relaxed text-dim">
-          No balance-read endpoint exists yet — this updates from billing ticks
-          during a call and from top-ups.
-        </p>
-        <div className="grid grid-cols-[1fr_auto] items-end gap-2">
-          <Field
-            label="Top up self"
-            value={topAmount}
-            inputMode="numeric"
-            onChange={(e) => setTopAmount(e.target.value)}
-          />
-          <Btn tone="ghost" onClick={topupSelf}>
-            Add
-          </Btn>
-        </div>
-      </Panel>
-
-      {isProvider && (
-        <Panel title="Rate card">
+      {hasWallet && (
+        <Panel
+          title="Wallet"
+          right={
+            <button
+              onClick={refreshWallet}
+              className="data text-xs text-dim hover:text-ink"
+            >
+              refresh
+            </button>
+          }
+        >
           <div className="mb-4 flex items-baseline gap-2">
-            <span className="data text-3xl text-teal">
-              {rate === null ? "—" : rate}
+            <span
+              className={`data text-4xl ${balance === null ? "text-dim" : "text-ink"}`}
+            >
+              {balance === null ? "—" : balance.toLocaleString()}
             </span>
-            <span className="eyebrow">credits / min</span>
+            <span className="eyebrow">credits</span>
           </div>
-          <div className="grid grid-cols-[1fr_auto] items-end gap-2">
+
+          <div className="mb-4 grid grid-cols-[1fr_auto] items-end gap-2">
             <Field
-              label="Set rate / min"
-              value={rateInput}
+              label="Top up self"
+              value={topAmount}
               inputMode="numeric"
-              onChange={(e) => setRateInput(e.target.value)}
+              onChange={(e) => setTopAmount(e.target.value)}
             />
-            <Btn tone="teal" onClick={saveRate}>
-              Set
+            <Btn tone="ghost" onClick={topupSelf}>
+              Add
             </Btn>
           </div>
+
+          {ledger.length > 0 && (
+            <div>
+              <Eyebrow>Recent ledger</Eyebrow>
+              <ul className="mt-2 space-y-1">
+                {ledger.slice(0, 6).map((t) => (
+                  <li
+                    key={t.id}
+                    className="grid grid-cols-[1fr_auto] gap-2 text-xs"
+                  >
+                    <span className="data text-dim">{t.type}</span>
+                    <span
+                      className={`data ${t.amount < 0 ? "text-amber" : "text-teal"}`}
+                    >
+                      {t.amount > 0 ? "+" : ""}
+                      {t.amount}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </Panel>
       )}
 
-      {note && (
-        <p className="data px-1 text-xs text-teal">{note}</p>
+      {isProvider && (
+        <Panel title="Rate card">
+          <div className="mb-4 grid grid-cols-2 gap-4">
+            <div>
+              <div className="eyebrow mb-1">audio / min</div>
+              <div className="data text-3xl text-teal">
+                {rateAudio === null ? "—" : rateAudio}
+              </div>
+            </div>
+            <div>
+              <div className="eyebrow mb-1">video / min</div>
+              <div className="data text-3xl text-teal">
+                {rateVideo === null ? "—" : rateVideo}
+              </div>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Field
+              label="Set audio"
+              value={audio}
+              inputMode="numeric"
+              onChange={(e) => setAudio(e.target.value)}
+            />
+            <Field
+              label="Set video"
+              value={video}
+              inputMode="numeric"
+              onChange={(e) => setVideo(e.target.value)}
+            />
+          </div>
+          <Btn tone="teal" onClick={saveRate} className="mt-3 w-full">
+            Set rates
+          </Btn>
+        </Panel>
       )}
+
+      {note && <p className="data px-1 text-xs text-teal">{note}</p>}
 
       <div className="px-1">
         <Eyebrow>Tip</Eyebrow>

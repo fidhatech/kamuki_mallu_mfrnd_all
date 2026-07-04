@@ -21,7 +21,9 @@ const router = express.Router();
  *               password: { type: string }
  *               name: { type: string }
  *               role: { type: string, enum: [admin, user, service_provider] }
- *               ratePerMinute: { type: number, minimum: 0, description: "Only used when role is service_provider" }
+ *               ratePerMinute: { type: number, minimum: 0, description: "Convenience — sets both audio and video rates (service_provider only)" }
+ *               ratePerMinuteAudio: { type: number, minimum: 0, description: "Audio call rate; overrides ratePerMinute (service_provider only)" }
+ *               ratePerMinuteVideo: { type: number, minimum: 0, description: "Video call rate; overrides ratePerMinute (service_provider only)" }
  *               initialBalance: { type: integer, description: "Credits to add via the wallet ledger; omit to leave the wallet untouched" }
  *     responses:
  *       200:

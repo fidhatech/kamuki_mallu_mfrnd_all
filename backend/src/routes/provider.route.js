@@ -8,7 +8,7 @@ const router = express.Router();
  * @swagger
  * /api/provider/rate:
  *   patch:
- *     summary: Set the authenticated service provider's per-minute call rate
+ *     summary: Set the authenticated service provider's per-minute audio and/or video rate
  *     tags: [Provider]
  *     security: [{ bearerAuth: [] }]
  *     requestBody:
@@ -17,12 +17,13 @@ const router = express.Router();
  *         application/json:
  *           schema:
  *             type: object
- *             required: [ratePerMinute]
+ *             description: Provide at least one of the two rates; omitted fields are left unchanged.
  *             properties:
- *               ratePerMinute: { type: number, minimum: 0 }
+ *               ratePerMinuteAudio: { type: number, minimum: 0 }
+ *               ratePerMinuteVideo: { type: number, minimum: 0 }
  *     responses:
  *       200:
- *         description: Updated rate.
+ *         description: Updated rates (both audio and video).
  *       400:
  *         description: Validation error.
  *       401:

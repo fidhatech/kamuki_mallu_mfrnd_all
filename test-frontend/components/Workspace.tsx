@@ -80,8 +80,10 @@ function Directory({ user, sb }: { user: SessionUser; sb: Switchboard }) {
                 <div>
                   <div className="text-sm font-medium text-ink">{p.name}</div>
                   <div className="data text-xs text-dim">
-                    {p.online ? "online" : "offline"} ·{" "}
-                    <span className="text-teal">{p.ratePerMinute}</span>/min
+                    {p.online ? "online" : "offline"} · audio{" "}
+                    <span className="text-teal">{p.ratePerMinuteAudio}</span> ·
+                    video <span className="text-teal">{p.ratePerMinuteVideo}</span>
+                    /min
                   </div>
                 </div>
               </div>
@@ -91,14 +93,14 @@ function Directory({ user, sb }: { user: SessionUser; sb: Switchboard }) {
                   disabled={!p.online}
                   onClick={() => sb.initiate(p.id, "audio")}
                 >
-                  Audio
+                  Audio · {p.ratePerMinuteAudio}
                 </Btn>
                 <Btn
                   tone="teal"
                   disabled={!p.online}
                   onClick={() => sb.initiate(p.id, "video")}
                 >
-                  Video
+                  Video · {p.ratePerMinuteVideo}
                 </Btn>
               </div>
             </li>

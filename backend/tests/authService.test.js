@@ -76,7 +76,8 @@ describe("registerUser", () => {
     });
     const profile = await ServiceProviderProfile.findOne({ userId: user.id });
     expect(profile).not.toBeNull();
-    expect(profile.ratePerMinute).toBe(0);
+    expect(profile.ratePerMinuteAudio).toBe(0);
+    expect(profile.ratePerMinuteVideo).toBe(0);
     const wallet = await Wallet.findOne({ userId: user.id });
     expect(wallet).not.toBeNull();
   });

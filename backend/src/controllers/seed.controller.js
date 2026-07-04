@@ -8,7 +8,16 @@ import { AppError } from "../utils/AppError.js";
 const ROLES = ["admin", "user", "service_provider"];
 
 export const seedUser = async (req, res) => {
-  const { email, password, name, role, ratePerMinute, initialBalance } = req.body;
+  const {
+    email,
+    password,
+    name,
+    role,
+    ratePerMinute,
+    ratePerMinuteAudio,
+    ratePerMinuteVideo,
+    initialBalance,
+  } = req.body;
 
   if (!email || !password || !name || !role) {
     throw new AppError(400, "email, password, name, and role are required");
@@ -37,9 +46,13 @@ export const seedUser = async (req, res) => {
   }
 
   if (role === "service_provider") {
+    // Legacy `ratePerMinute` sets both; the specific fields override it.
     await ServiceProviderProfile.findOneAndUpdate(
       { userId: user._id },
-      { ratePerMinute: ratePerMinute ?? 0 },
+      {
+        ratePerMinuteAudio: ratePerMinuteAudio ?? ratePerMinute ?? 0,
+        ratePerMinuteVideo: ratePerMinuteVideo ?? ratePerMinute ?? 0,
+      },
       { upsert: true, setDefaultsOnInsert: true }
     );
   }

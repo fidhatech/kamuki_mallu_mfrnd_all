@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 import { connectTestDb, clearTestDb, closeTestDb } from "./helpers/testDb.js";
 import Wallet from "../src/models/Wallet.js";
 import WalletTransaction from "../src/models/WalletTransaction.js";
-import { applyTransaction } from "../src/services/walletService.js";
+import { applyTransaction, getWalletSnapshot } from "../src/services/walletService.js";
 import { AppError } from "../src/utils/AppError.js";
 
 beforeAll(async () => {
@@ -70,5 +70,33 @@ describe("applyTransaction", () => {
   it("rejects a non-integer amount", async () => {
     const userId = new mongoose.Types.ObjectId();
     await expect(applyTransaction(userId, "seed", 12.5)).rejects.toThrow(AppError);
+  });
+});
+
+describe("getWalletSnapshot", () => {
+  it("returns the balance and recent transactions newest-first", async () => {
+    const userId = new mongoose.Types.ObjectId();
+    await applyTransaction(userId, "seed", 500);
+    await applyTransaction(userId, "topup", 250);
+    await applyTransaction(userId, "call_debit", -100);
+
+    const snap = await getWalletSnapshot(userId);
+    expect(snap.balance).toBe(650);
+    expect(snap.transactions).toHaveLength(3);
+    expect(snap.transactions[0].type).toBe("call_debit");
+    expect(snap.transactions[0].amount).toBe(-100);
+    expect(snap.transactions[0].balanceAfter).toBe(650);
+  });
+
+  it("caps the transaction list at the requested limit", async () => {
+    const userId = new mongoose.Types.ObjectId();
+    for (let i = 0; i < 5; i++) await applyTransaction(userId, "topup", 10);
+    const snap = await getWalletSnapshot(userId, { limit: 2 });
+    expect(snap.transactions).toHaveLength(2);
+  });
+
+  it("throws 404 when the user has no wallet", async () => {
+    const userId = new mongoose.Types.ObjectId();
+    await expect(getWalletSnapshot(userId)).rejects.toThrow(AppError);
   });
 });

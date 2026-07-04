@@ -11,8 +11,23 @@ export interface SessionUser {
 export interface Provider {
   id: string;
   name: string;
-  ratePerMinute: number;
+  ratePerMinuteAudio: number;
+  ratePerMinuteVideo: number;
   online: boolean;
+}
+
+export interface WalletTxn {
+  id: string;
+  type: string;
+  amount: number;
+  balanceAfter: number;
+  reference: string | null;
+  createdAt: string;
+}
+
+export interface WalletSnapshot {
+  balance: number;
+  transactions: WalletTxn[];
 }
 
 export interface IceServer {

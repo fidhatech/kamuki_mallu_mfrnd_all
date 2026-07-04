@@ -7,14 +7,23 @@ export const listProviders = async (req, res) => {
   const profiles = await ServiceProviderProfile.find({
     userId: { $in: providers.map((p) => p._id) },
   });
-  const rateByUserId = new Map(profiles.map((p) => [p.userId.toString(), p.ratePerMinute]));
+  const rateByUserId = new Map(
+    profiles.map((p) => [
+      p.userId.toString(),
+      { audio: p.ratePerMinuteAudio, video: p.ratePerMinuteVideo },
+    ]),
+  );
 
-  const result = providers.map((p) => ({
-    id: p._id.toString(),
-    name: p.name,
-    ratePerMinute: rateByUserId.get(p._id.toString()) ?? 0,
-    online: isOnline(p._id.toString()),
-  }));
+  const result = providers.map((p) => {
+    const rates = rateByUserId.get(p._id.toString());
+    return {
+      id: p._id.toString(),
+      name: p.name,
+      ratePerMinuteAudio: rates?.audio ?? 0,
+      ratePerMinuteVideo: rates?.video ?? 0,
+      online: isOnline(p._id.toString()),
+    };
+  });
 
   res.status(200).json({ providers: result });
 };

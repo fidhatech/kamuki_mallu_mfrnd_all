@@ -99,7 +99,11 @@ export const registerCallHandlers = (io, socket) => {
     }
 
     const profile = await ServiceProviderProfile.findOne({ userId: providerId });
-    const ratePerMinuteSnapshot = profile ? profile.ratePerMinute : 0;
+    const ratePerMinuteSnapshot = profile
+      ? callType === "video"
+        ? profile.ratePerMinuteVideo
+        : profile.ratePerMinuteAudio
+      : 0;
 
     const wallet = await Wallet.findOne({ userId });
     const balance = wallet ? wallet.balance : 0;

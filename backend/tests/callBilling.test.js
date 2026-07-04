@@ -75,7 +75,10 @@ const makeUser = async (role, { ratePerMinute, balance } = {}) => {
     role,
   });
   if (role === "service_provider" && ratePerMinute !== undefined) {
-    await ServiceProviderProfile.findOneAndUpdate({ userId: user.id }, { ratePerMinute });
+    await ServiceProviderProfile.findOneAndUpdate(
+      { userId: user.id },
+      { ratePerMinuteAudio: ratePerMinute, ratePerMinuteVideo: ratePerMinute },
+    );
   }
   if (balance) {
     await applyTransaction(user.id, "seed", balance);
@@ -122,6 +125,34 @@ describe("call billing", () => {
 
     const call = await Call.findById(callId);
     expect(call.minutesBilled).toBe(1);
+
+    callerClient.emit("call:end", { callId });
+    callerClient.close();
+    providerClient.close();
+  });
+
+  it("bills a video call at the video rate, not the audio rate", async () => {
+    const caller = await makeUser("user", { balance: 1000 });
+    const provider = await makeUser("service_provider");
+    await ServiceProviderProfile.findOneAndUpdate(
+      { userId: provider.id },
+      { ratePerMinuteAudio: 10, ratePerMinuteVideo: 30 },
+    );
+    const callerClient = await connectClient(caller.token);
+    const providerClient = await connectClient(provider.token);
+
+    const callId = await acceptCall(
+      callerClient,
+      providerClient,
+      provider.id,
+      "video",
+    );
+
+    const tick = await waitFor(callerClient, "call:billing-tick");
+    expect(tick.callerBalance).toBe(970); // 1000 - 30 (video rate)
+
+    const call = await Call.findById(callId);
+    expect(call.ratePerMinuteSnapshot).toBe(30);
 
     callerClient.emit("call:end", { callId });
     callerClient.close();
