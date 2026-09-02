@@ -8,7 +8,7 @@ Fidha is a paid audio/video calling platform: `user` accounts spend wallet credi
 
 | Guide | Covers |
 |---|---|
-| **[auth-otp.md](auth-otp.md)** | **Start here.** Mobile-number login/signup by OTP, delivery channels and the WhatsApp fallback, bypass numbers, admin panel. |
+| **[auth-otp.md](auth-otp.md)** | **Start here.** Mobile-number login/signup by OTP, delivery channels and the WhatsApp fallback, bypass numbers, admin panel. Ends with a **Mobile app integration** section covering token storage, SMS autofill, error-to-copy mapping, and store-review accounts. |
 | [auth-and-wallet.md](auth-and-wallet.md) | Roles and RBAC, the wallet ledger, provider rates, dev seeding. Its *auth flow* section is superseded by `auth-otp.md`. |
 | [calling.md](calling.md) | Socket.IO signaling, presence, the call lifecycle, provider directory, TURN/STUN credentials. |
 | [billing.md](billing.md) | Per-minute wallet debit/credit during a call, live billing pushes, force-end on insufficient balance. |
