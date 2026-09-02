@@ -14,7 +14,7 @@ async function loadDevInfo() {
     const configData = await readFile(configPath, "utf8");
     devInfo = JSON.parse(configData);
     return devInfo;
-  } catch (error) {
+  } catch {
     console.warn(`⚠️ Could not load developer info. Using defaults.`);
     return { name: "The Developer", github: "your-github", linkedIn: "your-linkedin", ascii: "🚀" };
   }

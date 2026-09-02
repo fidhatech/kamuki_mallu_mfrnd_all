@@ -1,5 +1,8 @@
 import { getBaseUrl, getToken } from "./session";
 import type {
+  OtpChallenge,
+  OtpChannel,
+  OtpVerifyResult,
   Provider,
   Role,
   SessionUser,
@@ -50,16 +53,41 @@ async function request<T>(
 }
 
 export const api = {
-  register: (body: {
-    email: string;
-    password: string;
+  // Which delivery channels the server can actually use right now. Drives whether the
+  // "send on WhatsApp" fallback button is rendered at all.
+  otpChannels: () =>
+    request<{ channels: OtpChannel[]; default: string }>("/api/auth/otp/channels"),
+
+  requestOtp: (body: { phone: string; channel?: string }) =>
+    request<OtpChallenge>("/api/auth/otp/request", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  resendOtp: (body: { challengeId: string; channel?: string }) =>
+    request<{ challengeId: string; channel: string | null; delivered: boolean }>(
+      "/api/auth/otp/resend",
+      { method: "POST", body: JSON.stringify(body) },
+    ),
+
+  verifyOtp: (body: { challengeId: string; code: string }) =>
+    request<OtpVerifyResult>("/api/auth/otp/verify", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  completeSignup: (body: {
+    signupToken: string;
     name: string;
     role: Role;
-  }) => request<{ user: SessionUser }>("/api/auth/register", {
-    method: "POST",
-    body: JSON.stringify(body),
-  }),
+    email?: string;
+  }) =>
+    request<{ token: string; user: SessionUser }>("/api/auth/signup/complete", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 
+  // Admin only — user and provider accounts have no password.
   login: (body: { email: string; password: string }) =>
     request<{ token: string; user: SessionUser }>("/api/auth/login", {
       method: "POST",
@@ -85,8 +113,9 @@ export const api = {
     request<TurnCredentials>("/api/turn-credentials", {}, true),
 
   seedUser: (body: {
-    email: string;
-    password: string;
+    phone?: string;
+    email?: string;
+    password?: string;
     name: string;
     role: Role;
     ratePerMinuteAudio?: number;
@@ -98,9 +127,9 @@ export const api = {
       wallet: { balance: number } | null;
     }>("/api/seed/user", { method: "POST", body: JSON.stringify(body) }),
 
-  seedTopup: (body: { email: string; amount: number }) =>
+  seedTopup: (body: { phone?: string; email?: string; amount: number }) =>
     request<{
-      user: { id: string; email: string };
+      user: { id: string; phone: string | null; email: string | null };
       wallet: { balance: number };
       transaction: {
         id: string;

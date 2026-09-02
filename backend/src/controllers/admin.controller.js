@@ -1,0 +1,151 @@
+import BypassNumber from "../models/BypassNumber.js";
+import AuthAuditLog from "../models/AuthAuditLog.js";
+import { audit, clientIp } from "../services/auditService.js";
+import { normalizePhone } from "../utils/phone.js";
+import { AppError } from "../utils/AppError.js";
+
+const ROLES = ["user", "service_provider"];
+
+const serialize = (entry) => ({
+  id: entry._id.toString(),
+  phone: entry.phone,
+  code: entry.code,
+  role: entry.role,
+  name: entry.name,
+  note: entry.note ?? null,
+  isActive: entry.isActive,
+  expiresAt: entry.expiresAt,
+  createdAt: entry.createdAt,
+  updatedAt: entry.updatedAt,
+});
+
+const parseExpiry = (value) => {
+  if (value === undefined || value === null || value === "") return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    throw new AppError(400, "expiresAt must be a valid date");
+  }
+  return date;
+};
+
+export const listBypassNumbers = async (req, res) => {
+  const entries = await BypassNumber.find().sort({ createdAt: -1 });
+  res.status(200).json({
+    // Surfaced so the page can explain why entries exist but nothing bypasses.
+    bypassEnabled: process.env.BYPASS_ENABLED !== "false",
+    bypassNumbers: entries.map(serialize),
+  });
+};
+
+export const createBypassNumber = async (req, res) => {
+  const { phone, code, role, name, note, isActive, expiresAt } = req.body;
+
+  if (!phone || !code || !role || !name) {
+    throw new AppError(400, "phone, code, role, and name are required");
+  }
+  if (!ROLES.includes(role)) {
+    throw new AppError(400, `role must be one of: ${ROLES.join(", ")}`);
+  }
+  if (!/^\d{4,8}$/.test(String(code))) {
+    throw new AppError(400, "code must be 4-8 digits");
+  }
+
+  const normalized = normalizePhone(phone);
+  if (await BypassNumber.exists({ phone: normalized })) {
+    throw new AppError(409, "a bypass entry already exists for this number");
+  }
+
+  const entry = await BypassNumber.create({
+    phone: normalized,
+    code: String(code),
+    role,
+    name: String(name).trim(),
+    note,
+    isActive: isActive !== false,
+    expiresAt: parseExpiry(expiresAt),
+    createdBy: req.user.id,
+  });
+
+  await audit({
+    action: "bypass_created",
+    actorId: req.user.id,
+    phone: normalized,
+    meta: { role, name: entry.name },
+    ip: clientIp(req),
+  });
+
+  res.status(201).json({ bypassNumber: serialize(entry) });
+};
+
+export const updateBypassNumber = async (req, res) => {
+  const { code, role, name, note, isActive, expiresAt } = req.body;
+  const entry = await BypassNumber.findById(req.params.id).catch(() => null);
+  if (!entry) {
+    throw new AppError(404, "bypass entry not found");
+  }
+
+  // Phone is intentionally not editable — changing it silently repoints an approved reviewer
+  // account at a different number. Delete and recreate instead.
+  if (code !== undefined) {
+    if (!/^\d{4,8}$/.test(String(code))) {
+      throw new AppError(400, "code must be 4-8 digits");
+    }
+    entry.code = String(code);
+  }
+  if (role !== undefined) {
+    if (!ROLES.includes(role)) {
+      throw new AppError(400, `role must be one of: ${ROLES.join(", ")}`);
+    }
+    entry.role = role;
+  }
+  if (name !== undefined) entry.name = String(name).trim();
+  if (note !== undefined) entry.note = note;
+  if (isActive !== undefined) entry.isActive = Boolean(isActive);
+  if (expiresAt !== undefined) entry.expiresAt = parseExpiry(expiresAt);
+
+  await entry.save();
+
+  await audit({
+    action: "bypass_updated",
+    actorId: req.user.id,
+    phone: entry.phone,
+    meta: { isActive: entry.isActive, role: entry.role },
+    ip: clientIp(req),
+  });
+
+  res.status(200).json({ bypassNumber: serialize(entry) });
+};
+
+export const deleteBypassNumber = async (req, res) => {
+  const entry = await BypassNumber.findByIdAndDelete(req.params.id).catch(() => null);
+  if (!entry) {
+    throw new AppError(404, "bypass entry not found");
+  }
+
+  await audit({
+    action: "bypass_deleted",
+    actorId: req.user.id,
+    phone: entry.phone,
+    ip: clientIp(req),
+  });
+
+  res.status(200).json({ deleted: true, id: req.params.id });
+};
+
+export const listAuditLogs = async (req, res) => {
+  const limit = Math.min(Number(req.query.limit) || 50, 200);
+  const filter = req.query.action ? { action: req.query.action } : {};
+
+  const logs = await AuthAuditLog.find(filter).sort({ createdAt: -1 }).limit(limit);
+  res.status(200).json({
+    logs: logs.map((l) => ({
+      id: l._id.toString(),
+      action: l.action,
+      actorId: l.actorId ? l.actorId.toString() : null,
+      phone: l.phone ?? null,
+      meta: l.meta ?? null,
+      ip: l.ip ?? null,
+      createdAt: l.createdAt,
+    })),
+  });
+};

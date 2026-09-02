@@ -5,6 +5,7 @@ import providerRouter from "./provider.route.js";
 import providersRouter from "./providers.route.js";
 import turnRouter from "./turn.route.js";
 import walletRouter from "./wallet.route.js";
+import adminRouter from "./admin.route.js";
 
 const router = express.Router();
 
@@ -14,5 +15,6 @@ router.use("/provider", providerRouter);
 router.use("/providers", providersRouter);
 router.use("/turn-credentials", turnRouter);
 router.use("/wallet", walletRouter);
+router.use("/admin", adminRouter);
 
 export default router;

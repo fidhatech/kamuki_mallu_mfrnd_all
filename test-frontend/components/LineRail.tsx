@@ -70,7 +70,8 @@ export function LineRail({
   const topupSelf = async () => {
     setNote(null);
     const res = await api.seedTopup({
-      email: user.email,
+      // Phone is the identity now; admins have none and cannot hold a wallet anyway.
+      ...(user.phone ? { phone: user.phone } : { email: user.email ?? undefined }),
       amount: Number(topAmount),
     });
     if (!res.ok) return setNote(res.error ?? "failed");
@@ -96,7 +97,7 @@ export function LineRail({
         <div className="flex items-start justify-between">
           <div>
             <div className="text-lg font-semibold text-ink">{user.name}</div>
-            <div className="data mt-0.5 text-xs text-dim">{user.email}</div>
+            <div className="data mt-0.5 text-xs text-dim">{user.phone ?? user.email}</div>
             <div className={`data mt-2 text-xs uppercase tracking-wider ${roleTone}`}>
               {user.role}
             </div>

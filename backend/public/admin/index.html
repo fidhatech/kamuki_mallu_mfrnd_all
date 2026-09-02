@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Fidha · Bypass Numbers</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --panel: #fff; --ink: #1a1a1a; --muted: #6b6b6b;
+    --line: #e2e2dd; --accent: #7a3ea3; --danger: #b3261e; --ok: #1c6b3f;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161617; --panel:#1f1f21; --ink:#ececec; --muted:#9a9a9a;
+            --line:#323235; --accent:#b98ad6; --danger:#f2857c; --ok:#6fcf97; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:15px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; }
+  header { padding:20px 24px; border-bottom:1px solid var(--line); display:flex;
+           align-items:center; gap:14px; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; font-weight:650; letter-spacing:-.01em; }
+  .grow { flex:1; }
+  main { max-width:1080px; margin:0 auto; padding:24px; }
+  .panel { background:var(--panel); border:1px solid var(--line);
+           border-radius:var(--radius); padding:20px; margin-bottom:20px; }
+  h2 { font-size:14px; text-transform:uppercase; letter-spacing:.06em;
+       color:var(--muted); margin:0 0 14px; font-weight:600; }
+  label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
+  input, select, textarea {
+    width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:7px;
+    background:var(--bg); color:var(--ink); font:inherit; font-size:14px;
+  }
+  input:focus, select:focus { outline:2px solid var(--accent); outline-offset:-1px; }
+  .row { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); }
+  button { font:inherit; font-size:14px; padding:8px 14px; border-radius:7px;
+           border:1px solid var(--line); background:var(--panel); color:var(--ink);
+           cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:550; }
+  button.link { border:none; background:none; color:var(--accent); padding:4px 6px;
+                text-decoration:underline; }
+  button.danger { color:var(--danger); }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.05em;
+       color:var(--muted); padding:8px 10px; border-bottom:1px solid var(--line); }
+  td { padding:10px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  tr:last-child td { border-bottom:none; }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px;
+          font-weight:600; border:1px solid var(--line); }
+  .pill.on { color:var(--ok); border-color:var(--ok); }
+  .pill.off { color:var(--muted); }
+  .banner { padding:11px 14px; border-radius:8px; font-size:13px; margin-bottom:16px; }
+  .banner.warn { background:#fdf0d5; color:#7a4b00; border:1px solid #e8cf9a; }
+  .banner.err { background:#fdeceb; color:var(--danger); border:1px solid #f0c4c0; }
+  @media (prefers-color-scheme: dark) {
+    .banner.warn { background:#3a2f14; color:#f0cf94; border-color:#5b4a20; }
+    .banner.err { background:#3b1f1d; color:#f2857c; border-color:#5e2f2b; }
+  }
+  .hint { font-size:12px; color:var(--muted); margin-top:8px; }
+  .actions { display:flex; gap:6px; flex-wrap:wrap; }
+  .empty { color:var(--muted); text-align:center; padding:28px; font-size:14px; }
+  .scroll { overflow-x:auto; }
+  .stack > * + * { margin-top:14px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Fidha · Bypass Numbers</h1>
+  <span class="grow"></span>
+  <span id="who" class="hint"></span>
+  <button id="signout" hidden>Sign out</button>
+</header>
+
+<main>
+  <!-- Login -->
+  <section id="loginPanel" class="panel" hidden>
+    <h2>Admin sign in</h2>
+    <div id="loginErr" class="banner err" hidden></div>
+    <div class="stack">
+      <div class="row">
+        <div><label for="email">Email</label><input id="email" type="email" autocomplete="username" /></div>
+        <div><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" /></div>
+      </div>
+      <button class="primary" id="loginBtn">Sign in</button>
+      <p class="hint">Admins only. User and provider accounts sign in with a mobile OTP and have no password.</p>
+    </div>
+  </section>
+
+  <!-- Console -->
+  <div id="console" hidden>
+    <div id="killSwitch" class="banner warn" hidden>
+      <strong>Bypass is globally disabled.</strong> <code>BYPASS_ENABLED=false</code> is set, so
+      every entry below is inert regardless of its own status. Clear that env var to re-enable.
+    </div>
+    <div id="err" class="banner err" hidden></div>
+
+    <section class="panel">
+      <h2>Add a bypass number</h2>
+      <div class="stack">
+        <div class="row">
+          <div><label for="nPhone">Phone</label><input id="nPhone" placeholder="+91 78690 88589" /></div>
+          <div><label for="nCode">Fixed OTP</label><input id="nCode" placeholder="123456" inputmode="numeric" /></div>
+          <div>
+            <label for="nRole">Role</label>
+            <select id="nRole"><option value="user">user</option><option value="service_provider">service_provider</option></select>
+          </div>
+          <div><label for="nName">Account name</label><input id="nName" placeholder="Play Store Reviewer" /></div>
+          <div><label for="nExpiry">Expires (optional)</label><input id="nExpiry" type="date" /></div>
+        </div>
+        <div><label for="nNote">Note (optional)</label><input id="nNote" placeholder="Sept 2026 build review" /></div>
+        <button class="primary" id="createBtn">Add number</button>
+        <p class="hint">
+          No SMS is sent to these numbers — the fixed OTP above is accepted directly. The role and
+          name are used to create the account automatically on first sign-in.
+        </p>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Bypass numbers</h2>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr><th>Phone</th><th>OTP</th><th>Role</th><th>Name</th><th>Status</th><th>Expires</th><th>Note</th><th></th></tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div id="emptyRows" class="empty" hidden>No bypass numbers configured.</div>
+    </section>
+
+    <section class="panel">
+      <h2>Recent auth activity</h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>When</th><th>Action</th><th>Phone</th><th>IP</th></tr></thead>
+          <tbody id="auditRows"></tbody>
+        </table>
+      </div>
+      <div id="emptyAudit" class="empty" hidden>No audit events yet.</div>
+    </section>
+  </div>
+</main>
+
+<script>
+const TOKEN_KEY = "fidha.admin.token";
+const $ = (id) => document.getElementById(id);
+let token = sessionStorage.getItem(TOKEN_KEY);
+
+const showErr = (el, msg) => { el.textContent = msg; el.hidden = !msg; };
+
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options.headers || {}),
+    },
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    // A dead or non-admin token should drop us back to the login form, not spin.
+    if (res.status === 401 || res.status === 403) signOut();
+    throw new Error(body?.error?.message || `Request failed (${res.status})`);
+  }
+  return body;
+}
+
+function signOut() {
+  token = null;
+  sessionStorage.removeItem(TOKEN_KEY);
+  render();
+}
+
+function render() {
+  const authed = Boolean(token);
+  $("loginPanel").hidden = authed;
+  $("console").hidden = !authed;
+  $("signout").hidden = !authed;
+  if (authed) refresh();
+  else $("who").textContent = "";
+}
+
+const fmtDate = (v) => (v ? new Date(v).toLocaleDateString() : "—");
+const fmtTime = (v) => new Date(v).toLocaleString();
+
+async function refresh() {
+  try {
+    showErr($("err"), "");
+    const [{ bypassEnabled, bypassNumbers }, { logs }] = await Promise.all([
+      api("/api/admin/bypass-numbers"),
+      api("/api/admin/audit-logs?limit=25"),
+    ]);
+
+    $("killSwitch").hidden = bypassEnabled;
+
+    const tbody = $("rows");
+    tbody.replaceChildren();
+    $("emptyRows").hidden = bypassNumbers.length > 0;
+
+    for (const b of bypassNumbers) {
+      const tr = document.createElement("tr");
+      const cell = (content) => { const td = document.createElement("td"); td.append(content); tr.append(td); };
+
+      cell(Object.assign(document.createElement("code"), { textContent: b.phone }));
+      cell(Object.assign(document.createElement("code"), { textContent: b.code }));
+      cell(b.role);
+      cell(b.name);
+
+      const pill = document.createElement("span");
+      const expired = b.expiresAt && new Date(b.expiresAt) <= new Date();
+      const live = b.isActive && !expired;
+      pill.className = `pill ${live ? "on" : "off"}`;
+      pill.textContent = expired ? "expired" : b.isActive ? "active" : "inactive";
+      cell(pill);
+
+      cell(fmtDate(b.expiresAt));
+      cell(b.note || "—");
+
+      const actions = document.createElement("div");
+      actions.className = "actions";
+
+      const toggle = document.createElement("button");
+      toggle.className = "link";
+      toggle.textContent = b.isActive ? "Disable" : "Enable";
+      toggle.onclick = () => patch(b.id, { isActive: !b.isActive });
+
+      const recode = document.createElement("button");
+      recode.className = "link";
+      recode.textContent = "Change OTP";
+      recode.onclick = () => {
+        const next = prompt(`New OTP for ${b.phone} (4-8 digits)`, b.code);
+        if (next) patch(b.id, { code: next.trim() });
+      };
+
+      const del = document.createElement("button");
+      del.className = "link danger";
+      del.textContent = "Delete";
+      del.onclick = () => {
+        if (confirm(`Delete bypass number ${b.phone}? This cannot be undone.`)) remove(b.id);
+      };
+
+      actions.append(toggle, recode, del);
+      cell(actions);
+      tbody.append(tr);
+    }
+
+    const audit = $("auditRows");
+    audit.replaceChildren();
+    $("emptyAudit").hidden = logs.length > 0;
+    for (const l of logs) {
+      const tr = document.createElement("tr");
+      for (const v of [fmtTime(l.createdAt), l.action, l.phone || "—", l.ip || "—"]) {
+        const td = document.createElement("td");
+        td.textContent = v;
+        tr.append(td);
+      }
+      audit.append(tr);
+    }
+  } catch (e) {
+    showErr($("err"), e.message);
+  }
+}
+
+async function patch(id, body) {
+  try { await api(`/api/admin/bypass-numbers/${id}`, { method: "PATCH", body: JSON.stringify(body) }); refresh(); }
+  catch (e) { showErr($("err"), e.message); }
+}
+
+async function remove(id) {
+  try { await api(`/api/admin/bypass-numbers/${id}`, { method: "DELETE" }); refresh(); }
+  catch (e) { showErr($("err"), e.message); }
+}
+
+$("createBtn").onclick = async () => {
+  const payload = {
+    phone: $("nPhone").value.trim(),
+    code: $("nCode").value.trim(),
+    role: $("nRole").value,
+    name: $("nName").value.trim(),
+    note: $("nNote").value.trim() || undefined,
+    expiresAt: $("nExpiry").value || null,
+  };
+  try {
+    await api("/api/admin/bypass-numbers", { method: "POST", body: JSON.stringify(payload) });
+    for (const id of ["nPhone", "nCode", "nName", "nNote", "nExpiry"]) $(id).value = "";
+    refresh();
+  } catch (e) { showErr($("err"), e.message); }
+};
+
+$("loginBtn").onclick = async () => {
+  showErr($("loginErr"), "");
+  try {
+    const { token: t, user } = await api("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: $("email").value.trim(), password: $("password").value }),
+    });
+    token = t;
+    sessionStorage.setItem(TOKEN_KEY, t);
+    $("who").textContent = user.email;
+    $("password").value = "";
+    render();
+  } catch (e) { showErr($("loginErr"), e.message); }
+};
+
+$("signout").onclick = signOut;
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !$("loginPanel").hidden) $("loginBtn").click();
+});
+
+render();
+</script>
+</body>
+</html>

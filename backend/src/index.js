@@ -1,18 +1,15 @@
-import express from "express";
 import dotenv from "dotenv";
-import cors from "cors";
 import http from "node:http";
-import swaggerUi from "swagger-ui-express";
 
-import swaggerSpec from "./config/swagger.js";
+import { createApp } from "./app.js";
 import { loadSecrets } from "./config/secrets.js";
 import { connectDB } from "./config/database.js";
+import { ensureUserIndexes } from "./config/indexes.js";
 import appLogger from "./utils/appLogger.js";
 import { asciiLogger } from "./utils/asciiLogger.js";
-import apiRoutes from "./routes/index.js";
-import seedRoutes from "./routes/seed.route.js";
 import { initRealtime } from "./realtime/index.js";
 import { reconcileStaleCalls } from "./services/callReconciliationService.js";
+import { bootstrapAdmin } from "./services/authService.js";
 
 const startServer = async () => {
   // Load environment variables from .env file
@@ -24,61 +21,40 @@ const startServer = async () => {
   // Display the ASCII banner
   await asciiLogger();
 
-  const app = express();
+  const app = createApp();
   const PORT = process.env.PORT || 3000;
-
-  // --- Middlewares ---
-  app.use(cors());
-  app.use(express.json());
-
-  // --- API Documentation ---
-  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
-
-  // --- API Routes ---
-  app.use("/api", apiRoutes);
-
-  // --- Dev-only seed tooling ---
-  if (process.env.NODE_ENV !== "production") {
-    app.use("/api/seed", seedRoutes);
-  }
-
-  // --- Root Endpoint ---
-  app.get("/", (req, res) => {
-    res.json({ message: `Welcome to the backend API! ✨` });
-  });
-
-  // --- Global Error Handler ---
-  app.use((err, req, res, next) => {
-    appLogger.error('Unhandled Error', 'SERVER', err);
-    res.status(err.status || 500).json({
-      error: {
-        message: err.message || "Internal Server Error",
-        ...(process.env.NODE_ENV === "development" && { stack: err.stack }),
-      },
-    });
-  });
 
   const httpServer = http.createServer(app);
   initRealtime(httpServer);
 
-  // --- Connect DB, Reconcile Stale State, and Start Server ---
+  // --- Connect DB, Migrate Indexes, Bootstrap Admin, Reconcile, Listen ---
   try {
     await connectDB();
+
+    // Must run before anything writes a User: Phase 4 replaced the unique email index
+    // with partial indexes on email and phone, and Mongo will not alter one in place.
+    await ensureUserIndexes();
+
+    const bootstrap = await bootstrapAdmin();
+    if (bootstrap.created) {
+      appLogger.info(`Bootstrapped first admin account: ${bootstrap.email}`, "SERVER");
+    }
 
     const { missedRinging, endedOngoing } = await reconcileStaleCalls();
     if (missedRinging || endedOngoing) {
       appLogger.info(
         `Reconciled stale calls on startup: ${missedRinging} marked missed, ${endedOngoing} marked ended`,
-        'SERVER'
+        "SERVER"
       );
     }
 
     httpServer.listen(PORT, () => {
-      appLogger.info(`Server listening on http://localhost:${PORT}`, 'SERVER');
-      appLogger.info(`API documentation available at http://localhost:${PORT}/api-docs`, 'SERVER');
+      appLogger.info(`Server listening on http://localhost:${PORT}`, "SERVER");
+      appLogger.info(`API documentation available at http://localhost:${PORT}/api-docs`, "SERVER");
+      appLogger.info(`Admin panel available at http://localhost:${PORT}/admin`, "SERVER");
     });
   } catch (err) {
-    appLogger.error("Failed to start server", 'SERVER', err);
+    appLogger.error("Failed to start server", "SERVER", err);
     process.exit(1);
   }
 };

@@ -4,12 +4,14 @@ import User from "../models/User.js";
 import ServiceProviderProfile from "../models/ServiceProviderProfile.js";
 import Wallet from "../models/Wallet.js";
 import { AppError } from "../utils/AppError.js";
+import appLogger from "../utils/appLogger.js";
+import { audit } from "./auditService.js";
 
 const SALT_ROUNDS = 10;
 const TOKEN_EXPIRY = "30d";
+const SIGNUP_TOKEN_EXPIRY = "15m";
 
 export const hashPassword = (password) => bcrypt.hash(password, SALT_ROUNDS);
-
 export const comparePassword = (password, hash) => bcrypt.compare(password, hash);
 
 const getJwtSecret = () => {
@@ -22,48 +24,163 @@ const getJwtSecret = () => {
 export const signToken = ({ id, role }) =>
   jwt.sign({ sub: id.toString(), role }, getJwtSecret(), { expiresIn: TOKEN_EXPIRY });
 
-export const verifyToken = (token) => jwt.verify(token, getJwtSecret());
+/**
+ * Verify a full session token. A signup token carries `purpose: "signup"` and is REJECTED
+ * here — otherwise a caller who has only proven control of a phone number, with no account
+ * yet, could reach authenticated endpoints.
+ */
+export const verifyToken = (token) => {
+  const payload = jwt.verify(token, getJwtSecret());
+  if (payload.purpose) {
+    throw new Error("not a session token");
+  }
+  return payload;
+};
 
-const sanitizeUser = (user) => ({
+// Short-lived, single-purpose token issued when a verified phone has no account yet.
+export const signSignupToken = (phone) =>
+  jwt.sign({ phone, purpose: "signup" }, getJwtSecret(), { expiresIn: SIGNUP_TOKEN_EXPIRY });
+
+export const verifySignupToken = (token) => {
+  let payload;
+  try {
+    payload = jwt.verify(token, getJwtSecret());
+  } catch {
+    throw new AppError(401, "invalid or expired signup token");
+  }
+  if (payload.purpose !== "signup" || !payload.phone) {
+    throw new AppError(401, "invalid signup token");
+  }
+  return payload;
+};
+
+export const sanitizeUser = (user) => ({
   id: user._id.toString(),
-  email: user.email,
+  phone: user.phone ?? null,
+  email: user.email ?? null,
   name: user.name,
   role: user.role,
+  createdAt: user.createdAt,
 });
 
-export const registerUser = async ({ email, password, name, role }) => {
-  if (!["user", "service_provider"].includes(role)) {
-    throw new AppError(400, "role must be 'user' or 'service_provider'");
-  }
-
-  const normalizedEmail = email.toLowerCase();
-  const existing = await User.findOne({ email: normalizedEmail });
-  if (existing) {
-    throw new AppError(409, "email already registered");
-  }
-
-  const passwordHash = await hashPassword(password);
-  const user = await User.create({ email: normalizedEmail, passwordHash, name, role });
+/**
+ * Create an account plus the side collections its role requires. Single place that knows a
+ * service_provider needs a profile and that everyone non-admin needs a wallet.
+ */
+export const provisionUser = async ({ phone, name, role, email }) => {
+  const user = await User.create({
+    phone,
+    name,
+    role,
+    email: email ? email.toLowerCase() : undefined,
+    phoneVerifiedAt: new Date(),
+  });
 
   if (role === "service_provider") {
     await ServiceProviderProfile.create({ userId: user._id });
   }
-  await Wallet.create({ userId: user._id });
+  if (role === "user" || role === "service_provider") {
+    await Wallet.create({ userId: user._id });
+  }
 
-  return sanitizeUser(user);
+  return user;
 };
 
-export const loginUser = async ({ email, password }) => {
+/**
+ * Decide what a freshly verified phone number earns: a session if the account exists, a
+ * signup token if it doesn't. Bypass numbers skip the signup form entirely — a store
+ * reviewer must never be asked to fill one in.
+ */
+export const resolveVerifiedPhone = async ({ phone, isBypass, bypass, ip }) => {
+  let user = await User.findOne({ phone });
+
+  if (!user && isBypass && bypass) {
+    user = await provisionUser({ phone, name: bypass.name, role: bypass.role });
+    appLogger.info(`Auto-created ${bypass.role} account for bypass number ${phone}`, "AUTH");
+  }
+
+  if (user) {
+    if (isBypass) {
+      await audit({ action: "bypass_login", phone, meta: { userId: user._id.toString() }, ip });
+    }
+    return { isNewUser: false, token: signToken({ id: user._id, role: user.role }), user: sanitizeUser(user) };
+  }
+
+  return { isNewUser: true, signupToken: signSignupToken(phone), phone };
+};
+
+/** Finish registration for a phone already proven by a verified OTP. */
+export const completeSignup = async ({ signupToken, name, role, email }) => {
+  const { phone } = verifySignupToken(signupToken);
+
+  if (!["user", "service_provider"].includes(role)) {
+    throw new AppError(400, "role must be 'user' or 'service_provider'");
+  }
+  if (typeof name !== "string" || !name.trim()) {
+    throw new AppError(400, "name is required");
+  }
+
+  const existing = await User.findOne({ phone });
+  if (existing) {
+    throw new AppError(409, "an account already exists for this number");
+  }
+
+  try {
+    const user = await provisionUser({ phone, name: name.trim(), role, email });
+    return { token: signToken({ id: user._id, role: user.role }), user: sanitizeUser(user) };
+  } catch (err) {
+    // Two concurrent completions race on the partial unique index; the loser gets a clean 409.
+    if (err?.code === 11000) {
+      throw new AppError(409, "an account already exists for this number");
+    }
+    throw err;
+  }
+};
+
+/**
+ * Email + password login, restricted to admins. Regular accounts have no password at all —
+ * this exists so the admin panel stays reachable when SMS delivery is not.
+ */
+export const loginAdmin = async ({ email, password, ip }) => {
+  if (!email || !password) {
+    throw new AppError(400, "email and password are required");
+  }
+
   const user = await User.findOne({ email: email.toLowerCase() }).select("+passwordHash");
-  if (!user) {
+  // Same error for "no such account" and "wrong password" — don't confirm which emails exist.
+  if (!user || user.role !== "admin" || !user.passwordHash) {
+    throw new AppError(401, "invalid credentials");
+  }
+  if (!(await comparePassword(password, user.passwordHash))) {
     throw new AppError(401, "invalid credentials");
   }
 
-  const valid = await comparePassword(password, user.passwordHash);
-  if (!valid) {
-    throw new AppError(401, "invalid credentials");
+  await audit({ action: "admin_login", actorId: user._id, meta: { email: user.email }, ip });
+  return { token: signToken({ id: user._id, role: user.role }), user: sanitizeUser(user) };
+};
+
+/**
+ * Create the first admin from env vars if none exists. Seeding is dev-only, so without this
+ * there is no way to get an admin into a production database — and no way to reach /admin.
+ * Idempotent: does nothing once any admin exists.
+ */
+export const bootstrapAdmin = async () => {
+  const email = process.env.ADMIN_BOOTSTRAP_EMAIL;
+  const password = process.env.ADMIN_BOOTSTRAP_PASSWORD;
+  if (!email || !password) return { created: false, reason: "not configured" };
+
+  if (await User.exists({ role: "admin" })) {
+    return { created: false, reason: "admin already exists" };
   }
 
-  const token = signToken({ id: user._id, role: user.role });
-  return { token, user: sanitizeUser(user) };
+  const user = await User.create({
+    email: email.toLowerCase(),
+    passwordHash: await hashPassword(password),
+    name: "Administrator",
+    role: "admin",
+  });
+
+  await audit({ action: "admin_bootstrapped", actorId: user._id, meta: { email: user.email } });
+  appLogger.info(`Bootstrapped admin account ${user.email}`, "AUTH");
+  return { created: true, email: user.email };
 };

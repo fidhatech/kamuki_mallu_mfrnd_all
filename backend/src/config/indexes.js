@@ -1,0 +1,34 @@
+import mongoose from "mongoose";
+import appLogger from "../utils/appLogger.js";
+
+// Phase 4 changed `email` from a required unique field to an optional one, and added an
+// optional-for-admins `phone`. Both now use PARTIAL unique indexes, because Mongo treats a
+// missing field as null and a plain unique index permits only one null — which would reject
+// the second phone-only user.
+//
+// Mongoose will not alter an index that already exists with different options, so the legacy
+// `email_1` index has to be dropped explicitly on any database created before this change.
+export const ensureUserIndexes = async () => {
+  const collection = mongoose.connection.collection("users");
+
+  let existing;
+  try {
+    existing = await collection.indexes();
+  } catch {
+    return; // Collection doesn't exist yet; Mongoose will build the right indexes on first write.
+  }
+
+  const legacyEmail = existing.find(
+    (ix) => ix.name === "email_1" && ix.unique && !ix.partialFilterExpression && !ix.sparse
+  );
+
+  if (legacyEmail) {
+    await collection.dropIndex("email_1");
+    appLogger.info(
+      "Dropped legacy non-partial unique index email_1 (superseded by a partial index)",
+      "DB"
+    );
+  }
+
+  await mongoose.model("User").syncIndexes();
+};

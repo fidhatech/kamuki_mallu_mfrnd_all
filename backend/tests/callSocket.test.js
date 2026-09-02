@@ -7,7 +7,7 @@ import { socketAuthMiddleware } from "../src/realtime/socketAuth.js";
 import { registerCallHandlers } from "../src/realtime/callHandlers.js";
 import { markOnline, markOffline, clearAll as clearPresence } from "../src/realtime/presence.js";
 import { clearAll as clearRegistry } from "../src/realtime/callRegistry.js";
-import { registerUser, signToken } from "../src/services/authService.js";
+import { provisionUser, sanitizeUser, signToken } from "../src/services/authService.js";
 import { applyTransaction } from "../src/services/walletService.js";
 import ServiceProviderProfile from "../src/models/ServiceProviderProfile.js";
 import Call from "../src/models/Call.js";
@@ -66,13 +66,18 @@ afterAll(async () => {
   await closeTestDb();
 });
 
+// Phone is the identity now; each fixture needs a distinct one.
+let phoneSeq = 0;
+const uniquePhone = () => `+9198${String(70000000 + (phoneSeq += 1)).slice(0, 8)}`;
+
 const makeUser = async (role, { ratePerMinute, balance } = {}) => {
-  const user = await registerUser({
-    email: `${role}-${Math.random().toString(36).slice(2)}@test.com`,
-    password: "password123",
-    name: role,
-    role,
-  });
+  const user = sanitizeUser(
+    await provisionUser({
+      phone: uniquePhone(),
+      name: role,
+      role,
+    })
+  );
   if (role === "service_provider" && ratePerMinute !== undefined) {
     await ServiceProviderProfile.findOneAndUpdate(
       { userId: user.id },

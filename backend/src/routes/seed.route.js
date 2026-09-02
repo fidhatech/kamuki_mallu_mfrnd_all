@@ -15,10 +15,11 @@ const router = express.Router();
  *         application/json:
  *           schema:
  *             type: object
- *             required: [email, password, name, role]
+ *             required: [name, role]
  *             properties:
- *               email: { type: string, format: email }
- *               password: { type: string }
+ *               phone: { type: string, description: "Required for user/service_provider. E.164 or bare national number.", example: "+919876543210" }
+ *               email: { type: string, format: email, description: "Required for admin; optional profile data otherwise." }
+ *               password: { type: string, description: "Required for admin only — OTP roles have no password." }
  *               name: { type: string }
  *               role: { type: string, enum: [admin, user, service_provider] }
  *               ratePerMinute: { type: number, minimum: 0, description: "Convenience — sets both audio and video rates (service_provider only)" }
@@ -39,7 +40,7 @@ router.post("/user", seedUser);
  * @swagger
  * /api/seed/topup:
  *   post:
- *     summary: "[Dev only] Top up an existing user's wallet by email"
+ *     summary: "[Dev only] Top up an existing user's wallet by phone or email"
  *     tags: [Seed (dev only)]
  *     requestBody:
  *       required: true
@@ -47,9 +48,10 @@ router.post("/user", seedUser);
  *         application/json:
  *           schema:
  *             type: object
- *             required: [email, amount]
+ *             required: [amount]
  *             properties:
- *               email: { type: string, format: email }
+ *               phone: { type: string, description: "Identify the account by phone (preferred).", example: "+919876543210" }
+ *               email: { type: string, format: email, description: "Alternative to phone, for admin accounts." }
  *               amount: { type: integer, description: "Positive integer credits to add" }
  *     responses:
  *       200:
@@ -57,7 +59,7 @@ router.post("/user", seedUser);
  *       400:
  *         description: Validation error.
  *       404:
- *         description: No user with that email.
+ *         description: No user with that phone or email.
  */
 router.post("/topup", seedTopup);
 

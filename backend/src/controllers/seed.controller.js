@@ -3,12 +3,14 @@ import ServiceProviderProfile from "../models/ServiceProviderProfile.js";
 import Wallet from "../models/Wallet.js";
 import { hashPassword } from "../services/authService.js";
 import { applyTransaction } from "../services/walletService.js";
+import { normalizePhone } from "../utils/phone.js";
 import { AppError } from "../utils/AppError.js";
 
 const ROLES = ["admin", "user", "service_provider"];
 
 export const seedUser = async (req, res) => {
   const {
+    phone,
     email,
     password,
     name,
@@ -19,8 +21,8 @@ export const seedUser = async (req, res) => {
     initialBalance,
   } = req.body;
 
-  if (!email || !password || !name || !role) {
-    throw new AppError(400, "email, password, name, and role are required");
+  if (!name || !role) {
+    throw new AppError(400, "name and role are required");
   }
   if (!ROLES.includes(role)) {
     throw new AppError(400, `role must be one of: ${ROLES.join(", ")}`);
@@ -29,19 +31,35 @@ export const seedUser = async (req, res) => {
     throw new AppError(400, "initialBalance must be an integer");
   }
 
-  const normalizedEmail = email.toLowerCase();
-  const passwordHash = await hashPassword(password);
+  const isAdmin = role === "admin";
+  if (isAdmin && (!email || !password)) {
+    throw new AppError(400, "admin accounts require email and password");
+  }
+  if (!isAdmin && !phone) {
+    throw new AppError(400, "user and service_provider accounts require phone");
+  }
 
-  let user = await User.findOne({ email: normalizedEmail });
+  const normalizedPhone = isAdmin ? undefined : normalizePhone(phone);
+  const query = isAdmin ? { email: email.toLowerCase() } : { phone: normalizedPhone };
+
+  let user = await User.findOne(query);
   let created = false;
 
   if (user) {
     user.name = name;
     user.role = role;
-    user.passwordHash = passwordHash;
+    if (email) user.email = email.toLowerCase();
+    if (password) user.passwordHash = await hashPassword(password);
     await user.save();
   } else {
-    user = await User.create({ email: normalizedEmail, passwordHash, name, role });
+    user = await User.create({
+      phone: normalizedPhone,
+      phoneVerifiedAt: normalizedPhone ? new Date() : undefined,
+      email: email ? email.toLowerCase() : undefined,
+      passwordHash: password ? await hashPassword(password) : undefined,
+      name,
+      role,
+    });
     created = true;
   }
 
@@ -70,19 +88,29 @@ export const seedUser = async (req, res) => {
   }
 
   res.status(created ? 201 : 200).json({
-    user: { id: user._id, email: user.email, name: user.name, role: user.role },
+    user: {
+      id: user._id,
+      phone: user.phone ?? null,
+      email: user.email ?? null,
+      name: user.name,
+      role: user.role,
+    },
     wallet: wallet ? { balance: wallet.balance } : null,
   });
 };
 
 export const seedTopup = async (req, res) => {
-  const { email, amount } = req.body;
+  const { phone, email, amount } = req.body;
 
-  if (!email || !Number.isInteger(amount) || amount === 0) {
-    throw new AppError(400, "email and a non-zero integer amount are required");
+  if (!Number.isInteger(amount) || amount === 0) {
+    throw new AppError(400, "a non-zero integer amount is required");
+  }
+  if (!phone && !email) {
+    throw new AppError(400, "phone or email is required");
   }
 
-  const user = await User.findOne({ email: email.toLowerCase() });
+  const query = phone ? { phone: normalizePhone(phone) } : { email: email.toLowerCase() };
+  const user = await User.findOne(query);
   if (!user) {
     throw new AppError(404, "user not found");
   }
@@ -90,7 +118,7 @@ export const seedTopup = async (req, res) => {
   const { wallet, transaction } = await applyTransaction(user._id, "topup", amount);
 
   res.status(200).json({
-    user: { id: user._id, email: user.email },
+    user: { id: user._id, phone: user.phone ?? null, email: user.email ?? null },
     wallet: { balance: wallet.balance },
     transaction: {
       id: transaction._id,

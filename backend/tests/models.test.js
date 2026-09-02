@@ -8,6 +8,7 @@ import WalletTransaction from "../src/models/WalletTransaction.js";
 
 beforeAll(async () => {
   await connectTestDb();
+  await User.syncIndexes();
 });
 
 afterEach(async () => {
@@ -19,26 +20,65 @@ afterAll(async () => {
 });
 
 describe("User", () => {
-  it("requires email, passwordHash, name, and role", async () => {
+  it("requires name and role", async () => {
     await expect(User.create({})).rejects.toThrow();
   });
 
-  it("rejects a duplicate email", async () => {
-    await User.create({ email: "a@test.com", passwordHash: "x", name: "A", role: "user" });
+  it("requires a phone for user and service_provider accounts", async () => {
+    await expect(User.create({ name: "A", role: "user" })).rejects.toThrow(/phone is required/);
+  });
+
+  it("requires email and passwordHash for admin accounts", async () => {
+    await expect(User.create({ name: "A", role: "admin" })).rejects.toThrow(/email is required/);
+  });
+
+  it("creates a phone-only user with no email or password", async () => {
+    const user = await User.create({ phone: "+919000000001", name: "A", role: "user" });
+    expect(user.email).toBeUndefined();
+    expect(user.phone).toBe("+919000000001");
+  });
+
+  it("creates an admin with no phone", async () => {
+    const admin = await User.create({
+      email: "admin@test.com",
+      passwordHash: "x",
+      name: "Admin",
+      role: "admin",
+    });
+    expect(admin.phone).toBeUndefined();
+  });
+
+  it("rejects a duplicate phone", async () => {
+    await User.create({ phone: "+919000000002", name: "A", role: "user" });
     await expect(
-      User.create({ email: "a@test.com", passwordHash: "y", name: "B", role: "user" })
+      User.create({ phone: "+919000000002", name: "B", role: "user" })
+    ).rejects.toThrow();
+  });
+
+  // The partial index is the whole point: a plain unique index would reject the second
+  // phone-only account because Mongo treats both missing emails as duplicate nulls.
+  it("allows many users with no email at all", async () => {
+    await User.create({ phone: "+919000000003", name: "A", role: "user" });
+    await User.create({ phone: "+919000000004", name: "B", role: "user" });
+    expect(await User.countDocuments()).toBe(2);
+  });
+
+  it("rejects a duplicate email when one is present", async () => {
+    await User.create({ phone: "+919000000005", email: "dup@test.com", name: "A", role: "user" });
+    await expect(
+      User.create({ phone: "+919000000006", email: "dup@test.com", name: "B", role: "user" })
     ).rejects.toThrow();
   });
 
   it("excludes passwordHash from default queries", async () => {
-    await User.create({ email: "b@test.com", passwordHash: "x", name: "B", role: "user" });
+    await User.create({ email: "b@test.com", passwordHash: "x", name: "B", role: "admin" });
     const found = await User.findOne({ email: "b@test.com" });
     expect(found.passwordHash).toBeUndefined();
   });
 
   it("rejects an invalid role", async () => {
     await expect(
-      User.create({ email: "c@test.com", passwordHash: "x", name: "C", role: "superadmin" })
+      User.create({ phone: "+919000000007", name: "C", role: "superadmin" })
     ).rejects.toThrow();
   });
 });

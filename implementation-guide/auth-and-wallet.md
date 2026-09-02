@@ -2,6 +2,13 @@
 
 Covers Phase 1 ("Foundation") of the backend: accounts, JWT auth, role-based access control, the wallet ledger, service-provider rates, and dev-only seed/topup tooling. This is a live contract — cross-check `/api-docs` (Swagger UI, generated from route code) if anything here looks stale.
 
+> **Superseded in part (Phase 4).** The "Auth flow" section below describes the original
+> email + password registration and login. `POST /api/auth/register` no longer exists, and
+> `POST /api/auth/login` is now **admin-only**. `user` and `service_provider` accounts sign in
+> with a mobile number and OTP — see **[auth-otp.md](auth-otp.md)**. Everything else here
+> (roles/RBAC, wallet ledger, provider rates, seeding) is still current, except that accounts
+> are identified by `phone` rather than `email`.
+
 See `implementation-guide/README.md` for base URL, running the server locally, CORS, and the general error-body shape.
 
 ## Auth flow

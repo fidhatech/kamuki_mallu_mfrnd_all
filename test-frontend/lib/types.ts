@@ -3,10 +3,29 @@ export type CallType = "audio" | "video";
 
 export interface SessionUser {
   id: string;
-  email: string;
+  phone: string | null;
+  email: string | null;
   name: string;
   role: Role;
 }
+
+export interface OtpChannel {
+  name: string;
+  label: string;
+}
+
+export interface OtpChallenge {
+  phone: string;
+  challengeId: string;
+  channel: string | null;
+  expiresInSeconds: number;
+  resendAvailableInSeconds: number;
+}
+
+// /api/auth/otp/verify answers with exactly one of these two shapes.
+export type OtpVerifyResult =
+  | { isNewUser: false; token: string; user: SessionUser }
+  | { isNewUser: true; signupToken: string; phone: string };
 
 export interface Provider {
   id: string;
