@@ -7,10 +7,17 @@ import { isObjectId } from "./objectId.js";
 //
 // The cursor is the sort key plus the document id, so it stays stable through ties.
 
+// Sort fields are often nested ("stats.subscriberCount"). Bracket access with a dotted key
+// returns undefined on a Mongoose document, which silently produced an unusable cursor.
+const readPath = (doc, path) => {
+  if (typeof doc.get === "function") return doc.get(path);
+  return path.split(".").reduce((acc, key) => (acc == null ? acc : acc[key]), doc);
+};
+
 export const encodeCursor = (doc, sortField = "createdAt") => {
-  const value = doc[sortField];
+  const value = readPath(doc, sortField);
   const raw = JSON.stringify({
-    v: value instanceof Date ? value.toISOString() : value,
+    v: value instanceof Date ? value.toISOString() : (value ?? null),
     i: doc._id.toString(),
   });
   return Buffer.from(raw, "utf8").toString("base64url");
@@ -23,7 +30,7 @@ export const decodeCursor = (cursor) => {
   } catch {
     throw new AppError(400, "cursor is not valid");
   }
-  if (!parsed || typeof parsed !== "object" || parsed.v === undefined || !isObjectId(parsed.i)) {
+  if (!parsed || typeof parsed !== "object" || !("v" in parsed) || !isObjectId(parsed.i)) {
     throw new AppError(400, "cursor is not valid");
   }
   return parsed;

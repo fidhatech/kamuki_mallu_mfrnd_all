@@ -9,6 +9,7 @@ import adminRouter from "./admin.route.js";
 import mediaRouter from "./media.route.js";
 import subscriptionRouter from "./subscription.route.js";
 import contentRouter from "./content.route.js";
+import creatorsRouter from "./creators.route.js";
 
 const router = express.Router();
 
@@ -22,5 +23,6 @@ router.use("/admin", adminRouter);
 router.use("/media", mediaRouter);
 router.use("/subscriptions", subscriptionRouter);
 router.use("/content", contentRouter);
+router.use("/creators", creatorsRouter);
 
 export default router;
