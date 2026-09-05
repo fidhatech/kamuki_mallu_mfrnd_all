@@ -1,0 +1,17 @@
+{
+  "Rules": [
+    {
+      "ID": "expire-chat-attachments",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "chat/" },
+      "Expiration": { "Days": 1 },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 1 }
+    },
+    {
+      "ID": "abort-abandoned-multipart-uploads",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "" },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 7 }
+    }
+  ]
+}
