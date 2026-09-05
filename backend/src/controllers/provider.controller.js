@@ -8,6 +8,7 @@ import {
   getEarnings,
   setLegacyRates,
 } from "../services/providerProfileService.js";
+import { listSubscribers } from "../services/subscriptionService.js";
 
 export const getMe = async (req, res) => {
   res.status(200).json(await getOwnProfile(req.user.id));
@@ -36,6 +37,11 @@ export const postVerification = async (req, res) => {
 export const getMyEarnings = async (req, res) => {
   const { cursor, limit } = req.query;
   res.status(200).json(await getEarnings(req.user.id, { cursor, limit }));
+};
+
+export const getMySubscribers = async (req, res) => {
+  const { cursor, limit } = req.query;
+  res.status(200).json(await listSubscribers(req.user.id, { cursor, limit }));
 };
 
 // Legacy alias, kept so the test-frontend keeps working against the new pricing shape.

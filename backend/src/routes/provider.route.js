@@ -8,6 +8,7 @@ import {
   patchAvailability,
   postVerification,
   getMyEarnings,
+  getMySubscribers,
   setRate,
 } from "../controllers/provider.controller.js";
 
@@ -241,6 +242,35 @@ router.post("/me/verification", postVerification);
  *         description: Caller is not a service provider.
  */
 router.get("/me/earnings", getMyEarnings);
+
+/**
+ * @swagger
+ * /api/provider/me/subscribers:
+ *   get:
+ *     summary: The creator's current subscribers
+ *     description: >
+ *       Everyone whose subscription still grants access — including subscribers who have
+ *       cancelled but whose paid period has not run out yet. Cursor-paginated, newest first.
+ *     tags: [Creator profile]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: query
+ *         name: cursor
+ *         schema: { type: string }
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+ *     responses:
+ *       200:
+ *         description: One page of subscribers and nextCursor.
+ *       400:
+ *         description: Malformed cursor or limit.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not a service provider.
+ */
+router.get("/me/subscribers", getMySubscribers);
 
 /**
  * @swagger
