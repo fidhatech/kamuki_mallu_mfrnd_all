@@ -14,11 +14,14 @@ Tick items as they land. Phases 1–4 are done and shipped.
 | ✅ | 1-to-1 audio/video calls (WebRTC, signaling, TURN) | Done (Phase 2) |
 | ✅ | Per-minute call billing | Done (Phase 3) |
 | ✅ | Mobile OTP auth + bypass registry + admin panel base | Done (Phase 4) |
-| ⬜ | Creator verification & approval | Phase 5 |
+| ✅ | Creator verification & approval | Done (Phase 5) |
 | ⬜ | Push notifications / incoming-call delivery | Phase 6 |
-| ⬜ | Real payments + coins | Phase 7 |
+| 🟡 | Real payments + coins | Phase 7 — **provider seam + dev adapter built in Phase 5**, no real gateway |
 | ⬜ | Creator earnings & withdrawals | Phase 8 |
-| ⬜ | Weekly subscriptions + exclusive content | Phase 9 |
+| ✅ | Weekly subscriptions + exclusive content | Done (Phase 5) — brought forward |
+| ✅ | 1:1 chat, billed per minute | Done (Phase 5) |
+| ✅ | Creator profiles, discovery feed, blocking | Done (Phase 5) |
+| ✅ | Media storage (S3) with signed, expiring URLs | Done (Phase 5) |
 | ⬜ | Voice chat rooms | Phase 10 |
 | ⬜ | AI companion chatbot | Phase 11 (independent — can start anytime) |
 | ⬜ | Reports & moderation | Phase 12 |
@@ -39,31 +42,52 @@ discovering mid-build. Each blocks the phase named.
 - [ ] **"Separate payment systems" — what does the client mean?** Separate *balances*
       (coins ≠ call credits ≠ subscription), separate *gateways*, or both? Today there is one
       wallet with one credit balance. Recommendation: separate balances, one ledger.
-- [ ] **Gender in the data model.** The brief says "female creators" and "male users". The current
-      schema is genderless (`user` / `service_provider`). Do we add a gender field and gate features
-      on it, or keep it role-based? Has product, legal, and moderation consequences.
+- [x] **Gender in the data model.** ~~Decided in Phase 5:~~ `gender` is an **optional profile field**
+      (`female` / `male` / `other`), not part of the role enum. "Female creators, male users" stays a
+      product convention. Encoding it into the role would mean a migration the first time the product
+      admits an exception, and it would put a protected characteristic into an authorization decision.
 - [ ] **Voice rooms need an SFU → blocks Phase 10.** The current WebRTC layer is peer-to-peer,
       which works for 2 people and collapses past ~4. Multi-party rooms need a media server
       (LiveKit, Agora, mediasoup, Janus). Build vs. buy is a cost and ops decision.
-- [ ] **Content storage & moderation → blocks Phase 9.** Photos/videos need object storage
-      (S3 / Cloudflare R2), signed URLs, and a moderation pipeline. Who reviews, and how fast?
+- [x] **Content storage & moderation.** ~~Resolved in Phase 5:~~ S3 with presigned direct upload and
+      download, per-kind limits, and an admin approve/reject queue. **Still open on the product side:
+      who reviews, and how fast?** Nothing is visible to users until someone clicks approve, so an
+      unstaffed queue means an empty app.
 - [ ] **Payout compliance → blocks Phase 8.** Paying creators real money in India needs KYC
       (PAN, bank verification) and a payout rail (RazorpayX, Cashfree Payouts). TDS/GST treatment
       is an accounting question, not an engineering one — get an answer before building.
 
 ---
 
-## Phase 5 — Creator verification & approval
+## Phase 5 — Creator platform ✅ *shipped*
 
-*No external dependencies. Do this first — right now any `service_provider` can take calls.*
+*Grew well past "verification & approval": the phase turned the calling utility into the product.
+Spec: `.claude/docs/superpowers/specs/2026-09-05-creator-platform-design.md`.*
 
-- [ ] Add an approval state machine to the creator profile: `pending → under_review → approved / rejected`
-- [ ] Voice-sample upload endpoint + storage
-- [ ] Block `call:initiate` against any creator not in `approved` — with a clear client-facing reason
-- [ ] Hide unapproved creators from `GET /api/providers`
-- [ ] Admin: review queue — play voice sample, approve/reject with a reason
-- [ ] Notify the creator on approval or rejection
-- [ ] Re-verification path when a creator changes their voice sample or profile
+- [x] Approval state machine on the creator profile: `unverified → pending → approved / rejected`
+- [x] Voice-sample upload endpoint + storage
+- [x] Block `call:initiate` against any creator not in `approved` — with a clear client-facing reason
+- [x] Hide unapproved creators from `GET /api/providers` and from the new `GET /api/creators`
+- [x] Admin: review queue — plays the voice sample inline, approve/reject with a reason
+- [ ] **Notify the creator on approval or rejection** — needs push (Phase 6). The state and the
+      reason are on `GET /api/provider/me` today, so the app can show it on next open
+- [x] Re-verification path when a creator changes their voice sample
+
+Also delivered in the same phase:
+
+- [x] Rich creator profiles: photos, bio, languages, categories, gender, age
+- [x] Four creator-set prices, per-feature `open` / `subscribers_only` access, availability toggles
+- [x] `accessService` — one verdict for every paid interaction, with an exhaustive truth table
+- [x] `sessionBillingService` — per-minute billing extracted and shared by calls and chat
+- [x] Media pipeline: presigned direct-to-S3 upload/download, per-kind limits, 24h chat expiry
+- [x] Content posts: public / subscribers / paid, permanent or timed unlocks, entitlement everywhere
+- [x] Weekly subscriptions: purchase, cancel, renew, subscriber list
+- [x] 1:1 chat over Socket.IO, billed per minute as a timed session, with attachments
+- [x] Discovery feed with filters, sorts and cursor pagination
+- [x] User-level blocking, symmetric and immediate
+- [x] Top-up provider seam with a dev-only adapter (no real gateway — see Phase 7)
+- [x] Admin content moderation queue + platform stats
+- [x] Frontend guides: `creator-profiles.md`, `content-and-subscriptions.md`, `chat.md`, `media-uploads.md`
 
 ## Phase 6 — Push notifications & incoming calls
 
@@ -100,17 +124,19 @@ discovering mid-build. Each blocks the phase named.
 - [ ] Admin: approve/reject withdrawals, see payout status, export for accounting
 - [ ] Fraud guards — withdrawal velocity limits, mismatch between earnings and payouts
 
-## Phase 9 — Subscriptions & exclusive content
+## Phase 9 — Subscriptions & exclusive content ✅ *shipped early, in Phase 5*
 
-*Depends on Phase 7. Entirely separate section of the app from calling — separate models, separate routes.*
+*Was scheduled after payments; built in Phase 5 instead, because chat and content share the
+same entitlement and media machinery and splitting them would have meant building it twice.
+Subscriptions are paid in wallet credits, so they never needed the payment rail.*
 
-- [ ] Content model: photos/videos owned by a creator, with a moderation state
-- [ ] Object storage + signed, expiring URLs (never serve unprotected media URLs)
-- [ ] Weekly subscription: purchase, renewal, expiry, cancellation
-- [ ] Access control — a non-subscriber must never receive a media URL, not even a broken one
-- [ ] Admin: content review queue, approve/reject per item before the profile goes live
-- [ ] Creator upload flow with pending state and rejection feedback
-- [ ] Subscriber list and subscription earnings for the creator
+- [x] Content model: photos/videos owned by a creator, with a moderation state
+- [x] Object storage + signed, expiring URLs (never serve unprotected media URLs)
+- [x] Weekly subscription: purchase, renewal, expiry, cancellation
+- [x] Access control — a non-subscriber never receives a media URL, not even a broken one
+- [x] Admin: content review queue, approve/reject per item
+- [x] Creator upload flow with pending state and rejection feedback
+- [x] Subscriber list and subscription earnings for the creator
 
 ## Phase 10 — Voice chat rooms
 
@@ -158,7 +184,7 @@ call, not a technical one: Sonnet 5 ($2/$10) or Haiku 4.5 ($1/$5).
       one HTML file past Phase 8.
 - [ ] **Implementation guide** — one guide per feature, as with `auth-otp.md`, so the mobile team
       is never blocked on us.
-- [ ] **Tests** — every phase ships with its own suite. Current baseline: 227 tests, 21 suites.
+- [ ] **Tests** — every phase ships with its own suite. Current baseline: **586 tests, 35 suites**.
 - [ ] **`.env.example`** — every new environment variable gets documented there in the same change.
 
 ---
@@ -168,8 +194,17 @@ call, not a technical one: Sonnet 5 ($2/$10) or Haiku 4.5 ($1/$5).
 - [ ] **Mongo replica set in production.** Billing uses transactions. On a standalone `mongod`
       every tick fails silently and calls go unbilled. Verify the deployed database is a replica set.
 - [ ] **Rotate the msg91 auth key.** It was shared in plaintext and has SMS send rights.
+- [ ] **Set `NODE_ENV=production` on Render.** Until it is set, the dev-only `/api/seed/*` routes are
+      publicly reachable on the live API — anyone can create an admin account or mint unlimited
+      wallet credits. It also keeps the dev top-up provider disabled, which is a second reason.
+- [ ] **Notify creators of an approval or rejection** — carried over from Phase 5, needs push (Phase 6).
 - [ ] **WhatsApp OTP** is built but disabled — needs a WABA and a Meta-approved authentication template.
 - [ ] **Android SMS autofill** needs a new DLT template containing `<#>` and the app hash.
       DLT approval takes days; start before the mobile team needs it.
-- [ ] **Horizontal scaling.** Presence and the call registry are in-process memory. A second
-      instance breaks calling. Needs the Redis adapter before scaling out.
+- [ ] **Horizontal scaling.** Presence, the call registry and the chat session registry are all
+      in-process memory. A second instance breaks calling and chat. Needs the Redis adapter before
+      scaling out.
+- [ ] **Chat media deletion is best-effort ~24h.** The API stops serving an expired attachment exactly
+      on time, but the S3 lifecycle rule sweeps daily, so the object may survive ~48h. If
+      "disappears in 24 hours" ever becomes user-facing copy, that needs a scheduled worker.
+      See `infra/s3/README.md`.

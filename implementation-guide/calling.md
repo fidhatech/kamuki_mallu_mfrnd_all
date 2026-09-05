@@ -1,5 +1,12 @@
 # WebRTC Calling — Implementation Guide
 
+> **Updated in Phase 5.** `call:initiate` now runs the same central access check as chat and
+> content, so a call can be refused for reasons that did not exist in Phase 2 — the creator
+> is not approved, has stopped accepting calls, has blocked you, or has gated this call type
+> behind a subscription. The new `call:error` codes are in the table below, and what each one
+> should render is in [creator-profiles.md](creator-profiles.md#access-verdicts--read-this-before-building-any-button).
+> Nothing about the signaling, ringing, relay or billing flow changed.
+
 Covers Phase 2 ("WebRTC Calling") of the backend: Socket.IO signaling, presence tracking, the call session lifecycle, the provider directory, and self-hosted TURN/STUN credential issuance. This builds directly on Phase 1 (`implementation-guide/auth-and-wallet.md`) — you need a valid JWT from `POST /api/auth/login` before any of this works. This is a live contract — cross-check `/api-docs` and the actual route/handler code if anything here looks stale.
 
 See `implementation-guide/README.md` for base URL, running the server locally, CORS, and the general REST error-body shape.
@@ -95,12 +102,17 @@ Any rejected socket action emits `call:error` **back to the emitting socket only
 | `not_found` | `providerId` doesn't resolve to any `User`, **or** it resolves to a `User` whose `role` is not `"service_provider"` (e.g. targeting a regular `user` or an `admin`). Also fires from `call:offer`/`call:answer`/`call:ice-candidate`/`call:end` if `callId` isn't a live entry in the in-memory call registry (unknown id, or the call already ended/was removed). | `call:initiate`; relay handlers; `call:end` |
 | `provider_offline` | The target resolves to a real `service_provider`, but that user has no live socket connection per the presence map at the moment of `call:initiate`. Checked *after* `not_found`, *before* `busy`. | `call:initiate` |
 | `busy` | Either the caller **or** the target provider is already registered as a participant (caller or provider role) of any other live call in the in-memory registry — checked *after* `provider_offline`. Symmetric: it doesn't matter which of the two is the one already occupied. | `call:initiate` |
-| `insufficient_balance` | Caller's current `Wallet.balance` is less than the provider's **current** rate **for the requested `callType`** — `ServiceProviderProfile.ratePerMinuteVideo` for a video call, `ratePerMinuteAudio` for an audio call (read fresh at this exact moment, not cached) — i.e. the caller can't afford one full minute at today's rate for that call type. A rate of `0` always passes regardless of balance (including balance `0`). Checked last, after `busy`. | `call:initiate` |
+| `creator_unavailable` | **Phase 5.** The creator's `verification.state` is not `approved`, **or** their `availability.acceptingCalls` switch is off. Deliberately one code for both: a user must not be able to tell an unapproved creator from an unavailable one. Nothing the user can do fixes it — disable the button, don't offer a remedy. | `call:initiate` |
+| `blocked` | **Phase 5.** Either party has blocked the other, in either direction. The API never says which way round. Blocked creators are already filtered out of discovery, so this only fires from a stale screen — treat it as "this creator is gone" and navigate back. | `call:initiate` |
+| `subscription_required` | **Phase 5.** The creator set `access.audio` or `access.video` to `subscribers_only` and the caller has no active subscription. Show the subscribe CTA, not a top-up. | `call:initiate` |
+| `insufficient_balance` | Caller's current `Wallet.balance` is less than the creator's **current** rate for the requested `callType` (`pricing.videoPerMinute` for video, `pricing.audioPerMinute` for audio, read fresh at this moment, not cached) — i.e. they can't afford one full minute at today's rate. A rate of `0` always passes regardless of balance, including balance `0`. Checked **last**. | `call:initiate` |
 | `forbidden` | `call:accept`/`call:reject`: the emitting socket's user id is not the `providerId` registered for that `callId`. Relay handlers (`call:offer`/`answer`/`ice-candidate`/`call:end`): the emitting socket's user id is neither the `callerId` nor `providerId` of that call — i.e. the call exists but you're not a participant of it (e.g. a third party guessing/reusing a `callId`). | `call:accept`, `call:reject`, relay handlers, `call:end` |
 
 Notes:
-- Validation order matters for `call:initiate` specifically: payload shape/self-call → provider exists & is a `service_provider` → provider online → nobody busy → caller can afford it. Only the first failing check's error is emitted; later checks are never reached.
-- No `Call` document is created for `not_found`, `provider_offline`, `busy`, or `insufficient_balance` — a `Call` record is only ever created after all pre-checks pass. There is nothing to show in a future "call history" for a rejected initiate attempt in this phase.
+- Validation order matters for `call:initiate` specifically: payload shape/self-call → provider exists & is a `service_provider` → provider online → nobody busy → **then the Phase 5 access check**, itself ordered: approved → not blocked → accepting calls → subscription → balance. Only the first failing check's error is emitted; later checks are never reached.
+- **That ordering is a product rule, not an implementation detail.** A blocked caller with an empty wallet is told `blocked`, never `insufficient_balance` — do not sell credits to someone who cannot use them. Render your call button as a switch on `code`, not as a chain of your own checks.
+- The last four codes above are exactly the `reason` values `GET /api/creators/{id}` returns in its `access.audio` / `access.video` verdicts, **before** the user ever taps. Use those to render the button's state up front; treat the socket error as the race-condition backstop for when something changed between the profile load and the tap.
+- No `Call` document is created for `not_found`, `provider_offline`, `busy`, or any access-check failure — a `Call` record is only ever created after all pre-checks pass.
 - `call:accept`/`call:reject` from someone who isn't the registered provider (including the caller trying to accept their own call, or an unrelated third party) get `forbidden`, not `not_found`, even if the `callId` doesn't exist (the "entry missing" and "wrong user" cases share the same `forbidden` response for accept/reject).
 
 ## Reject path
@@ -147,6 +159,12 @@ In every case the call is fully removed from the live registry and any pending r
 `callType` is one of exactly `"audio"` or `"video"` — any other value is rejected with `invalid_payload` at `call:initiate`. The server treats both identically for every signaling purpose: presence checks, busy checks, balance checks, the ring/accept/reject/relay/end flow, and the `Call` record itself (`callType` is just stored, never branched on server-side). The distinction only matters client-side, for what you negotiate in the WebRTC SDP (e.g. whether you call `getUserMedia({ audio: true, video: true })` vs `{ audio: true }`, and whether your `RTCPeerConnection` gets a video transceiver). The value round-trips: it's included in the `call:ring` payload the provider receives, so the provider's UI can show "incoming video call" vs "incoming audio call" and request the matching media type before answering.
 
 ## `GET /api/providers`
+
+> **Superseded in Phase 5 by `GET /api/creators`**, which carries photos, bios, all four
+> prices, per-feature access rules, filters and cursor pagination — see
+> [creator-profiles.md](creator-profiles.md). `/api/providers` still works and is still the
+> simplest way to get a name, a rate and an online flag, but it now **only returns approved
+> creators**, since an unapproved one cannot be called.
 
 Auth: required (`requireAuth`), any role.
 
@@ -220,9 +238,10 @@ const pc = new RTCPeerConnection({ iceServers });
 
 Do not build frontend flows that assume these exist — none of them are implemented in Phase 2:
 
-- **Per-minute wallet billing during calls** — `ratePerMinuteSnapshot` is captured and stored, but nothing in this phase actually debits the caller's wallet or credits the provider's as a call progresses or ends. `call_debit`/`call_credit` ledger transaction types exist in the Phase 1 wallet schema purely as reserved enum values for Phase 3. A "cost so far" UI can be built against `ratePerMinuteSnapshot × elapsed minutes` as a client-side estimate, but there is no server-confirmed cost anywhere yet, and no guarantee the eventual billing behavior will match that estimate exactly (e.g. rounding rules aren't decided).
+- ~~Per-minute wallet billing during calls~~ — **built in Phase 3.** See [billing.md](billing.md): the server debits and credits once per completed minute and pushes `call:billing-tick`. Don't estimate cost client-side; render the server's `minutesBilled` and `callerBalance`.
 - **Call history / call list endpoint** — no `GET` endpoint returns past or in-progress `Call` records for a user. The only way a client learns about a call's existence is by being a live participant in its socket events at the time they happen. Don't build a "recent calls" screen against this API yet.
-- **Push notifications for provider presence changes** — no event tells the frontend when a provider goes online/offline; `GET /api/providers`'s `online` field is a point-in-time snapshot only (see above — poll or refetch as needed).
+- **Push notifications of any kind** — Roadmap Phase 6, still unbuilt, and the biggest remaining gap: a backgrounded socket is a dead socket, so **an incoming call does not ring a phone that isn't in the foreground**. Nothing the app can do works around this. It also affects chat — see [chat.md](chat.md).
+- **Presence change events** — no event tells the frontend when a creator goes online or offline; the `online` field on `GET /api/creators` and `GET /api/providers` is a point-in-time snapshot. Refetch on screen focus.
 - **A live, running TURN server** — `infra/coturn/docker-compose.yml` and `infra/coturn/turnserver.conf` define a self-hosted coturn setup, but it requires Docker and an actual deployment step that hasn't happened in this environment. `GET /api/turn-credentials` will issue valid-looking credentials regardless of whether a coturn instance is actually listening at `TURN_HOST`.
 - **Horizontal scaling of the signaling server** — presence and the call registry are single-process, in-memory `Map`s (no Redis/multi-instance adapter). Fine for one Node process; would need rework before running multiple backend instances behind a load balancer.
 - **Call recording, transcription, or any server-side media handling** — this backend only relays signaling (SDP/ICE), never touches actual audio/video media streams, which flow directly peer-to-peer or via the TURN relay, never through the Node process.

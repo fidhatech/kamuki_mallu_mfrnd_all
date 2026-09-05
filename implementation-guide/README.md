@@ -2,16 +2,36 @@
 
 Guide for the frontend team on integrating with the backend API.
 
-Fidha is a paid audio/video calling platform: `user` accounts spend wallet credits to call `service_provider` accounts over WebRTC, billed per completed minute. The backend for all of that is built and tested.
+Fidha is a paid creator platform. `user` accounts spend wallet credits on three independent things, each priced by the creator themselves:
+
+- **calls** — audio and video over WebRTC, billed per completed minute
+- **chat** — 1:1 messaging, billed per minute as a timed session, with attachments that expire after 24 hours
+- **content** — posts that are public, subscriber-only, or sold individually
+
+plus **weekly subscriptions** per creator, which are also what `subscribers_only` calls and chat check against.
+
+Two apps consume this backend — a user app and a creator app. The backend for all of the above is built and tested.
 
 ## Where to read what
 
 | Guide | Covers |
 |---|---|
 | **[auth-otp.md](auth-otp.md)** | **Start here.** Mobile-number login/signup by OTP, delivery channels and the WhatsApp fallback, bypass numbers, admin panel. Ends with a **Mobile app integration** section covering token storage, SMS autofill, error-to-copy mapping, and store-review accounts. |
-| [auth-and-wallet.md](auth-and-wallet.md) | Roles and RBAC, the wallet ledger, provider rates, dev seeding. Its *auth flow* section is superseded by `auth-otp.md`. |
-| [calling.md](calling.md) | Socket.IO signaling, presence, the call lifecycle, provider directory, TURN/STUN credentials. |
-| [billing.md](billing.md) | Per-minute wallet debit/credit during a call, live billing pushes, force-end on insufficient balance. |
+| **[creator-profiles.md](creator-profiles.md)** | **Read second.** The creator's own console (profile, pricing, per-feature access rules, availability, verification, earnings, subscribers), the user app's discovery feed and profile screen, blocking — and **access verdicts**, which decide what every paid button in either app does. |
+| [content-and-subscriptions.md](content-and-subscriptions.md) | Publishing posts, the three visibility modes, entitlement, paid unlocks (permanent and timed), weekly subscriptions, the home feed, wallet top-up. |
+| [chat.md](chat.md) | 1:1 chat: REST inbox and history, the `chat:*` socket protocol, per-minute billed sessions, optimistic sending and reconciliation, reconnect and backfill, expiring attachments. |
+| [media-uploads.md](media-uploads.md) | The one upload pipeline everything else uses: presigned direct-to-S3 PUT, confirm, view URLs, size and type limits, progress and retry, the 24-hour rule for chat media. |
+| [calling.md](calling.md) | Socket.IO signaling, presence, the call lifecycle, TURN/STUN credentials. **Updated in Phase 5** — calls now run the same access check as chat and content. |
+| [billing.md](billing.md) | Per-minute wallet debit/credit during a call, live billing pushes, force-end on insufficient balance. Chat is billed by the same machinery. |
+| [auth-and-wallet.md](auth-and-wallet.md) | Roles and RBAC, the wallet ledger, dev seeding. Its *auth flow* section is superseded by `auth-otp.md`, and its provider-rate section by `creator-profiles.md`. |
+
+### If you are starting the user app
+
+`auth-otp.md` → `creator-profiles.md` (discovery, profile, access verdicts) → `content-and-subscriptions.md` → `chat.md` → `calling.md`. `media-uploads.md` when you get to chat attachments.
+
+### If you are starting the creator app
+
+`auth-otp.md` → `media-uploads.md` (a creator cannot do anything before uploading a photo and a voice sample) → `creator-profiles.md` → `content-and-subscriptions.md` → `chat.md` → `calling.md`.
 
 ## Base info
 
@@ -34,10 +54,11 @@ npm run dev
 
 The server exits on startup if `MONGO_URI` is unset or unreachable — there is no "serve without DB" mode.
 
-Two things worth knowing before you hit a confusing wall:
+Three things worth knowing before you hit a confusing wall:
 
 - **Per-minute billing needs a Mongo replica set**, because it uses transactions. Atlas is a replica set by default; a local `mongod` must be started with `--replSet` and initiated. On a standalone Mongo everything works *except* billing, which silently never charges (each tick logs an error and skips).
 - **Sending a real OTP needs msg91 credentials** (`MSG91_AUTH_KEY`, `MSG91_SMS_TEMPLATE_ID`). Without them `/api/auth/otp/request` returns `400` because no channel is available. For local work, configure a **bypass number** instead — it accepts a fixed code with nothing sent. See `auth-otp.md`.
+- **Media needs an S3 bucket** (`AWS_S3_BUCKET`, `AWS_S3_REGION`). Without one, every `/api/media/*` endpoint returns `503` and nothing that needs a photo, a video or a voice sample can be created — which includes creator verification, so no creator can go live. See `infra/s3/README.md` for the bucket, CORS and lifecycle setup.
 
 ## Endpoints at a glance
 
@@ -52,15 +73,30 @@ Always cross-check `/api-docs` — it is generated from the route code and wins 
 | POST | `/api/auth/signup/complete` | signup token | Finish registration for a verified number |
 | POST | `/api/auth/login` | — | **Admin only** email + password login |
 | GET | `/api/auth/me` | any | The current account |
-| GET | `/api/providers` | any | Provider directory with live online status |
-| PATCH | `/api/provider/rate` | provider | Set own per-minute audio/video rates |
-| GET | `/api/wallet` | user/provider | Balance plus recent ledger entries |
+| GET | `/api/creators` | any | Discovery feed — filters, sorts, cursor pagination |
+| GET | `/api/creators/{id}` | any | Public profile **plus an access verdict per feature** |
+| GET | `/api/creators/{id}/content` | any | That creator's posts, each with your entitlement |
+| GET/PATCH | `/api/provider/me` | creator | Own profile |
+| PATCH | `/api/provider/me/pricing` · `/access` · `/availability` | creator | The creator's own terms |
+| POST | `/api/provider/me/verification` | creator | Submit a voice sample for review |
+| GET | `/api/provider/me/earnings` · `/subscribers` | creator | Earnings summary and subscriber list |
+| POST | `/api/media/upload-url` · `/{id}/confirm` · GET `/{id}/view-url` | any | The upload pipeline |
+| POST/GET | `/api/content` · `/api/content/feed` · `/{id}` · `/{id}/unlock` | mixed | Posts, home feed, paid unlocks |
+| POST/GET | `/api/subscriptions` · `/{id}/cancel` · `/{id}/renew` | user | Weekly subscriptions |
+| GET/POST | `/api/chat/threads` · `/{id}/messages` · `/{id}/read` | any | Chat inbox and history |
+| GET/POST/DELETE | `/api/blocks` | any | Blocking, symmetric and immediate |
+| GET | `/api/wallet` | user/creator | Balance plus recent ledger entries |
+| GET/POST | `/api/wallet/topup/packages` · `/order` · `/orders` | user | Credit packs (**no real gateway yet**) |
 | GET | `/api/turn-credentials` | any | Ephemeral TURN/STUN config for WebRTC |
+| GET | `/api/providers` | any | Legacy directory, superseded by `/api/creators` |
+| PATCH | `/api/provider/rate` | creator | Legacy rate setter, superseded by `/me/pricing` |
 | GET/POST/PATCH/DELETE | `/api/admin/bypass-numbers` | admin | Manage bypass numbers |
-| GET | `/api/admin/audit-logs` | admin | Bypass sign-ins and admin actions |
+| GET/POST | `/api/admin/creators/pending` · `/{id}/approve` · `/reject` | admin | Creator verification queue |
+| GET/POST | `/api/admin/content/pending` · `/{id}/approve` · `/reject` | admin | Content moderation queue |
+| GET | `/api/admin/stats` · `/api/admin/audit-logs` | admin | Platform totals, audit trail |
 | POST | `/api/seed/user` · `/api/seed/topup` | — | **Dev only** — not mounted when `NODE_ENV=production` |
 
-Socket events (`call:initiate`, `call:ring`, `call:accept`, offer/answer/ICE relay, `call:billing-tick`, …) are documented in `calling.md` and `billing.md`.
+Socket events for calls (`call:initiate`, `call:ring`, `call:accept`, offer/answer/ICE relay, `call:billing-tick`, …) are in `calling.md` and `billing.md`. Socket events for chat (`chat:session:start`, `chat:message:send`, `chat:message:ack`, `chat:session:billing-tick`, …) are in `chat.md`. **Both share one socket connection** — connect once and register both sets of handlers.
 
 ## Conventions
 
@@ -68,7 +104,19 @@ Socket events (`call:initiate`, `call:ring`, `call:accept`, offer/answer/ICE rel
 - **Identity**: `user` and `service_provider` are identified by `phone` and have no password. `admin` is identified by `email` + password and has no phone. `user.email` may be `null`.
 - **Success**: JSON, 2xx, shape per endpoint — there is no global envelope.
 - **Errors**: `{ "error": { "message": string, "stack"?: string } }` with a non-2xx status. `stack` appears only when the backend runs with `NODE_ENV=development` — never rely on it.
-- **Money**: wallet balances are abstract integer credits, not currency. There is no top-up or withdrawal flow yet; balances come from dev seeding only.
+- **Money**: wallet balances are abstract integer credits, not currency. Prices are **whole credits** — a fractional price is rejected. `402` is used only ever for "not enough credits", distinct from `403`, so a client can route straight to top-up on the status alone.
+- **Pagination**: every list endpoint is **cursor-paginated** (`?cursor=&limit=`). There is no `page` or `offset` anywhere. Cursors are opaque; send back what you were given, and `nextCursor: null` means the end.
+- **Media**: bytes never pass through the API. Uploads are presigned direct-to-S3 PUTs and downloads are presigned GETs, both short-lived. Never cache a presigned URL — cache the `mediaId`.
+- **Access**: whether a user may call, chat with, or see a creator's content is answered by the server as a structured verdict (`allowed`, `reason`, `requires`, `rate`). Don't recompute it in the app.
+
+## Not built yet — don't design around these
+
+- **Push notifications** (Roadmap Phase 6). A backgrounded socket is a dead socket, so **neither an incoming call nor a chat message reaches a phone whose app isn't in the foreground.** This is the largest remaining gap and nothing in the app can work around it.
+- **A real payment gateway** (Phase 7). Top-up has the full order/webhook shape behind a provider seam, but the only provider is `dev`, which moves no money and is disabled when the backend runs in production.
+- **Creator payouts and KYC** (Phase 8). Earnings accumulate in the ledger; there is no withdrawal.
+- **Voice chat rooms** (Phase 10) and the **AI companion** (Phase 11).
+- **A moderation reporting queue** (Phase 12). Admin approve/reject and user-level blocking exist; user reporting does not.
+- **Horizontal scaling.** Presence, the call registry and the chat session registry are in-process memory. A second backend instance breaks calling and chat.
 
 ## Workflow
 
