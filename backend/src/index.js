@@ -5,6 +5,7 @@ import { createApp } from "./app.js";
 import { loadSecrets } from "./config/secrets.js";
 import { connectDB } from "./config/database.js";
 import { ensureUserIndexes } from "./config/indexes.js";
+import { migrateProviderPricing } from "./config/migrations.js";
 import appLogger from "./utils/appLogger.js";
 import { asciiLogger } from "./utils/asciiLogger.js";
 import { initRealtime } from "./realtime/index.js";
@@ -34,6 +35,10 @@ const startServer = async () => {
     // Must run before anything writes a User: Phase 4 replaced the unique email index
     // with partial indexes on email and phone, and Mongo will not alter one in place.
     await ensureUserIndexes();
+
+    // Phase 5 moved the creator's flat rates into pricing.*. Must run before anything reads
+    // a profile, or a pre-Phase-5 creator's rates read back as 0 and their calls go free.
+    await migrateProviderPricing();
 
     const bootstrap = await bootstrapAdmin();
     if (bootstrap.created) {

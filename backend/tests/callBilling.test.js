@@ -82,7 +82,7 @@ const makeUser = async (role, { ratePerMinute, balance } = {}) => {
   if (role === "service_provider" && ratePerMinute !== undefined) {
     await ServiceProviderProfile.findOneAndUpdate(
       { userId: user.id },
-      { ratePerMinuteAudio: ratePerMinute, ratePerMinuteVideo: ratePerMinute },
+      { "pricing.audioPerMinute": ratePerMinute, "pricing.videoPerMinute": ratePerMinute },
     );
   }
   if (balance) {
@@ -141,7 +141,7 @@ describe("call billing", () => {
     const provider = await makeUser("service_provider");
     await ServiceProviderProfile.findOneAndUpdate(
       { userId: provider.id },
-      { ratePerMinuteAudio: 10, ratePerMinuteVideo: 30 },
+      { "pricing.audioPerMinute": 10, "pricing.videoPerMinute": 30 },
     );
     const callerClient = await connectClient(caller.token);
     const providerClient = await connectClient(provider.token);

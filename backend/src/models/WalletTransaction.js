@@ -4,7 +4,25 @@ const walletTransactionSchema = new mongoose.Schema(
   {
     walletId: { type: mongoose.Schema.Types.ObjectId, ref: "Wallet", required: true },
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-    type: { type: String, enum: ["seed", "topup", "call_debit", "call_credit"], required: true },
+    // One vocabulary for every credit movement in the product. Each billable feature has a
+    // matching debit/credit pair, written together inside one transaction — the creator's
+    // earnings for a feature are exactly the sum of its *_credit rows.
+    type: {
+      type: String,
+      enum: [
+        "seed",
+        "topup",
+        "call_debit",
+        "call_credit",
+        "chat_debit",
+        "chat_credit",
+        "content_debit",
+        "content_credit",
+        "subscription_debit",
+        "subscription_credit",
+      ],
+      required: true,
+    },
     amount: { type: Number, required: true },
     balanceAfter: { type: Number, required: true },
     reference: { type: String },

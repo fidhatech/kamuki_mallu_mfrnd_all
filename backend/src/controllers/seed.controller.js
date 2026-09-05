@@ -68,8 +68,8 @@ export const seedUser = async (req, res) => {
     await ServiceProviderProfile.findOneAndUpdate(
       { userId: user._id },
       {
-        ratePerMinuteAudio: ratePerMinuteAudio ?? ratePerMinute ?? 0,
-        ratePerMinuteVideo: ratePerMinuteVideo ?? ratePerMinute ?? 0,
+        "pricing.audioPerMinute": ratePerMinuteAudio ?? ratePerMinute ?? 0,
+        "pricing.videoPerMinute": ratePerMinuteVideo ?? ratePerMinute ?? 0,
       },
       { upsert: true, setDefaultsOnInsert: true }
     );

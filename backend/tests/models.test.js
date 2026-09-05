@@ -87,8 +87,8 @@ describe("ServiceProviderProfile", () => {
   it("defaults audio and video rates to 0 and enforces one profile per user", async () => {
     const userId = new mongoose.Types.ObjectId();
     const profile = await ServiceProviderProfile.create({ userId });
-    expect(profile.ratePerMinuteAudio).toBe(0);
-    expect(profile.ratePerMinuteVideo).toBe(0);
+    expect(profile.pricing.audioPerMinute).toBe(0);
+    expect(profile.pricing.videoPerMinute).toBe(0);
     await expect(ServiceProviderProfile.create({ userId })).rejects.toThrow();
   });
 });

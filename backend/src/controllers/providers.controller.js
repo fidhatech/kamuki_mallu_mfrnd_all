@@ -10,7 +10,7 @@ export const listProviders = async (req, res) => {
   const rateByUserId = new Map(
     profiles.map((p) => [
       p.userId.toString(),
-      { audio: p.ratePerMinuteAudio, video: p.ratePerMinuteVideo },
+      { audio: p.pricing.audioPerMinute, video: p.pricing.videoPerMinute },
     ]),
   );
 

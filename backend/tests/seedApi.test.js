@@ -63,8 +63,8 @@ describe("POST /api/seed/user", () => {
     }).expect(201);
 
     const profile = await ServiceProviderProfile.findOne({ userId: res.body.user.id });
-    expect(profile.ratePerMinuteAudio).toBe(8);
-    expect(profile.ratePerMinuteVideo).toBe(20);
+    expect(profile.pricing.audioPerMinute).toBe(8);
+    expect(profile.pricing.videoPerMinute).toBe(20);
   });
 
   it("still honours the legacy ratePerMinute shorthand for both rates", async () => {
@@ -76,8 +76,8 @@ describe("POST /api/seed/user", () => {
     }).expect(201);
 
     const profile = await ServiceProviderProfile.findOne({ userId: res.body.user.id });
-    expect(profile.ratePerMinuteAudio).toBe(12);
-    expect(profile.ratePerMinuteVideo).toBe(12);
+    expect(profile.pricing.audioPerMinute).toBe(12);
+    expect(profile.pricing.videoPerMinute).toBe(12);
   });
 
   it("adds initialBalance through the ledger", async () => {
