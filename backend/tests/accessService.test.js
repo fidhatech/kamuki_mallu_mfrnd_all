@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach, afterEach, afterAll } from "@jest/globals";
+import { describe, it, expect, beforeAll, afterEach, afterAll } from "@jest/globals";
 import { connectTestDb, clearTestDb, closeTestDb } from "./helpers/testDb.js";
 import { canAccess } from "../src/services/accessService.js";
 import ServiceProviderProfile from "../src/models/ServiceProviderProfile.js";
