@@ -1,7 +1,4 @@
-import mongoose from "mongoose";
 import Call from "../models/Call.js";
-import ServiceProviderProfile from "../models/ServiceProviderProfile.js";
-import Wallet from "../models/Wallet.js";
 import User from "../models/User.js";
 import { isOnline, getSocketId } from "./presence.js";
 import {
@@ -9,17 +6,21 @@ import {
   getCall,
   removeCall,
   setTimeoutHandle,
-  setBillingInterval,
   setStatus,
   isUserBusy,
   findCallByUser,
 } from "./callRegistry.js";
-import { applyTransaction } from "../services/walletService.js";
-import { AppError } from "../utils/AppError.js";
-import appLogger from "../utils/appLogger.js";
+import { canAccess } from "../services/accessService.js";
+import { startBilling, stopBilling } from "../services/sessionBillingService.js";
 
 const RING_TIMEOUT_MS = Number(process.env.RING_TIMEOUT_MS) || 30_000;
-const BILLING_TICK_MS = Number(process.env.BILLING_TICK_MS) || 60_000;
+
+const ACCESS_MESSAGES = {
+  creator_unavailable: "this creator is not available for calls right now",
+  blocked: "you cannot call this creator",
+  subscription_required: "a subscription is required to call this creator",
+  insufficient_balance: "wallet balance cannot cover one minute at this rate",
+};
 
 const emitError = (socket, code, message) => {
   socket.emit("call:error", { code, message });
@@ -27,51 +28,11 @@ const emitError = (socket, code, message) => {
 
 const endCall = async (io, callId, entry, reason) => {
   clearTimeout(entry.timeoutHandle);
-  clearInterval(entry.billingIntervalHandle);
+  stopBilling(callId);
   await Call.findByIdAndUpdate(callId, { status: "ended", endReason: reason, endedAt: new Date() });
   io.to(getSocketId(entry.callerId)).emit("call:ended", { callId, reason });
   io.to(getSocketId(entry.providerId)).emit("call:ended", { callId, reason });
   removeCall(callId);
-};
-
-const billOneMinute = async (io, callId, callerId, providerId, rate) => {
-  const entry = getCall(callId);
-  if (!entry || entry.status !== "ongoing") return;
-
-  const session = await mongoose.startSession();
-  let insufficientBalance = false;
-
-  try {
-    await session.withTransaction(async () => {
-      await applyTransaction(callerId, "call_debit", -rate, callId, session);
-      await applyTransaction(providerId, "call_credit", rate, callId, session);
-    });
-  } catch (err) {
-    if (err instanceof AppError && err.status === 422) {
-      insufficientBalance = true;
-    } else {
-      await session.endSession();
-      appLogger.error("Billing tick failed", "BILLING", err);
-      return;
-    }
-  }
-
-  await session.endSession();
-
-  if (insufficientBalance) {
-    return endCall(io, callId, entry, "insufficient_balance");
-  }
-
-  const call = await Call.findByIdAndUpdate(
-    callId,
-    { $inc: { minutesBilled: 1 } },
-    { returnDocument: "after" }
-  );
-  const wallet = await Wallet.findOne({ userId: callerId });
-
-  const tickPayload = { callId, minutesBilled: call.minutesBilled, callerBalance: wallet.balance };
-  io.to(getSocketId(callerId)).emit("call:billing-tick", tickPayload);
-  io.to(getSocketId(providerId)).emit("call:billing-tick", tickPayload);
 };
 
 export const registerCallHandlers = (io, socket) => {
@@ -98,22 +59,16 @@ export const registerCallHandlers = (io, socket) => {
       return emitError(socket, "busy", "a participant is already in a call");
     }
 
-    const profile = await ServiceProviderProfile.findOne({ userId: providerId });
-    const ratePerMinuteSnapshot = profile
-      ? callType === "video"
-        ? profile.pricing.videoPerMinute
-        : profile.pricing.audioPerMinute
-      : 0;
-
-    const wallet = await Wallet.findOne({ userId });
-    const balance = wallet ? wallet.balance : 0;
-    if (balance < ratePerMinuteSnapshot) {
-      return emitError(
-        socket,
-        "insufficient_balance",
-        "wallet balance cannot cover one minute at this rate"
-      );
+    // Phase 5: calls run the same access check as everything else — approval, blocking, the
+    // creator's own accepting-calls switch, a subscribers_only rule, and finally the wallet.
+    // The verdict's reason IS the error code, so the app can render the right call to action
+    // (subscribe / top up / unblock) instead of parsing a message.
+    const verdict = await canAccess({ userId, creatorId: providerId, feature: callType });
+    if (!verdict.allowed) {
+      return emitError(socket, verdict.reason, ACCESS_MESSAGES[verdict.reason]);
     }
+
+    const ratePerMinuteSnapshot = verdict.rate;
 
     const caller = await User.findById(userId);
 
@@ -163,13 +118,28 @@ export const registerCallHandlers = (io, socket) => {
     io.to(getSocketId(entry.callerId)).emit("call:accepted", { callId });
     io.to(getSocketId(entry.providerId)).emit("call:accepted", { callId });
 
-    if (call.ratePerMinuteSnapshot > 0) {
-      const handle = setInterval(
-        () => billOneMinute(io, callId, entry.callerId, entry.providerId, call.ratePerMinuteSnapshot),
-        BILLING_TICK_MS
-      );
-      setBillingInterval(callId, handle);
-    }
+    startBilling({
+      sessionId: callId,
+      sessionType: "call",
+      payerId: entry.callerId,
+      payeeId: entry.providerId,
+      ratePerMinute: call.ratePerMinuteSnapshot,
+      onTick: async ({ payerBalance }) => {
+        const billed = await Call.findByIdAndUpdate(
+          callId,
+          { $inc: { minutesBilled: 1 } },
+          { returnDocument: "after" }
+        );
+        const payload = {
+          callId,
+          minutesBilled: billed.minutesBilled,
+          callerBalance: payerBalance,
+        };
+        io.to(getSocketId(entry.callerId)).emit("call:billing-tick", payload);
+        io.to(getSocketId(entry.providerId)).emit("call:billing-tick", payload);
+      },
+      onInsufficientBalance: () => endCall(io, callId, getCall(callId), "insufficient_balance"),
+    });
   });
 
   socket.on("call:reject", async ({ callId }) => {

@@ -4,7 +4,6 @@ import {
   getCall,
   removeCall,
   setTimeoutHandle,
-  setBillingInterval,
   setStatus,
   isUserBusy,
   findCallByUser,
@@ -16,14 +15,13 @@ afterEach(() => {
 });
 
 describe("callRegistry", () => {
-  it("registers a call with ringing status and no timeout or billing handle", () => {
+  it("registers a call with ringing status and no timeout handle", () => {
     registerCall("call1", { callerId: "u1", providerId: "u2" });
     expect(getCall("call1")).toEqual({
       callerId: "u1",
       providerId: "u2",
       status: "ringing",
       timeoutHandle: null,
-      billingIntervalHandle: null,
     });
   });
 
@@ -41,12 +39,6 @@ describe("callRegistry", () => {
     registerCall("call1", { callerId: "u1", providerId: "u2" });
     setTimeoutHandle("call1", "handle-123");
     expect(getCall("call1").timeoutHandle).toBe("handle-123");
-  });
-
-  it("updates the billing interval handle on an existing entry", () => {
-    registerCall("call1", { callerId: "u1", providerId: "u2" });
-    setBillingInterval("call1", "interval-456");
-    expect(getCall("call1").billingIntervalHandle).toBe("interval-456");
   });
 
   it("updates status on an existing entry", () => {

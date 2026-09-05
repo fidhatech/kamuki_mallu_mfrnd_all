@@ -10,6 +10,8 @@ import { clearAll as clearRegistry } from "../src/realtime/callRegistry.js";
 import { provisionUser, sanitizeUser, signToken } from "../src/services/authService.js";
 import { applyTransaction } from "../src/services/walletService.js";
 import ServiceProviderProfile from "../src/models/ServiceProviderProfile.js";
+import Block from "../src/models/Block.js";
+import Subscription from "../src/models/Subscription.js";
 import Call from "../src/models/Call.js";
 
 let httpServer;
@@ -78,10 +80,22 @@ const makeUser = async (role, { ratePerMinute, balance } = {}) => {
       role,
     })
   );
-  if (role === "service_provider" && ratePerMinute !== undefined) {
+  if (role === "service_provider") {
+    // Phase 5 runs every call through accessService, and only an APPROVED creator is
+    // callable — an unapproved one is indistinguishable from an absent one. Fixtures are
+    // approved so these tests keep exercising the signaling and billing paths they are
+    // about; the refusal paths have their own tests.
     await ServiceProviderProfile.findOneAndUpdate(
       { userId: user.id },
-      { "pricing.audioPerMinute": ratePerMinute, "pricing.videoPerMinute": ratePerMinute },
+      {
+        "verification.state": "approved",
+        ...(ratePerMinute === undefined
+          ? {}
+          : {
+              "pricing.audioPerMinute": ratePerMinute,
+              "pricing.videoPerMinute": ratePerMinute,
+            }),
+      },
     );
   }
   if (balance) {
@@ -335,5 +349,99 @@ describe("call signaling", () => {
     expect(error.code).toBe("invalid_payload");
 
     providerClient.close();
+  });
+});
+
+// Phase 5: call:initiate runs the central access check, so a call is refused for exactly the
+// same reasons chat and content are — and the error code IS the verdict's reason, so the app
+// can render the right call to action without parsing a message.
+describe("call access checks", () => {
+  const expectRefusal = async (caller, provider, code, callType = "audio") => {
+    const callerClient = await connectClient(caller.token);
+    const providerClient = await connectClient(provider.token);
+
+    const errorPromise = waitFor(callerClient, "call:error");
+    callerClient.emit("call:initiate", { providerId: provider.id, callType });
+    const error = await errorPromise;
+
+    expect(error.code).toBe(code);
+    expect(await Call.countDocuments()).toBe(0);
+
+    callerClient.close();
+    providerClient.close();
+  };
+
+  it.each(["unverified", "pending", "rejected"])(
+    "refuses a call to a creator in state %s",
+    async (state) => {
+      const caller = await makeUser("user", { balance: 1000 });
+      const provider = await makeUser("service_provider", { ratePerMinute: 10 });
+      await ServiceProviderProfile.findOneAndUpdate(
+        { userId: provider.id },
+        { "verification.state": state },
+      );
+
+      await expectRefusal(caller, provider, "creator_unavailable");
+    },
+  );
+
+  it("refuses a call when the creator has stopped accepting calls", async () => {
+    const caller = await makeUser("user", { balance: 1000 });
+    const provider = await makeUser("service_provider", { ratePerMinute: 10 });
+    await ServiceProviderProfile.findOneAndUpdate(
+      { userId: provider.id },
+      { "availability.acceptingCalls": false },
+    );
+
+    await expectRefusal(caller, provider, "creator_unavailable");
+  });
+
+  it("refuses a call in both blocking directions", async () => {
+    const caller = await makeUser("user", { balance: 1000 });
+    const provider = await makeUser("service_provider", { ratePerMinute: 10 });
+
+    await Block.create({ blockerId: provider.id, blockedId: caller.id });
+    await expectRefusal(caller, provider, "blocked");
+
+    await Block.deleteMany({});
+    await Block.create({ blockerId: caller.id, blockedId: provider.id });
+    await expectRefusal(caller, provider, "blocked");
+  });
+
+  it("refuses a subscribers_only call from a non-subscriber, and allows it once subscribed", async () => {
+    const caller = await makeUser("user", { balance: 1000 });
+    const provider = await makeUser("service_provider", { ratePerMinute: 10 });
+    await ServiceProviderProfile.findOneAndUpdate(
+      { userId: provider.id },
+      { "access.video": "subscribers_only" },
+    );
+
+    await expectRefusal(caller, provider, "subscription_required", "video");
+
+    await Subscription.create({
+      userId: caller.id,
+      creatorId: provider.id,
+      status: "active",
+      priceCredits: 100,
+      startedAt: new Date(),
+      expiresAt: new Date(Date.now() + 7 * 86_400_000),
+    });
+
+    const callerClient = await connectClient(caller.token);
+    const providerClient = await connectClient(provider.token);
+    const ringPromise = waitFor(providerClient, "call:ring");
+    callerClient.emit("call:initiate", { providerId: provider.id, callType: "video" });
+    await ringPromise;
+
+    expect(await Call.countDocuments()).toBe(1);
+    callerClient.close();
+    providerClient.close();
+  });
+
+  it("still refuses an audio call the caller cannot afford", async () => {
+    const caller = await makeUser("user", { balance: 5 });
+    const provider = await makeUser("service_provider", { ratePerMinute: 10 });
+
+    await expectRefusal(caller, provider, "insufficient_balance");
   });
 });

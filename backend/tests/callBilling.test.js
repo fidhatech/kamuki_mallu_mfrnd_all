@@ -79,10 +79,22 @@ const makeUser = async (role, { ratePerMinute, balance } = {}) => {
       role,
     })
   );
-  if (role === "service_provider" && ratePerMinute !== undefined) {
+  if (role === "service_provider") {
+    // Phase 5 runs every call through accessService, and only an APPROVED creator is
+    // callable — an unapproved one is indistinguishable from an absent one. Fixtures are
+    // approved so these tests keep exercising the signaling and billing paths they are
+    // about; the refusal paths have their own tests.
     await ServiceProviderProfile.findOneAndUpdate(
       { userId: user.id },
-      { "pricing.audioPerMinute": ratePerMinute, "pricing.videoPerMinute": ratePerMinute },
+      {
+        "verification.state": "approved",
+        ...(ratePerMinute === undefined
+          ? {}
+          : {
+              "pricing.audioPerMinute": ratePerMinute,
+              "pricing.videoPerMinute": ratePerMinute,
+            }),
+      },
     );
   }
   if (balance) {

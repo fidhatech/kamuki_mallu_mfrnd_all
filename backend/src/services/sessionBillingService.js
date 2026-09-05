@@ -1,0 +1,127 @@
+import mongoose from "mongoose";
+import Wallet from "../models/Wallet.js";
+import { applyTransaction } from "./walletService.js";
+import { AppError } from "../utils/AppError.js";
+import appLogger from "../utils/appLogger.js";
+
+// Per-minute billing for any timed session — a call or a chat. Both are the same problem:
+// debit the payer and credit the payee inside one transaction, force-end when the wallet
+// runs dry, and never charge a partial minute. Keeping two copies of this is how a platform
+// ends up billing correctly for one feature and not the other.
+//
+// Requires a Mongo replica set: the debit and credit run in a transaction, and on a
+// standalone mongod every tick throws, is logged, and the session continues UNBILLED.
+
+const sessions = new Map();
+
+const tickIntervalMs = () => Number(process.env.BILLING_TICK_MS) || 60_000;
+
+const billOneMinute = async (sessionId) => {
+  const entry = sessions.get(sessionId);
+  if (!entry || entry.settling) return;
+  entry.settling = true;
+
+  const { sessionType, payerId, payeeId, ratePerMinute } = entry;
+  const dbSession = await mongoose.startSession();
+  let insufficientBalance = false;
+
+  try {
+    await dbSession.withTransaction(async () => {
+      await applyTransaction(payerId, `${sessionType}_debit`, -ratePerMinute, sessionId, dbSession);
+      await applyTransaction(payeeId, `${sessionType}_credit`, ratePerMinute, sessionId, dbSession);
+    });
+  } catch (err) {
+    if (err instanceof AppError && err.status === 422) {
+      insufficientBalance = true;
+    } else {
+      // Anything else — a dropped connection, a standalone mongod with no transaction
+      // support — is an infrastructure fault, not the payer running out. Ending the
+      // session here would drop live calls on a transient blip, so log and let it ride.
+      await dbSession.endSession();
+      entry.settling = false;
+      appLogger.error(`Billing tick failed for ${sessionType} ${sessionId}`, "BILLING", err);
+      return;
+    }
+  }
+
+  await dbSession.endSession();
+
+  if (insufficientBalance) {
+    // Stop before the callback: the callback ends the session, and a second tick must not
+    // fire in between. The refused minute is refused whole — no partial charge.
+    stopBilling(sessionId);
+    try {
+      await entry.onInsufficientBalance?.();
+    } catch (err) {
+      appLogger.error(`onInsufficientBalance failed for ${sessionId}`, "BILLING", err);
+    }
+    return;
+  }
+
+  try {
+    // The session may have ended while the transaction was in flight. The money is already
+    // moved and correctly so — it was a completed minute — but there is nobody to notify.
+    if (!sessions.has(sessionId)) return;
+
+    const wallet = await Wallet.findOne({ userId: payerId });
+    await entry.onTick?.({ payerBalance: wallet ? wallet.balance : 0 });
+  } catch (err) {
+    appLogger.error(`onTick failed for ${sessionId}`, "BILLING", err);
+  } finally {
+    // Cleared only once the tick is fully settled, notification included. Clearing it any
+    // earlier lets the next interval fire while this one is still reporting, which
+    // double-bills a slow tick and makes the emitted minute count race the ledger.
+    entry.settling = false;
+  }
+};
+
+/**
+ * Begin billing a session every tick.
+ *
+ * Returns false and starts nothing when the rate is 0 — a free call or a free chat runs
+ * with no billing machinery at all, which is the same rule Phase 3 applied to free calls.
+ */
+export const startBilling = ({
+  sessionId,
+  sessionType,
+  payerId,
+  payeeId,
+  ratePerMinute,
+  onTick,
+  onInsufficientBalance,
+  tickMs,
+}) => {
+  if (!(ratePerMinute > 0)) return false;
+  if (sessions.has(sessionId)) return false;
+
+  const entry = {
+    sessionType,
+    payerId,
+    payeeId,
+    ratePerMinute,
+    onTick,
+    onInsufficientBalance,
+    settling: false,
+  };
+  sessions.set(sessionId, entry);
+
+  entry.handle = setInterval(() => billOneMinute(sessionId), tickMs || tickIntervalMs());
+
+  return true;
+};
+
+export const stopBilling = (sessionId) => {
+  const entry = sessions.get(sessionId);
+  if (!entry) return false;
+  clearInterval(entry.handle);
+  sessions.delete(sessionId);
+  return true;
+};
+
+export const isBilling = (sessionId) => sessions.has(sessionId);
+
+/** Test hook — drops every timer without touching the database. */
+export const clearAllBilling = () => {
+  for (const entry of sessions.values()) clearInterval(entry.handle);
+  sessions.clear();
+};
