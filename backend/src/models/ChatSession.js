@@ -1,0 +1,31 @@
+import mongoose from "mongoose";
+
+// Deliberately parallel to Call, because it is the same problem: a timed, per-minute-billed
+// conversation between a payer and a payee, which can end for the same set of reasons.
+const chatSessionSchema = new mongoose.Schema(
+  {
+    threadId: { type: mongoose.Schema.Types.ObjectId, ref: "ChatThread", required: true },
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    creatorId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    status: { type: String, enum: ["active", "ended"], required: true, default: "active" },
+
+    // Fixed at start: a mid-session price change never applies to a session in progress.
+    ratePerMinuteSnapshot: { type: Number, required: true, min: 0 },
+    minutesBilled: { type: Number, default: 0 },
+
+    startedAt: { type: Date, required: true, default: Date.now },
+    endedAt: { type: Date },
+    endReason: {
+      type: String,
+      enum: ["ended_by_participant", "insufficient_balance", "idle_timeout", "server_restart"],
+    },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } }
+);
+
+chatSessionSchema.index({ threadId: 1, createdAt: -1 });
+chatSessionSchema.index({ userId: 1, createdAt: -1 });
+chatSessionSchema.index({ creatorId: 1, createdAt: -1 });
+chatSessionSchema.index({ status: 1 });
+
+export default mongoose.model("ChatSession", chatSessionSchema);

@@ -2,6 +2,7 @@ import { Server } from "socket.io";
 import { socketAuthMiddleware } from "./socketAuth.js";
 import { markOnline, markOffline } from "./presence.js";
 import { registerCallHandlers } from "./callHandlers.js";
+import { registerChatHandlers } from "./chatHandlers.js";
 import appLogger from "../utils/appLogger.js";
 
 export const initRealtime = (httpServer) => {
@@ -17,6 +18,7 @@ export const initRealtime = (httpServer) => {
     appLogger.info(`Socket connected: user ${userId}`, "REALTIME");
 
     registerCallHandlers(io, socket);
+    registerChatHandlers(io, socket);
 
     socket.on("disconnect", () => {
       markOffline(userId);

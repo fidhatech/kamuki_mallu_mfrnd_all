@@ -9,7 +9,10 @@ import { migrateProviderPricing } from "./config/migrations.js";
 import appLogger from "./utils/appLogger.js";
 import { asciiLogger } from "./utils/asciiLogger.js";
 import { initRealtime } from "./realtime/index.js";
-import { reconcileStaleCalls } from "./services/callReconciliationService.js";
+import {
+  reconcileStaleCalls,
+  reconcileStaleChatSessions,
+} from "./services/callReconciliationService.js";
 import { bootstrapAdmin } from "./services/authService.js";
 
 const startServer = async () => {
@@ -49,6 +52,14 @@ const startServer = async () => {
     if (missedRinging || endedOngoing) {
       appLogger.info(
         `Reconciled stale calls on startup: ${missedRinging} marked missed, ${endedOngoing} marked ended`,
+        "SERVER"
+      );
+    }
+
+    const { endedChatSessions } = await reconcileStaleChatSessions();
+    if (endedChatSessions) {
+      appLogger.info(
+        `Reconciled ${endedChatSessions} stale chat session(s) on startup`,
         "SERVER"
       );
     }
