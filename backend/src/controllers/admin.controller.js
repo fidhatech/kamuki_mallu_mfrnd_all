@@ -3,6 +3,15 @@ import AuthAuditLog from "../models/AuthAuditLog.js";
 import { audit, clientIp } from "../services/auditService.js";
 import { normalizePhone } from "../utils/phone.js";
 import { AppError } from "../utils/AppError.js";
+import {
+  listPendingCreators,
+  approveCreator,
+  rejectCreator,
+  listPendingContent,
+  approveContent,
+  rejectContent,
+  getPlatformStats,
+} from "../services/moderationService.js";
 
 const ROLES = ["user", "service_provider"];
 
@@ -148,4 +157,37 @@ export const listAuditLogs = async (req, res) => {
       createdAt: l.createdAt,
     })),
   });
+};
+
+
+// ── Phase 5: creator verification and content moderation ─────────────────────
+
+export const getPendingCreators = async (req, res) => {
+  const { cursor, limit } = req.query;
+  res.status(200).json(await listPendingCreators({ cursor, limit }));
+};
+
+export const postApproveCreator = async (req, res) => {
+  res.status(200).json(await approveCreator(req.user.id, req.params.id));
+};
+
+export const postRejectCreator = async (req, res) => {
+  res.status(200).json(await rejectCreator(req.user.id, req.params.id, req.body));
+};
+
+export const getPendingContent = async (req, res) => {
+  const { cursor, limit } = req.query;
+  res.status(200).json(await listPendingContent({ cursor, limit }));
+};
+
+export const postApproveContent = async (req, res) => {
+  res.status(200).json(await approveContent(req.params.id));
+};
+
+export const postRejectContent = async (req, res) => {
+  res.status(200).json(await rejectContent(req.params.id, req.body));
+};
+
+export const getStats = async (req, res) => {
+  res.status(200).json(await getPlatformStats());
 };

@@ -5,6 +5,13 @@ import {
   updateBypassNumber,
   deleteBypassNumber,
   listAuditLogs,
+  getPendingCreators,
+  postApproveCreator,
+  postRejectCreator,
+  getPendingContent,
+  postApproveContent,
+  postRejectContent,
+  getStats,
 } from "../controllers/admin.controller.js";
 import { requireAuth, requireRole } from "../middlewares/auth.js";
 
@@ -178,5 +185,209 @@ router.delete("/bypass-numbers/:id", deleteBypassNumber);
  *         description: Not an admin.
  */
 router.get("/audit-logs", listAuditLogs);
+
+/**
+ * @swagger
+ * /api/admin/creators/pending:
+ *   get:
+ *     summary: The creator verification queue
+ *     description: >
+ *       Creators who have submitted a voice sample and are waiting for review. Fetch each
+ *       one's voiceSampleId through /api/media/{id}/view-url to listen before deciding.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: query
+ *         name: cursor
+ *         schema: { type: string }
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+ *     responses:
+ *       200:
+ *         description: One page of pending creators and nextCursor.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ */
+router.get("/creators/pending", getPendingCreators);
+
+/**
+ * @swagger
+ * /api/admin/creators/{id}/approve:
+ *   post:
+ *     summary: Approve a creator
+ *     description: >
+ *       Makes them discoverable and callable. Also clears their profile photo, cover photo
+ *       and voice sample for public viewing — without that, moderation deadlocks, because
+ *       media uploads as `pending` and nothing else would ever move it.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string, description: The creator's user id. }
+ *     responses:
+ *       200:
+ *         description: The updated creator.
+ *       400:
+ *         description: Malformed id.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ *       404:
+ *         description: No such creator.
+ */
+router.post("/creators/:id/approve", postApproveCreator);
+
+/**
+ * @swagger
+ * /api/admin/creators/{id}/reject:
+ *   post:
+ *     summary: Reject a creator, with a reason
+ *     description: >
+ *       The reason is required and is shown to the creator — a rejection with no reason
+ *       gives them nothing to fix and guarantees a resubmission of the same thing. They can
+ *       resubmit a new voice sample, which returns them to `pending`.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [reason]
+ *             properties:
+ *               reason: { type: string }
+ *     responses:
+ *       200:
+ *         description: The updated creator.
+ *       400:
+ *         description: Malformed id, or a missing reason.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ *       404:
+ *         description: No such creator.
+ */
+router.post("/creators/:id/reject", postRejectCreator);
+
+/**
+ * @swagger
+ * /api/admin/content/pending:
+ *   get:
+ *     summary: The content moderation queue
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: query
+ *         name: cursor
+ *         schema: { type: string }
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+ *     responses:
+ *       200:
+ *         description: One page of pending posts and nextCursor.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ */
+router.get("/content/pending", getPendingContent);
+
+/**
+ * @swagger
+ * /api/admin/content/{id}/approve:
+ *   post:
+ *     summary: Approve a post and publish it
+ *     description: >
+ *       Sets publishedAt once, on first approval — re-approving a post that was already live
+ *       must not reorder it in everyone's feed. Also clears the post's media for viewing.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: The published post.
+ *       400:
+ *         description: Malformed id.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ *       404:
+ *         description: No such post.
+ */
+router.post("/content/:id/approve", postApproveContent);
+
+/**
+ * @swagger
+ * /api/admin/content/{id}/reject:
+ *   post:
+ *     summary: Reject a post, with a reason
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [reason]
+ *             properties:
+ *               reason: { type: string }
+ *     responses:
+ *       200:
+ *         description: The rejected post, unpublished.
+ *       400:
+ *         description: Malformed id, or a missing reason.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ *       404:
+ *         description: No such post.
+ */
+router.post("/content/:id/reject", postRejectContent);
+
+/**
+ * @swagger
+ * /api/admin/stats:
+ *   get:
+ *     summary: Platform totals
+ *     description: >
+ *       Counts plus credits in circulation and gross credits paid to creators by stream.
+ *       That is spend, not revenue — there is no real money in the system yet.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200:
+ *         description: Platform statistics.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ */
+router.get("/stats", getStats);
 
 export default router;
