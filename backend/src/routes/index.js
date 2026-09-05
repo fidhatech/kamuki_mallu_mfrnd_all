@@ -8,6 +8,7 @@ import walletRouter from "./wallet.route.js";
 import adminRouter from "./admin.route.js";
 import mediaRouter from "./media.route.js";
 import subscriptionRouter from "./subscription.route.js";
+import contentRouter from "./content.route.js";
 
 const router = express.Router();
 
@@ -20,5 +21,6 @@ router.use("/wallet", walletRouter);
 router.use("/admin", adminRouter);
 router.use("/media", mediaRouter);
 router.use("/subscriptions", subscriptionRouter);
+router.use("/content", contentRouter);
 
 export default router;
