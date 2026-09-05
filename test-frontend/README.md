@@ -1,7 +1,12 @@
 # Fidha Switchboard — API test console
 
-An operator console for exercising the Fidha backend end to end: auth, wallet,
-provider directory, live WebRTC audio/video calls, and per-minute billing.
+An operator console for exercising the whole backend end to end: OTP auth, wallet and
+top-up, media uploads, creator profiles and verification, discovery, content and paid
+unlocks, subscriptions, 1:1 chat with per-minute billing, blocking, live WebRTC calls, and
+the admin moderation queues.
+
+This is **not** the real client. It is a console: every panel is a thin, honest wrapper over
+one part of the API, and where the API forces a decision the panel says so out loud.
 
 ## Run it
 
@@ -15,35 +20,108 @@ npm run dev        # http://localhost:3001
 Point it at your backend two ways (runtime override wins):
 
 - **Env** — set `NEXT_PUBLIC_API_BASE_URL` (copy `.env.example` → `.env.local`).
-  This becomes the default endpoint, baked in at build time.
-- **Runtime** — the **endpoint** field in the top bar; saved to `localStorage`
-  and overrides the env default per-browser.
+- **Runtime** — the **endpoint** field in the top bar; saved to `localStorage`.
 
-Default is `http://localhost:3000`. The API/socket status dots go green when the
-backend is reachable.
+Default is `http://localhost:3000`. The status dots go green when the backend is reachable.
 
-## Place a real billed call (two tabs)
+## One tab = one login
 
-Each browser tab holds one login (token in `sessionStorage`), so two tabs are
-two parties.
+Each browser tab holds its own token in `sessionStorage`, so **three tabs are three parties**.
+A full run needs all three:
 
-1. On the sign-in screen, **Seed test lines**: create a `user` (with an initial
-   balance) and a `service_provider` (with a rate/min).
-2. **Tab A** — sign in as the provider. Leave it open so they show `online` in
-   the directory (presence = live socket).
-3. **Tab B** — sign in as the user, pick the provider from the directory, and
-   place an **audio** or **video** call.
-4. Accept in Tab A. The **billing meter** ticks once per minute — the caller's
-   balance drains, the provider's earnings rise, and every socket event streams
-   in the right rail.
+| Tab | Sign in as | Why you need it |
+|---|---|---|
+| A | `service_provider` | Publishes content, takes calls and chats. Must stay open to show **online** |
+| B | `user` | Spends credits |
+| C | `admin` | **Required.** Nothing a creator uploads is visible until it is approved here |
 
-> Per-minute billing needs the backend pointed at a **replica-set** Mongo
-> (transactions). Without it, calls connect but never bill. Set `TURN_SECRET` /
-> `TURN_HOST` on the backend for calls to traverse NATs.
+Tab C is not optional. A creator is invisible and uncallable until an admin approves them,
+and a post stays unpublished until an admin approves it. If discovery looks empty, the
+answer is almost always "nothing has been approved yet".
 
-## What it exercises
+## The end-to-end run
 
-`POST /api/auth/register` · `POST /api/auth/login` · `PATCH /api/provider/rate` ·
-`GET /api/providers` · `GET /api/turn-credentials` · `POST /api/seed/user` ·
-`POST /api/seed/topup` · the full `call:*` socket lifecycle and
-`call:billing-tick`.
+1. **Sign-in screen → Seed test lines.** Create a `user` (with a balance) and a
+   `service_provider` (with rates). Seeded accounts are **approved outright** — dev-only
+   convenience, so there is something callable immediately.
+2. **Tab C — Admin.** Sign in with the *Admin* toggle on the sign-in screen, using
+   `ADMIN_BOOTSTRAP_EMAIL` / `ADMIN_BOOTSTRAP_PASSWORD` from the backend's `.env`.
+3. **Tab A — creator.** *Profile* tab: set the four prices, per-feature access, availability.
+   Upload a photo and a voice sample. Submitting a sample sends you to `pending` — you
+   vanish from discovery until Tab C approves you. That is the gate working.
+4. **Tab C.** Approve the creator. Their photo and voice sample are cleared for public
+   viewing in the same action.
+5. **Tab A → Content.** Publish a post. Try all three visibilities and both unlock modes.
+   It is created `pending`; approve it in Tab C to publish it.
+6. **Tab B — user.** *Discover* → open the creator. Every button is drawn from the access
+   verdict the API returned: "Call · 10/min", "Subscribe to unlock", "Top up · 6/min".
+7. **Subscribe**, then watch the video verdict flip from `subscription_required` to allowed
+   without a page reload.
+8. **Unlock a paid post.** Watch the wallet drop and the media appear. Hit unlock again —
+   it returns 200 and charges nothing.
+9. **Chat.** Start a session from the creator sheet. The meter ticks once a minute; both
+   tabs see it. Send a photo. End the session and read the system message in the transcript.
+10. **Call.** From *Discover* or the *Lines* tab. Accept in Tab A and watch the billing meter.
+
+## What to poke at deliberately
+
+The console is built to make the awkward parts visible:
+
+- **Drain a wallet mid-chat.** The server force-ends the session with
+  `insufficient_balance` and no partial minute is ever charged.
+- **Replay a top-up webhook.** *Wallet → recent orders → replay webhook.* It must credit
+  nothing the second time. (There is no real gateway — the console plays the payment
+  provider itself, which is what the unauthenticated-by-design webhook allows.)
+- **Block someone.** They disappear from discovery immediately, in both directions, and the
+  next chat message gets `blocked` rather than a top-up prompt.
+- **Cancel a subscription.** Nothing is refunded and nothing is lost — the row stays
+  `active: true` until it expires. The panel renders `active`, never `status`.
+- **Turn off "accepting calls"** while staying online. The verdict becomes
+  `creator_unavailable`, which is a different thing from offline.
+- **Kill a tab mid-chat.** The session ends server-side rather than billing a phone that
+  lost signal.
+
+## Environment gotchas
+
+- **Per-minute billing needs a replica-set Mongo** (transactions). On a standalone `mongod`,
+  calls and chats connect but never bill.
+- **Media needs S3.** Without `AWS_S3_BUCKET` / `AWS_S3_REGION` on the backend, every upload
+  returns `503` — which blocks creator verification, and therefore blocks going live. See
+  `infra/s3/README.md` for the bucket, CORS and lifecycle setup. **CORS matters**: the
+  browser PUTs straight to S3, and without a CORS rule that allows `PUT` from
+  `http://localhost:3001` the upload fails with an opaque network error.
+- **Real OTP needs msg91 credentials.** Without them, configure a bypass number instead.
+- **Chat attachments expire after 24h.** An expired one stays in the transcript with a
+  "photo expired" placeholder — that is correct, not a bug.
+
+## Not built — don't expect it here
+
+- **Push notifications.** A backgrounded socket is a dead socket: a message or call to a tab
+  that is not focused arrives only when it reconnects.
+- **A real payment gateway.** The `dev` provider moves no money and refuses to run when the
+  backend has `NODE_ENV=production`.
+- **Creator payouts.** Earnings accumulate; there is no withdrawal.
+
+## Layout
+
+```
+lib/
+  api.ts             every endpoint, one typed method each
+  types.ts           response shapes
+  upload.ts          presign → PUT (XHR, real progress) → confirm
+  useSwitchboard.ts  the single socket: calls AND chat, plus the event log
+components/
+  Workspace.tsx      role-aware tab router; a live call takes over the whole workspace
+  panels/            one panel per feature area
+```
+
+Two things the panels are deliberate about, because they are the two ways this API is most
+often misread:
+
+- **Branch on `entitled`, never on `visibility`.** A non-entitled viewer's `media` array is
+  empty — there is no URL to leak.
+- **Render a subscription's `active`, never its `status`.** A cancelled subscription still
+  grants access until it expires, and an `active` one may already have lapsed.
+
+Everything the console does maps to a guide in `implementation-guide/`. If the two disagree,
+`/api-docs` wins.

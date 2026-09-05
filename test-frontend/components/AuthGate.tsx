@@ -12,6 +12,12 @@ type Note = { tone: "ok" | "err"; text: string } | null;
 type Step = "phone" | "code" | "profile";
 
 export function AuthGate({ onAuthed }: { onAuthed: (u: SessionUser) => void }) {
+  // Admins are the mirror image of everyone else: email + password, no phone. Moderation is
+  // a required step in any end-to-end run — nothing a creator uploads is visible to users
+  // until an admin approves it — so the console needs a way in.
+  const [mode, setMode] = useState<"otp" | "admin">("otp");
+  const [adminEmail, setAdminEmail] = useState("admin@fidha.local");
+  const [adminPassword, setAdminPassword] = useState("");
   const [step, setStep] = useState<Step>("phone");
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
@@ -127,6 +133,19 @@ export function AuthGate({ onAuthed }: { onAuthed: (u: SessionUser) => void }) {
     onAuthed(res.data.user);
   };
 
+  const adminLogin = async () => {
+    setBusy(true);
+    setNote(null);
+    const res = await api.login({ email: adminEmail, password: adminPassword });
+    setBusy(false);
+    if (!res.ok || !res.data) {
+      setNote({ tone: "err", text: res.error ?? "login failed" });
+      return;
+    }
+    saveSession(res.data.token, res.data.user);
+    onAuthed(res.data.user);
+  };
+
   const fallbacks = channels.filter((c) => c.name !== "sms");
 
   return (
@@ -146,9 +165,74 @@ export function AuthGate({ onAuthed }: { onAuthed: (u: SessionUser) => void }) {
           <span className="text-teal">service provider</span> there, then call across.
         </p>
 
-        <div className="mt-7">
+        <div className="mt-5 flex gap-1.5">
+          <button
+            onClick={() => {
+              setMode("otp");
+              setNote(null);
+            }}
+            style={{ borderRadius: 3 }}
+            className={`border px-3 py-1.5 text-xs font-medium uppercase tracking-wider transition ${
+              mode === "otp"
+                ? "border-teal bg-teal text-bg"
+                : "border-line text-dim hover:text-ink"
+            }`}
+          >
+            Phone + OTP
+          </button>
+          <button
+            onClick={() => {
+              setMode("admin");
+              setNote(null);
+            }}
+            style={{ borderRadius: 3 }}
+            className={`border px-3 py-1.5 text-xs font-medium uppercase tracking-wider transition ${
+              mode === "admin"
+                ? "border-teal bg-teal text-bg"
+                : "border-line text-dim hover:text-ink"
+            }`}
+          >
+            Admin
+          </button>
+        </div>
+
+        <div className="mt-4">
           <Panel>
-            {step === "phone" && (
+            {mode === "admin" && (
+              <div className="space-y-3">
+                <Field
+                  label="Email"
+                  value={adminEmail}
+                  type="email"
+                  onChange={(e) => setAdminEmail(e.target.value)}
+                />
+                <Field
+                  label="Password"
+                  value={adminPassword}
+                  type="password"
+                  onChange={(e) => setAdminPassword(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && !busy && adminLogin()}
+                />
+                <Btn
+                  tone="solid"
+                  onClick={adminLogin}
+                  disabled={busy || !adminEmail || !adminPassword}
+                  className="w-full"
+                >
+                  {busy ? "…" : "Sign in as admin"}
+                </Btn>
+                <p className="text-xs leading-relaxed text-dim">
+                  The first admin is bootstrapped from{" "}
+                  <span className="data text-teal">ADMIN_BOOTSTRAP_EMAIL</span> /{" "}
+                  <span className="data text-teal">ADMIN_BOOTSTRAP_PASSWORD</span> in the
+                  backend&apos;s .env, on startup, only if no admin exists yet. Admins have no
+                  phone — an admin login that needed SMS would be unreachable exactly when SMS
+                  is broken.
+                </p>
+              </div>
+            )}
+
+            {mode === "otp" && step === "phone" && (
               <div className="space-y-3">
                 <Field
                   label="Mobile number"
@@ -168,7 +252,7 @@ export function AuthGate({ onAuthed }: { onAuthed: (u: SessionUser) => void }) {
               </div>
             )}
 
-            {step === "code" && (
+            {mode === "otp" && step === "code" && (
               <div className="space-y-3">
                 <Field
                   label={`Code sent to ${phone}`}
@@ -215,7 +299,7 @@ export function AuthGate({ onAuthed }: { onAuthed: (u: SessionUser) => void }) {
               </div>
             )}
 
-            {step === "profile" && (
+            {mode === "otp" && step === "profile" && (
               <div className="space-y-3">
                 <p className="text-xs leading-relaxed text-dim">
                   <span className="data text-teal">{phone}</span> is new here. Pick a role to

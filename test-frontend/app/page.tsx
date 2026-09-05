@@ -25,6 +25,9 @@ export default function Home() {
 
   const sb = useSwitchboard(user);
   const balance = sb.liveBalance ?? manualBalance;
+  // Bumped whenever money moves outside a billing tick (top-up, subscribe, unlock) so the
+  // rail re-reads the wallet rather than drifting.
+  const [walletNonce, setWalletNonce] = useState(0);
 
   if (!ready) {
     return <div className="min-h-screen bg-bg" />;
@@ -61,12 +64,18 @@ export default function Home() {
             <div className="grid h-full gap-4 sm:gap-5 lg:grid-cols-[300px_minmax(0,1fr)_360px]">
               {/* Workspace leads on mobile; the rail sits left on desktop. */}
               <div className="order-1 lg:order-2 lg:col-start-2">
-                <Workspace user={user} sb={sb} balance={balance} />
+                <Workspace
+                  user={user}
+                  sb={sb}
+                  balance={balance}
+                  onWalletChanged={() => setWalletNonce((n) => n + 1)}
+                />
               </div>
               <div className="order-2 lg:order-1 lg:col-start-1 lg:row-start-1">
                 <LineRail
                   user={user}
                   balance={balance}
+                  refreshNonce={walletNonce}
                   onBalance={setManualBalance}
                   onSignOut={() => {
                     setUser(null);

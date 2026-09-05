@@ -11,11 +11,14 @@ export function LineRail({
   balance,
   onBalance,
   onSignOut,
+  refreshNonce = 0,
 }: {
   user: SessionUser;
   balance: number | null;
   onBalance: (n: number) => void;
   onSignOut: () => void;
+  /** Bumped by the workspace whenever money moved outside a billing tick. */
+  refreshNonce?: number;
 }) {
   const [audio, setAudio] = useState("");
   const [video, setVideo] = useState("");
@@ -51,7 +54,7 @@ export function LineRail({
         }
       });
     }
-  }, [hasWallet, isProvider, user.id, refreshWallet]);
+  }, [hasWallet, isProvider, user.id, refreshWallet, refreshNonce]);
 
   const saveRate = async () => {
     setNote(null);

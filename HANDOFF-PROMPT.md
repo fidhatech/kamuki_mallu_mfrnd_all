@@ -1,99 +1,139 @@
-# Handoff prompt — paste this into a fresh session
+# Handoff — current state and what comes next
 
-Copy everything inside the fence below as your first message in a new session, from the repo root.
-
----
-
-```
-Implement Phase 5 of Fidha: the creator platform.
-
-The approved design spec is at
-.claude/docs/superpowers/specs/2026-09-05-creator-platform-design.md
-
-Read it first, in full, along with CLAUDE.md. The spec is the contract — every
-model, endpoint, socket event, and decision is already settled there. Don't
-re-litigate the design or re-run brainstorming; implement what it says. If you
-find a genuine contradiction or gap in the spec, say so and propose a fix
-rather than silently choosing.
-
-Build in the order given in the spec's "Build order" section. Commit after each
-numbered step with the whole suite green. Do not batch all thirteen steps into
-one commit.
-
-Working agreement:
-
-- TDD. Write the failing test first, then the implementation. The exhaustive
-  accessService truth table in step 3 is the highest-value test file in this
-  phase — do not shortcut it.
-- The 227 existing tests must stay green at every commit. Step 4 rewrites
-  working, money-moving billing code; if those tests go red, stop and fix
-  before continuing.
-- No test may touch AWS or any network. Mock S3 at the module boundary with
-  jest.unstable_mockModule, the same way providers/msg91.js is already mocked.
-- Follow the existing conventions: ES modules, routes -> controllers ->
-  services, thin controllers that throw AppError, @swagger JSDoc above every
-  route, business logic in services.
-- walletService.applyTransaction stays the only thing that mutates a balance.
-- Every new environment variable goes into backend/.env.example in the same
-  change, with a comment saying what breaks without it.
-- Cursor pagination on every list endpoint. Never offset.
-- Media bytes never pass through Node — presigned S3 upload and download only.
-
-Deliverables, all of them:
-
-- The implementation, tested and committed step by step.
-- New frontend guides in implementation-guide/: creator-profiles.md,
-  content-and-subscriptions.md, chat.md, media-uploads.md. Match the depth and
-  tone of the existing auth-otp.md — the two app teams (user app and creator
-  app) must be able to build against these without asking questions. Cover
-  every REST endpoint, every socket event with payloads, the WebRTC flow where
-  it now intersects access checks, error-code-to-user-copy tables, and the
-  mobile concerns that actually bite: optimistic message sending and
-  reconciliation, upload progress and retry, reconnect and missed-message
-  backfill, and what to render for each accessService verdict.
-- Updates to implementation-guide/README.md and calling.md, since calls now run
-  access checks.
-- infra/s3/lifecycle.json plus the aws CLI command to apply it.
-- Refreshed CLAUDE.md architecture section, and ROADMAP.md ticked.
-- Run npm run lint and npm test from backend/ before the final commit, and
-  report the actual numbers.
-
-Push to main when everything is green.
-
-Two things to keep in view as you work:
-
-- If time runs short, steps 1-9 are the product; 10-13 can follow in another
-  session. Cut from the end, never the middle.
-- Push notifications (Roadmap Phase 6) are still unbuilt, so chat and calls
-  will not reach a backgrounded phone. Note it in the chat guide so the app
-  teams aren't surprised, but don't build it here.
-
-Start by reading the spec and CLAUDE.md, then give me a short plan for step 1
-before you write code.
-```
+Last updated: 2026-09-05, after Phase 5 (creator platform) shipped and the test console was
+brought up to cover it.
 
 ---
 
-## What is already decided (so the fresh session doesn't ask again)
+## Where the project is
 
-| Question | Decision |
-|---|---|
-| How is chat billed? | Timed session, per minute, like a call |
-| Does chat/calling need a subscription? | The creator decides, per feature |
-| Are paid content unlocks permanent? | The creator decides, per item |
-| How exact is the 24h media deletion? | S3 lifecycle, best-effort ~24h |
-| Payment gateway? | Deferred — provider seam only, `dev` provider behind it |
-| Gender in the schema? | Optional profile field, not the role enum |
+| | Phase | State |
+|---|---|---|
+| ✅ | 1 — Accounts, roles, wallet + ledger | Shipped |
+| ✅ | 2 — WebRTC calling, signaling, TURN | Shipped |
+| ✅ | 3 — Per-minute call billing | Shipped |
+| ✅ | 4 — Mobile OTP auth, bypass numbers, admin panel | Shipped |
+| ✅ | 5 — **Creator platform** | Shipped — profiles, verification, media, content, subscriptions, chat, discovery, blocking, top-up seam, moderation |
+| ⬜ | 6 — Push notifications | **Next, and the biggest gap** |
+| ⬜ | 7 — Real payments | Provider seam exists; no gateway |
+| ⬜ | 8 — Payouts & KYC | Not started |
+| ⬜ | 10 — Voice rooms · 11 — AI companion · 12 — Moderation queue | Not started |
 
-## Why a fresh session
+`ROADMAP.md` is authoritative and ticked. Phase 9 (subscriptions + exclusive content) shipped
+early, inside Phase 5.
 
-This one is carrying the full history of Phases 1–4 plus a long msg91 debugging thread. A clean session starting from the spec has more room for the actual implementation, which is large.
+**Backend: 586 tests, 35 suites, all green. `npm run lint` clean.**
 
-## Before you start it
+The test console (`test-frontend/`) exercises every one of those features end to end and was
+verified against a live server: full REST journey, the chat socket path with real billing
+ticks, and webhook idempotency.
 
-Two things from the current session are still open and are worth clearing first, because both affect the environment the new work runs in:
+---
 
-- **`NODE_ENV` is not set to `production` on Render.** The dev-only `/api/seed/*` routes are publicly reachable on the live API right now — anyone can create an admin account or mint unlimited wallet credits. Set it in Render → Environment and redeploy.
-- **The msg91 auth key is still unrotated** after being shared in plaintext.
+## Read these first, in this order
 
-Neither blocks the implementation session, but the first one is a live hole in a deployed API.
+1. `CLAUDE.md` — architecture, conventions, and the environment gotchas that cause silent
+   failures.
+2. `ROADMAP.md` — what is done, what is next, and the open technical debt.
+3. `.claude/docs/superpowers/specs/2026-09-05-creator-platform-design.md` — the Phase 5
+   design. Still the best explanation of *why* the system is shaped this way.
+4. `implementation-guide/README.md` — the frontend contract, with per-app reading orders.
+
+The four load-bearing ideas, in one paragraph each:
+
+- **`accessService` answers every "can they?" question.** One verdict — `allowed`, `reason`,
+  `requires`, `rate` — for calls, chat and content, on both REST and socket paths. The
+  evaluation order is a product rule, not an implementation detail: a blocked user is never
+  told to top up. Adding a fourth billable feature means adding a case there, not auditing
+  the codebase. Its truth table (`tests/accessService.test.js`) is the most valuable test
+  file in the repo.
+- **`sessionBillingService` bills every timed session.** Calls and chat drive the same loop:
+  debit and credit in one transaction, force-end on 422, never a partial minute, no
+  machinery at all when the rate is 0.
+- **Bytes never transit Node.** Presigned S3 PUT and GET only. `storage/providers/s3.js` is
+  the only module that imports the AWS SDK, which is what lets every test mock it.
+- **Cursor pagination everywhere, never offset.**
+
+---
+
+## What to work on next
+
+### Phase 6 — push notifications (recommended)
+
+The single largest gap. A backgrounded socket is a dead socket, so today **neither an
+incoming call nor a chat message reaches a phone whose app is not in the foreground.**
+Nothing the app can do works around it. It also unblocks the one Phase 5 item left unticked:
+notifying a creator when they are approved or rejected.
+
+Needs: FCM + APNs, device-token registration per user, VoIP push for calls (CallKit /
+ConnectionService), and ringing the callee by push rather than only by socket.
+
+### Deployment — AWS
+
+Render is the testing environment only; production goes to AWS at the end. Two things that
+must be true there and are not automatic:
+
+- **`NODE_ENV=production`.** Without it the dev-only `/api/seed/*` routes are mounted —
+  anyone can create an admin account or mint unlimited credits — and the dev top-up provider
+  stays enabled, which is an unauthenticated endpoint that credits wallets.
+- **Mongo must be a replica set.** Billing, subscriptions and content unlocks all use
+  transactions. On a standalone `mongod` every one of them fails silently and the platform
+  runs unbilled.
+
+Also needed at deploy time: the S3 bucket per `infra/s3/README.md` (lifecycle rule, CORS,
+block-public-access on), and the coturn TURN server actually running.
+
+### Known debt, carried forward
+
+- **Rotate the msg91 auth key** — it was shared in plaintext and has SMS send rights.
+- **Horizontal scaling is not possible yet.** Presence, the call registry and the chat
+  session registry are all in-process memory. A second instance breaks calling and chat.
+  Needs the Socket.IO Redis adapter.
+- **Chat media deletion is best-effort ~24h.** The API stops serving an expired attachment
+  exactly on time, but S3's lifecycle sweep is daily so the object may survive ~48h. If
+  "disappears in 24 hours" ever becomes user-facing copy, that needs a scheduled worker.
+- **Moderation is unstaffed.** Nothing a creator publishes is visible until someone clicks
+  approve. That is a product/ops question, not an engineering one, but an empty queue means
+  an empty app.
+
+---
+
+## Working agreement for the next session
+
+Whatever the task:
+
+- **TDD.** Failing test first. The suite must be green at every commit.
+- **No test may touch the network.** Mock at the module boundary with
+  `jest.unstable_mockModule`, as `providers/msg91.js` and `storage/providers/s3.js` already
+  are. Anything that moves money needs `tests/helpers/testDbReplSet.js`.
+- **Conventions:** ES modules; routes → controllers → services; thin controllers that throw
+  `AppError`; `@swagger` JSDoc above every route; business logic in services.
+- **`walletService.applyTransaction` stays the only thing that mutates a balance.**
+- **Every new env var goes into `backend/.env.example`** in the same change, with a comment
+  saying what breaks without it.
+- **Cursor pagination on every list endpoint. Never offset.**
+- Commit per meaningful step, not in one lump.
+- Keep the frontend guides in `implementation-guide/` current — two app teams build from
+  them, and a stale guide is worse than none.
+
+---
+
+## Running it locally
+
+```bash
+# backend — needs a replica-set Mongo for anything that moves money
+cd backend && npm install
+cp .env.example .env          # set MONGO_URI and JWT_SECRET at minimum
+npm run dev                   # :3000, /api-docs, /admin
+
+# test console
+cd test-frontend && npm install
+npm run dev                   # :3001
+```
+
+`test-frontend/README.md` has the full three-tab end-to-end script (creator, user, admin) and
+a list of the awkward cases worth poking at deliberately — draining a wallet mid-chat,
+replaying a top-up webhook, blocking someone mid-conversation.
+
+Without S3 configured, media endpoints return `503`, which blocks creator verification and
+therefore blocks a creator from going live. Everything else works.

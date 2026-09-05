@@ -4,26 +4,80 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import type { Provider, SessionUser } from "../lib/types";
 import type { Switchboard } from "../lib/useSwitchboard";
-import { Btn, Eyebrow, Panel, StatusDot } from "./ui";
+import { Btn, Eyebrow, Panel, StatusDot, Tabs } from "./ui";
+import { ChatPanel } from "./panels/ChatPanel";
+import { ContentPanel } from "./panels/ContentPanel";
+import { DiscoverPanel } from "./panels/DiscoverPanel";
+import { EarningsPanel } from "./panels/EarningsPanel";
+import { FeedPanel } from "./panels/FeedPanel";
+import { ModerationPanel } from "./panels/ModerationPanel";
+import { ProfilePanel } from "./panels/ProfilePanel";
+import { WalletPanel } from "./panels/WalletPanel";
+
+const TABS: Record<SessionUser["role"], { id: string; label: string }[]> = {
+  user: [
+    { id: "discover", label: "Discover" },
+    { id: "feed", label: "Feed" },
+    { id: "chat", label: "Chat" },
+    { id: "wallet", label: "Wallet" },
+    { id: "lines", label: "Lines" },
+  ],
+  service_provider: [
+    { id: "profile", label: "Profile" },
+    { id: "content", label: "Content" },
+    { id: "chat", label: "Chat" },
+    { id: "earnings", label: "Earnings" },
+    { id: "lines", label: "Lines" },
+  ],
+  admin: [{ id: "moderation", label: "Moderation" }],
+};
 
 export function Workspace({
   user,
   sb,
   balance,
+  onWalletChanged,
 }: {
   user: SessionUser;
   sb: Switchboard;
   balance: number | null;
+  onWalletChanged: () => void;
 }) {
   const { call } = sb;
+  const tabs = TABS[user.role];
+  const [tab, setTab] = useState(tabs[0].id);
 
+  // A live call takes the whole workspace, whatever tab you were on — it is the one thing
+  // that must never be a background activity.
   if (call.status === "incoming") return <Incoming sb={sb} />;
   if (call.status === "ringing") return <Dialing sb={sb} />;
   if (call.status === "ongoing")
     return <ActiveCall sb={sb} balance={balance} />;
   if (call.status === "ended") return <Ended sb={sb} />;
 
-  return <Directory user={user} sb={sb} />;
+  const unread = sb.threads.reduce((n, t) => n + t.unreadCount, 0);
+
+  return (
+    <div className="space-y-4">
+      <Tabs
+        tabs={tabs.map((t) => (t.id === "chat" ? { ...t, badge: unread } : t))}
+        active={tab}
+        onSelect={setTab}
+      />
+
+      {tab === "discover" && (
+        <DiscoverPanel user={user} sb={sb} onWalletChanged={onWalletChanged} />
+      )}
+      {tab === "feed" && <FeedPanel onWalletChanged={onWalletChanged} />}
+      {tab === "chat" && <ChatPanel user={user} sb={sb} />}
+      {tab === "wallet" && <WalletPanel onWalletChanged={onWalletChanged} />}
+      {tab === "profile" && <ProfilePanel onRefreshUser={onWalletChanged} />}
+      {tab === "content" && <ContentPanel user={user} />}
+      {tab === "earnings" && <EarningsPanel />}
+      {tab === "moderation" && <ModerationPanel />}
+      {tab === "lines" && <Directory user={user} sb={sb} />}
+    </div>
+  );
 }
 
 /* ---------- Directory + dialer ---------- */
@@ -50,7 +104,7 @@ function Directory({ user, sb }: { user: SessionUser; sb: Switchboard }) {
 
   return (
     <Panel
-      title="Provider directory"
+      title="Provider directory · legacy /api/providers"
       right={
         <button
           onClick={load}
@@ -64,9 +118,12 @@ function Directory({ user, sb }: { user: SessionUser; sb: Switchboard }) {
         <p className="text-sm text-dim">Loading lines…</p>
       ) : callable.length === 0 ? (
         <p className="text-sm text-dim">
-          No providers online. Seed a{" "}
-          <span className="text-teal">service_provider</span> and sign in as
-          them in another tab — they appear here once their socket connects.
+          No approved providers. This is the legacy directory — it now hides unapproved
+          creators like every other public surface. Seed a{" "}
+          <span className="text-teal">service_provider</span>, get them approved, and sign in
+          as them in another tab; they show <span className="text-teal">online</span> once
+          their socket connects. <span className="text-amber">Discover</span> is the richer
+          replacement.
         </p>
       ) : (
         <ul className="divide-y divide-line">
