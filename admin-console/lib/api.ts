@@ -5,6 +5,8 @@ import type {
   AuditLogRow,
   BypassNumber,
   CreatorDetail,
+  CreatorProfile,
+  CreatorSummary,
   Cursor,
   LiveStatus,
   MediaView,
@@ -93,37 +95,37 @@ export const api = {
     request<LiveStatus>(`/api/admin/creators/${id}/live-status`),
 
   suspendCreator: (id: string, reason: string) =>
-    request<AdminCreator>(`/api/admin/creators/${id}/suspend`, {
+    request<CreatorSummary>(`/api/admin/creators/${id}/suspend`, {
       method: "POST",
       body: JSON.stringify({ reason }),
     }),
 
   restoreCreator: (id: string) =>
-    request<AdminCreator>(`/api/admin/creators/${id}/restore`, { method: "POST" }),
+    request<CreatorSummary>(`/api/admin/creators/${id}/restore`, { method: "POST" }),
 
   overrideCreatorPricing: (
     id: string,
     body: Partial<Record<"audioPerMinute" | "videoPerMinute" | "chatPerMinute" | "subscriptionWeekly", number>>,
   ) =>
-    request<CreatorDetail>(`/api/admin/creators/${id}/pricing`, {
+    request<CreatorProfile>(`/api/admin/creators/${id}/pricing`, {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
 
   overrideCreatorAccess: (id: string, body: Partial<Record<"audio" | "video" | "chat", "open" | "subscribers_only">>) =>
-    request<CreatorDetail>(`/api/admin/creators/${id}/access`, {
+    request<CreatorProfile>(`/api/admin/creators/${id}/access`, {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
 
   overrideCreatorAvailability: (id: string, body: Partial<Record<"acceptingCalls" | "acceptingChats", boolean>>) =>
-    request<CreatorDetail>(`/api/admin/creators/${id}/availability`, {
+    request<CreatorProfile>(`/api/admin/creators/${id}/availability`, {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
 
   overrideCreatorProfile: (id: string, body: Record<string, unknown>) =>
-    request<CreatorDetail>(`/api/admin/creators/${id}/profile`, {
+    request<CreatorProfile>(`/api/admin/creators/${id}/profile`, {
       method: "PATCH",
       body: JSON.stringify(body),
     }),

@@ -45,14 +45,11 @@ export interface MediaView {
 
 /* ---------- Admin: creator list + detail ---------- */
 
-export interface AdminCreator {
+/** Matches `serializeCreator` in backend `moderationService.js` — the shape common to the
+ * creator list, and the response of the suspend/restore actions. */
+export interface CreatorSummary {
   userId: string;
   live: boolean;
-  online: boolean;
-  inCall: boolean;
-  inChat: boolean;
-  walletBalance: number;
-  earningsTotal: number;
   stats: { subscriberCount: number; contentCount: number };
   name: string | null;
   phone: string | null;
@@ -70,6 +67,16 @@ export interface AdminCreator {
   };
   profilePhotoId: string | null;
   updatedAt: string | null;
+}
+
+/** `GET /api/admin/creators` (`listCreatorsEnriched`) adds live-presence and money fields
+ * on top of `CreatorSummary`. */
+export interface AdminCreator extends CreatorSummary {
+  online: boolean;
+  inCall: boolean;
+  inChat: boolean;
+  walletBalance: number;
+  earningsTotal: number;
 }
 
 export interface EarningsTotals {
@@ -98,7 +105,9 @@ export interface LiveStatus {
   chat: LiveSessionDetail | null;
 }
 
-export interface CreatorDetail {
+/** Matches `serializeOwnProfile` in backend `providerProfileService.js` — the shape returned
+ * by the profile/pricing/access/availability override endpoints. */
+export interface CreatorProfile {
   userId: string;
   name: string | null;
   displayName: string | null;
@@ -121,6 +130,11 @@ export interface CreatorDetail {
   };
   stats: { subscriberCount: number; contentCount: number; totalEarnedCredits: number };
   updatedAt: string | null;
+}
+
+/** `GET /api/admin/creators/:id` (`getCreatorDetail`) adds phone, live status and earnings
+ * on top of `CreatorProfile`. */
+export interface CreatorDetail extends CreatorProfile {
   phone: string | null;
   live: boolean;
   earnings: { balance: number; totals: EarningsTotals };
