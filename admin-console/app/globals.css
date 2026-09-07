@@ -5,8 +5,9 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-    --font-heading: var(--font-sans);
+    --font-heading: var(--font-heading);
     --font-sans: var(--font-sans);
+    --font-mono: var(--font-mono);
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -47,73 +48,107 @@
     --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* --------------------------------------------------------------------------
+ * Fidha admin console — "Station"
+ *
+ * Ink and paper carry the hierarchy. Saturated colour carries state, and
+ * nothing else:
+ *   - RED IS RESERVED. --destructive is the only red in the system and it
+ *     only ever means "suspended / taken down". Never brand anything red:
+ *     this console's whole job is destructive moderation, so an operator
+ *     must never have to ask whether a red control is the dangerous one.
+ *   - AMBER IS THE SIGNAL. --ring (and --chart-1) is a burnt amber used for
+ *     focus, the active row, and the one figure that matters on a screen.
+ *     Never as a background wash.
+ *
+ * The neutrals are cool (blue-cast), not warm: paper, not cream. The dark
+ * theme is a slate-navy watch-room, deliberately not near-black.
+ * -------------------------------------------------------------------------- */
+
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
+    color-scheme: light;
+
+    --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+    --font-heading: var(--font-plex-sans-condensed), var(--font-plex-sans),
+        ui-sans-serif, system-ui, sans-serif;
+    --font-mono: var(--font-plex-mono), ui-monospace, "SFMono-Regular", monospace;
+
+    --background: oklch(0.968 0.005 250);
+    --foreground: oklch(0.21 0.025 258);
     --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
+    --card-foreground: oklch(0.21 0.025 258);
     --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+    --popover-foreground: oklch(0.21 0.025 258);
+    --primary: oklch(0.235 0.03 258);
+    --primary-foreground: oklch(0.985 0.003 250);
+    --secondary: oklch(0.945 0.007 252);
+    --secondary-foreground: oklch(0.235 0.03 258);
+    --muted: oklch(0.945 0.007 252);
+    --muted-foreground: oklch(0.5 0.022 258);
+    --accent: oklch(0.928 0.009 252);
+    --accent-foreground: oklch(0.235 0.03 258);
+    --destructive: oklch(0.465 0.195 27);
+    /* Two-tier boundaries, and the gap is deliberate: --border is a quiet
+     * decorative rule, while --input is an *interactive* edge and is held at
+     * >=3:1 against the card so a field boundary passes WCAG 1.4.11. A vague
+     * input is the opposite of precise. */
+    --border: oklch(0.888 0.009 252);
+    --input: oklch(0.66 0.012 252);
+    --ring: oklch(0.62 0.14 68);
+    --chart-1: oklch(0.68 0.14 70);
+    --chart-2: oklch(0.55 0.11 256);
+    --chart-3: oklch(0.6 0.09 195);
+    --chart-4: oklch(0.5 0.1 320);
+    --chart-5: oklch(0.62 0.08 150);
+    --radius: 0.5rem;
+    --sidebar: oklch(0.945 0.007 252);
+    --sidebar-foreground: oklch(0.21 0.025 258);
+    --sidebar-primary: oklch(0.235 0.03 258);
+    --sidebar-primary-foreground: oklch(0.985 0.003 250);
+    --sidebar-accent: oklch(0.905 0.01 252);
+    --sidebar-accent-foreground: oklch(0.235 0.03 258);
+    --sidebar-border: oklch(0.888 0.009 252);
+    --sidebar-ring: oklch(0.62 0.14 68);
 }
 
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    color-scheme: dark;
+
+    /* A slate watch-room, not a void: --background sits near CIE L* 15 with a
+     * visible navy cast. NOTE oklch lightness is not CIE L* — oklch(0.185)
+     * measures L* 5.7, i.e. effectively black. These values were checked
+     * against getComputedStyle rather than estimated. */
+    --background: oklch(0.245 0.022 258);
+    --foreground: oklch(0.965 0.004 250);
+    --card: oklch(0.3 0.024 258);
+    --card-foreground: oklch(0.965 0.004 250);
+    --popover: oklch(0.31 0.024 258);
+    --popover-foreground: oklch(0.965 0.004 250);
+    --primary: oklch(0.95 0.005 250);
+    --primary-foreground: oklch(0.235 0.026 258);
+    --secondary: oklch(0.36 0.026 258);
+    --secondary-foreground: oklch(0.965 0.004 250);
+    --muted: oklch(0.36 0.026 258);
+    --muted-foreground: oklch(0.735 0.018 254);
+    --accent: oklch(0.385 0.028 258);
+    --accent-foreground: oklch(0.965 0.004 250);
+    --destructive: oklch(0.72 0.17 24);
+    --border: oklch(1 0 0 / 14%);
+    --input: oklch(1 0 0 / 18%);
+    --ring: oklch(0.76 0.14 78);
+    --chart-1: oklch(0.76 0.14 78);
+    --chart-2: oklch(0.66 0.11 256);
+    --chart-3: oklch(0.7 0.09 195);
+    --chart-4: oklch(0.64 0.11 320);
+    --chart-5: oklch(0.72 0.08 150);
+    --sidebar: oklch(0.265 0.023 258);
+    --sidebar-foreground: oklch(0.965 0.004 250);
+    --sidebar-primary: oklch(0.95 0.005 250);
+    --sidebar-primary-foreground: oklch(0.235 0.026 258);
+    --sidebar-accent: oklch(0.375 0.027 258);
+    --sidebar-accent-foreground: oklch(0.965 0.004 250);
+    --sidebar-border: oklch(1 0 0 / 14%);
+    --sidebar-ring: oklch(0.76 0.14 78);
 }
 
 @layer base {
