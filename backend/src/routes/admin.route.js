@@ -14,6 +14,10 @@ import {
   postTakedownContent,
   postRestoreContent,
   getStats,
+  patchCreatorPricing,
+  patchCreatorAccess,
+  patchCreatorAvailability,
+  patchCreatorProfile,
 } from "../controllers/admin.controller.js";
 import { requireAuth, requireRole } from "../middlewares/auth.js";
 
@@ -289,6 +293,159 @@ router.get("/creators/:id", getCreatorDetailHandler);
  *         description: No such creator.
  */
 router.get("/creators/:id/live-status", getCreatorLiveStatus);
+
+/**
+ * @swagger
+ * /api/admin/creators/{id}/pricing:
+ *   patch:
+ *     summary: Admin override of a creator's prices
+ *     description: >
+ *       Same validation as the creator's own `PATCH /api/provider/me/pricing` — whole
+ *       credits only. Written to AuthAuditLog as `admin_override_creator`.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               audioPerMinute: { type: integer, minimum: 0 }
+ *               videoPerMinute: { type: integer, minimum: 0 }
+ *               chatPerMinute: { type: integer, minimum: 0 }
+ *               subscriptionWeekly: { type: integer, minimum: 0 }
+ *     responses:
+ *       200:
+ *         description: The creator's updated profile.
+ *       400:
+ *         description: A price was negative or fractional, or the body was empty.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ *       404:
+ *         description: No such creator.
+ */
+router.patch("/creators/:id/pricing", patchCreatorPricing);
+
+/**
+ * @swagger
+ * /api/admin/creators/{id}/access:
+ *   patch:
+ *     summary: Admin override of a creator's access modes
+ *     description: Same validation as `PATCH /api/provider/me/access`.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               audio: { type: string, enum: [open, subscribers_only] }
+ *               video: { type: string, enum: [open, subscribers_only] }
+ *               chat: { type: string, enum: [open, subscribers_only] }
+ *     responses:
+ *       200:
+ *         description: The creator's updated profile.
+ *       400:
+ *         description: An unknown access mode, or the body was empty.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ *       404:
+ *         description: No such creator.
+ */
+router.patch("/creators/:id/access", patchCreatorAccess);
+
+/**
+ * @swagger
+ * /api/admin/creators/{id}/availability:
+ *   patch:
+ *     summary: Admin override of a creator's availability toggles
+ *     description: Same validation as `PATCH /api/provider/me/availability`.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               acceptingCalls: { type: boolean }
+ *               acceptingChats: { type: boolean }
+ *     responses:
+ *       200:
+ *         description: The creator's updated profile.
+ *       400:
+ *         description: A non-boolean value, or the body was empty.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ *       404:
+ *         description: No such creator.
+ */
+router.patch("/creators/:id/availability", patchCreatorAvailability);
+
+/**
+ * @swagger
+ * /api/admin/creators/{id}/profile:
+ *   patch:
+ *     summary: Admin override of a creator's identity fields
+ *     description: Same validation as `PATCH /api/provider/me`.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               displayName: { type: string, maxLength: 80 }
+ *               bio: { type: string, maxLength: 500 }
+ *               gender: { type: string, enum: [female, male, other] }
+ *               dateOfBirth: { type: string, format: date }
+ *               languages: { type: array, items: { type: string } }
+ *               categories: { type: array, items: { type: string } }
+ *     responses:
+ *       200:
+ *         description: The creator's updated profile.
+ *       400:
+ *         description: A validation error, or the body was empty.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ *       404:
+ *         description: No such creator.
+ */
+router.patch("/creators/:id/profile", patchCreatorProfile);
 
 /**
  * @swagger

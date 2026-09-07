@@ -12,6 +12,12 @@ import {
   getPlatformStats,
 } from "../services/moderationService.js";
 import { listCreatorsEnriched, getCreatorDetail, getLiveStatus } from "../services/adminInsightsService.js";
+import {
+  overrideCreatorPricing,
+  overrideCreatorAccess,
+  overrideCreatorAvailability,
+  overrideCreatorProfile,
+} from "../services/adminOverrideService.js";
 
 const ROLES = ["user", "service_provider"];
 
@@ -198,4 +204,36 @@ export const postRestoreContent = async (req, res) => {
 
 export const getStats = async (req, res) => {
   res.status(200).json(await getPlatformStats());
+};
+
+const auditOverride = (req, section) =>
+  audit({
+    action: "admin_override_creator",
+    actorId: req.user.id,
+    meta: { creatorId: req.params.id, section, fields: Object.keys(req.body) },
+    ip: clientIp(req),
+  });
+
+export const patchCreatorPricing = async (req, res) => {
+  const profile = await overrideCreatorPricing(req.params.id, req.body);
+  await auditOverride(req, "pricing");
+  res.status(200).json(profile);
+};
+
+export const patchCreatorAccess = async (req, res) => {
+  const profile = await overrideCreatorAccess(req.params.id, req.body);
+  await auditOverride(req, "access");
+  res.status(200).json(profile);
+};
+
+export const patchCreatorAvailability = async (req, res) => {
+  const profile = await overrideCreatorAvailability(req.params.id, req.body);
+  await auditOverride(req, "availability");
+  res.status(200).json(profile);
+};
+
+export const patchCreatorProfile = async (req, res) => {
+  const profile = await overrideCreatorProfile(req.params.id, req.body);
+  await auditOverride(req, "profile");
+  res.status(200).json(profile);
 };

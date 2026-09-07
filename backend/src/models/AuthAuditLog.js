@@ -11,6 +11,7 @@ const authAuditLogSchema = new mongoose.Schema(
         "bypass_deleted",
         "admin_login",
         "admin_bootstrapped",
+        "admin_override_creator",
       ],
       required: true,
     },
