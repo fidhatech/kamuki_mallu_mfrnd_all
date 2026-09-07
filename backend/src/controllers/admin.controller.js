@@ -4,12 +4,12 @@ import { audit, clientIp } from "../services/auditService.js";
 import { normalizePhone } from "../utils/phone.js";
 import { AppError } from "../utils/AppError.js";
 import {
-  listPendingCreators,
-  approveCreator,
-  rejectCreator,
-  listPendingContent,
-  approveContent,
-  rejectContent,
+  listCreators,
+  suspendCreator,
+  restoreCreator,
+  listContent,
+  takedownContent,
+  restoreContent,
   getPlatformStats,
 } from "../services/moderationService.js";
 
@@ -160,32 +160,32 @@ export const listAuditLogs = async (req, res) => {
 };
 
 
-// ── Phase 5: creator verification and content moderation ─────────────────────
+// ── Admin moderation: reactive takedown, not a pre-publication gate ──────────
 
-export const getPendingCreators = async (req, res) => {
-  const { cursor, limit } = req.query;
-  res.status(200).json(await listPendingCreators({ cursor, limit }));
+export const getCreators = async (req, res) => {
+  const { cursor, limit, state } = req.query;
+  res.status(200).json(await listCreators({ cursor, limit, state }));
 };
 
-export const postApproveCreator = async (req, res) => {
-  res.status(200).json(await approveCreator(req.user.id, req.params.id));
+export const postSuspendCreator = async (req, res) => {
+  res.status(200).json(await suspendCreator(req.user.id, req.params.id, req.body));
 };
 
-export const postRejectCreator = async (req, res) => {
-  res.status(200).json(await rejectCreator(req.user.id, req.params.id, req.body));
+export const postRestoreCreator = async (req, res) => {
+  res.status(200).json(await restoreCreator(req.user.id, req.params.id));
 };
 
-export const getPendingContent = async (req, res) => {
-  const { cursor, limit } = req.query;
-  res.status(200).json(await listPendingContent({ cursor, limit }));
+export const getContent = async (req, res) => {
+  const { cursor, limit, state } = req.query;
+  res.status(200).json(await listContent({ cursor, limit, state }));
 };
 
-export const postApproveContent = async (req, res) => {
-  res.status(200).json(await approveContent(req.params.id));
+export const postTakedownContent = async (req, res) => {
+  res.status(200).json(await takedownContent(req.params.id, req.body));
 };
 
-export const postRejectContent = async (req, res) => {
-  res.status(200).json(await rejectContent(req.params.id, req.body));
+export const postRestoreContent = async (req, res) => {
+  res.status(200).json(await restoreContent(req.params.id));
 };
 
 export const getStats = async (req, res) => {

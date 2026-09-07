@@ -25,7 +25,7 @@ router.use(requireAuth, requireRole("service_provider"));
  *     summary: The authenticated creator's own full profile
  *     description: >
  *       Includes everything the creator may see about themselves — date of birth,
- *       unapproved photos, verification state and rejection reason. The public view of the
+ *       verification state and the reason if they have been suspended. The public view of the
  *       same creator is `GET /api/creators/{id}`, which exposes only a derived age and
  *       approved media.
  *     tags: [Creator profile]
@@ -183,12 +183,12 @@ router.patch("/me/availability", patchAvailability);
  * @swagger
  * /api/provider/me/verification:
  *   post:
- *     summary: Submit a voice sample for verification review
+ *     summary: Attach or replace the creator's voice sample
  *     description: >
- *       Moves the creator to `pending` and clears any previous rejection. Resubmitting
- *       always returns to `pending`, including from `approved` — changing the voice sample
- *       is the re-verification path, and an approved creator who swaps it must be reviewed
- *       again. Only an approved creator is discoverable or callable.
+ *       Records the sample and nothing else — it deliberately does NOT change
+ *       `verification.state`. Creators are live from signup, so a live creator who updates
+ *       their sample stays live, and a suspended creator cannot un-suspend themselves by
+ *       re-uploading. Only an admin moves that state, in either direction.
  *     tags: [Creator profile]
  *     security: [{ bearerAuth: [] }]
  *     requestBody:
@@ -202,7 +202,7 @@ router.patch("/me/availability", patchAvailability);
  *               voiceSampleId: { type: string, description: "A confirmed voice_sample media id owned by this creator." }
  *     responses:
  *       200:
- *         description: The updated profile, with verification.state = pending.
+ *         description: The updated profile, with the new voice sample attached.
  *       400:
  *         description: Missing voiceSampleId, wrong media kind, or unconfirmed upload.
  *       401:

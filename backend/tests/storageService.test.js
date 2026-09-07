@@ -119,7 +119,7 @@ describe("createUploadUrl", () => {
     expect(hoursAhead).toBeLessThan(24.1);
   });
 
-  it("marks chat attachments as not requiring moderation and everything else as pending", async () => {
+  it("clears every kind on upload, and marks chat attachments as needing no review at all", async () => {
     const owner = await makeUser();
     const chat = await createUploadUrl({
       ownerId: owner._id,
@@ -135,7 +135,8 @@ describe("createUploadUrl", () => {
     });
 
     expect((await Media.findById(chat.mediaId)).moderationState).toBe("not_required");
-    expect((await Media.findById(photo.mediaId)).moderationState).toBe("pending");
+    // Default-allow: a photo is visible the moment it lands. Moderation is reactive.
+    expect((await Media.findById(photo.mediaId)).moderationState).toBe("approved");
   });
 
   it("rejects an unknown kind", async () => {
@@ -362,21 +363,22 @@ describe("getViewUrl", () => {
     });
   });
 
-  it("lets any signed-in viewer see an approved profile photo", async () => {
+  it("lets any signed-in viewer see a profile photo straight away", async () => {
     const owner = await makeUser("service_provider");
     const viewer = await makeUser();
     const mediaId = await uploaded(owner, { kind: "profile_photo", mimeType: "image/jpeg" });
-    await Media.findByIdAndUpdate(mediaId, { moderationState: "approved" });
 
     await expect(getViewUrl(mediaId, { viewerId: viewer._id })).resolves.toMatchObject({
       url: expect.stringContaining("https://s3.test/view/"),
     });
   });
 
-  it("hides an unapproved profile photo from everyone but its owner", async () => {
+  it("hides a photo an admin has taken down, but still shows it to its owner", async () => {
     const owner = await makeUser("service_provider");
     const viewer = await makeUser();
     const mediaId = await uploaded(owner, { kind: "profile_photo", mimeType: "image/jpeg" });
+    // What a suspension does to a creator's media.
+    await Media.findByIdAndUpdate(mediaId, { moderationState: "rejected" });
 
     await expect(getViewUrl(mediaId, { viewerId: viewer._id })).rejects.toMatchObject({
       status: 403,
@@ -388,7 +390,6 @@ describe("getViewUrl", () => {
     const owner = await makeUser("service_provider");
     const viewer = await makeUser();
     const mediaId = await uploaded(owner, { kind: "voice_sample", mimeType: "audio/mpeg" });
-    await Media.findByIdAndUpdate(mediaId, { moderationState: "approved" });
 
     await expect(getViewUrl(mediaId, { viewerId: viewer._id })).rejects.toMatchObject({
       status: 403,

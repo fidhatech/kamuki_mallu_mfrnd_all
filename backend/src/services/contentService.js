@@ -167,6 +167,7 @@ export const createContent = async (creatorId, body) => {
 
   await recountContent(creatorId);
 
+  // Live immediately — moderation is reactive, so there is no pending state to wait through.
   return serializeContent(content, { viewerId: creatorId, entitlement: { entitled: true, reason: null } });
 };
 
@@ -179,7 +180,8 @@ export const getContentForViewer = async (contentId, { viewerId, viewerRole }) =
   const isOwner = content.creatorId.toString() === String(viewerId);
 
   if (!isOwner && viewerRole !== "admin") {
-    // Unapproved content does not exist as far as a user is concerned.
+    // A post is live from creation; this only bites once an admin has taken it down, and
+    // then it must be indistinguishable from a post that never existed.
     if (content.moderationState !== "approved" || !content.publishedAt) {
       throw new AppError(404, "content not found");
     }

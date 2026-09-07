@@ -5,12 +5,12 @@ import {
   updateBypassNumber,
   deleteBypassNumber,
   listAuditLogs,
-  getPendingCreators,
-  postApproveCreator,
-  postRejectCreator,
-  getPendingContent,
-  postApproveContent,
-  postRejectContent,
+  getCreators,
+  postSuspendCreator,
+  postRestoreCreator,
+  getContent,
+  postTakedownContent,
+  postRestoreContent,
   getStats,
 } from "../controllers/admin.controller.js";
 import { requireAuth, requireRole } from "../middlewares/auth.js";
@@ -188,15 +188,23 @@ router.get("/audit-logs", listAuditLogs);
 
 /**
  * @swagger
- * /api/admin/creators/pending:
+ * /api/admin/creators:
  *   get:
- *     summary: The creator verification queue
+ *     summary: Every creator, for takedown review
  *     description: >
- *       Creators who have submitted a voice sample and are waiting for review. Fetch each
- *       one's voiceSampleId through /api/media/{id}/view-url to listen before deciding.
+ *       Moderation here is **reactive**, not a gate — every creator is live from signup and
+ *       every post is published on creation. This lists them so an admin can find something
+ *       to act on. `state=rejected` shows who is currently suspended.
+ *
+ *
+ *       Each row carries `live`, which is the same condition accessService applies, so it
+ *       answers "can anyone actually reach this creator right now".
  *     tags: [Admin]
  *     security: [{ bearerAuth: [] }]
  *     parameters:
+ *       - in: query
+ *         name: state
+ *         schema: { type: string, enum: [approved, rejected, pending, unverified] }
  *       - in: query
  *         name: cursor
  *         schema: { type: string }
@@ -205,23 +213,30 @@ router.get("/audit-logs", listAuditLogs);
  *         schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
  *     responses:
  *       200:
- *         description: One page of pending creators and nextCursor.
+ *         description: One page of creators and nextCursor.
+ *       400:
+ *         description: Unknown state, or a malformed cursor.
  *       401:
  *         description: Missing or invalid token.
  *       403:
  *         description: Caller is not an admin.
  */
-router.get("/creators/pending", getPendingCreators);
+router.get("/creators", getCreators);
 
 /**
  * @swagger
- * /api/admin/creators/{id}/approve:
+ * /api/admin/creators/{id}/suspend:
  *   post:
- *     summary: Approve a creator
+ *     summary: Suspend a creator
  *     description: >
- *       Makes them discoverable and callable. Also clears their profile photo, cover photo
- *       and voice sample for public viewing — without that, moderation deadlocks, because
- *       media uploads as `pending` and nothing else would ever move it.
+ *       Takes them out of discovery and off every call and chat path immediately, because
+ *       accessService reads the same state. Also hides their profile photo, cover photo and
+ *       voice sample. Subscriptions and wallets are untouched — this is a visibility
+ *       action, not a refund.
+ *
+ *
+ *       The reason is required and is shown to the creator; a suspension with no reason
+ *       gives them nothing to fix.
  *     tags: [Admin]
  *     security: [{ bearerAuth: [] }]
  *     parameters:
@@ -229,36 +244,6 @@ router.get("/creators/pending", getPendingCreators);
  *         name: id
  *         required: true
  *         schema: { type: string, description: The creator's user id. }
- *     responses:
- *       200:
- *         description: The updated creator.
- *       400:
- *         description: Malformed id.
- *       401:
- *         description: Missing or invalid token.
- *       403:
- *         description: Caller is not an admin.
- *       404:
- *         description: No such creator.
- */
-router.post("/creators/:id/approve", postApproveCreator);
-
-/**
- * @swagger
- * /api/admin/creators/{id}/reject:
- *   post:
- *     summary: Reject a creator, with a reason
- *     description: >
- *       The reason is required and is shown to the creator — a rejection with no reason
- *       gives them nothing to fix and guarantees a resubmission of the same thing. They can
- *       resubmit a new voice sample, which returns them to `pending`.
- *     tags: [Admin]
- *     security: [{ bearerAuth: [] }]
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema: { type: string }
  *     requestBody:
  *       required: true
  *       content:
@@ -270,7 +255,7 @@ router.post("/creators/:id/approve", postApproveCreator);
  *               reason: { type: string }
  *     responses:
  *       200:
- *         description: The updated creator.
+ *         description: The suspended creator.
  *       400:
  *         description: Malformed id, or a missing reason.
  *       401:
@@ -280,16 +265,48 @@ router.post("/creators/:id/approve", postApproveCreator);
  *       404:
  *         description: No such creator.
  */
-router.post("/creators/:id/reject", postRejectCreator);
+router.post("/creators/:id/suspend", postSuspendCreator);
 
 /**
  * @swagger
- * /api/admin/content/pending:
- *   get:
- *     summary: The content moderation queue
+ * /api/admin/creators/{id}/restore:
+ *   post:
+ *     summary: Restore a suspended creator
+ *     description: Puts them back in discovery and un-hides the media the suspension hid.
  *     tags: [Admin]
  *     security: [{ bearerAuth: [] }]
  *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: The restored creator.
+ *       400:
+ *         description: Malformed id.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ *       404:
+ *         description: No such creator.
+ */
+router.post("/creators/:id/restore", postRestoreCreator);
+
+/**
+ * @swagger
+ * /api/admin/content:
+ *   get:
+ *     summary: Every post, for takedown review
+ *     description: >
+ *       Posts are published on creation. `state=rejected` lists what has been taken down.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: query
+ *         name: state
+ *         schema: { type: string, enum: [approved, rejected, pending] }
  *       - in: query
  *         name: cursor
  *         schema: { type: string }
@@ -298,48 +315,24 @@ router.post("/creators/:id/reject", postRejectCreator);
  *         schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
  *     responses:
  *       200:
- *         description: One page of pending posts and nextCursor.
- *       401:
- *         description: Missing or invalid token.
- *       403:
- *         description: Caller is not an admin.
- */
-router.get("/content/pending", getPendingContent);
-
-/**
- * @swagger
- * /api/admin/content/{id}/approve:
- *   post:
- *     summary: Approve a post and publish it
- *     description: >
- *       Sets publishedAt once, on first approval — re-approving a post that was already live
- *       must not reorder it in everyone's feed. Also clears the post's media for viewing.
- *     tags: [Admin]
- *     security: [{ bearerAuth: [] }]
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema: { type: string }
- *     responses:
- *       200:
- *         description: The published post.
+ *         description: One page of posts and nextCursor.
  *       400:
- *         description: Malformed id.
+ *         description: Unknown state, or a malformed cursor.
  *       401:
  *         description: Missing or invalid token.
  *       403:
  *         description: Caller is not an admin.
- *       404:
- *         description: No such post.
  */
-router.post("/content/:id/approve", postApproveContent);
+router.get("/content", getContent);
 
 /**
  * @swagger
- * /api/admin/content/{id}/reject:
+ * /api/admin/content/{id}/takedown:
  *   post:
- *     summary: Reject a post, with a reason
+ *     summary: Take a post down
+ *     description: >
+ *       It disappears from every feed, 404s for users, and its media stops resolving.
+ *       A reason is required.
  *     tags: [Admin]
  *     security: [{ bearerAuth: [] }]
  *     parameters:
@@ -358,7 +351,7 @@ router.post("/content/:id/approve", postApproveContent);
  *               reason: { type: string }
  *     responses:
  *       200:
- *         description: The rejected post, unpublished.
+ *         description: The post, now unpublished.
  *       400:
  *         description: Malformed id, or a missing reason.
  *       401:
@@ -368,7 +361,36 @@ router.post("/content/:id/approve", postApproveContent);
  *       404:
  *         description: No such post.
  */
-router.post("/content/:id/reject", postRejectContent);
+router.post("/content/:id/takedown", postTakedownContent);
+
+/**
+ * @swagger
+ * /api/admin/content/{id}/restore:
+ *   post:
+ *     summary: Restore a post that was taken down
+ *     description: >
+ *       Issues a NEW publishedAt, so the post returns to the top of the feed rather than
+ *       back into history where nobody would see it again.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: The restored post.
+ *       400:
+ *         description: Malformed id.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ *       404:
+ *         description: No such post.
+ */
+router.post("/content/:id/restore", postRestoreContent);
 
 /**
  * @swagger
@@ -378,6 +400,7 @@ router.post("/content/:id/reject", postRejectContent);
  *     description: >
  *       Counts plus credits in circulation and gross credits paid to creators by stream.
  *       That is spend, not revenue — there is no real money in the system yet.
+ *       `suspendedCreators` and `content.takenDown` are the moderation counters.
  *     tags: [Admin]
  *     security: [{ bearerAuth: [] }]
  *     responses:

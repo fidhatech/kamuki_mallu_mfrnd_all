@@ -85,7 +85,8 @@ describe("GET /api/provider/me", () => {
     });
     expect(res.body.access).toEqual({ audio: "open", video: "open", chat: "open" });
     expect(res.body.availability).toEqual({ acceptingCalls: true, acceptingChats: true });
-    expect(res.body.verification.state).toBe("unverified");
+    // Default-allow: a creator is live from signup.
+    expect(res.body.verification.state).toBe("approved");
     expect(res.body.stats).toEqual({
       subscriberCount: 0,
       contentCount: 0,
@@ -289,7 +290,7 @@ describe("PATCH /api/provider/me/availability", () => {
 });
 
 describe("POST /api/provider/me/verification", () => {
-  it("moves an unverified creator to pending with a voice sample", async () => {
+  it("attaches a voice sample without touching the creator's live state", async () => {
     const sample = await makeMedia(creator._id, "voice_sample");
 
     const res = await asCreator(request(app).post("/api/provider/me/verification")).send({
@@ -297,14 +298,15 @@ describe("POST /api/provider/me/verification", () => {
     });
 
     expect(res.status).toBe(200);
-    expect(res.body.verification.state).toBe("pending");
     expect(res.body.verification.voiceSampleId).toBe(sample._id.toString());
+    // The point of default-allow: uploading a sample does not take a live creator offline.
+    expect(res.body.verification.state).toBe("approved");
   });
 
-  it("clears a previous rejection reason on resubmission", async () => {
+  it("cannot un-suspend a creator an admin has taken down", async () => {
     await ServiceProviderProfile.findOneAndUpdate(
       { userId: creator._id },
-      { "verification.state": "rejected", "verification.rejectionReason": "too quiet" },
+      { "verification.state": "rejected", "verification.rejectionReason": "impersonation" },
       { upsert: true }
     );
     const sample = await makeMedia(creator._id, "voice_sample");
@@ -313,23 +315,9 @@ describe("POST /api/provider/me/verification", () => {
       voiceSampleId: sample._id.toString(),
     });
 
-    expect(res.body.verification.state).toBe("pending");
-    expect(res.body.verification.rejectionReason).toBeNull();
-  });
-
-  it("sends an approved creator back to pending when they change their sample (re-verification)", async () => {
-    await ServiceProviderProfile.findOneAndUpdate(
-      { userId: creator._id },
-      { "verification.state": "approved" },
-      { upsert: true }
-    );
-    const sample = await makeMedia(creator._id, "voice_sample");
-
-    const res = await asCreator(request(app).post("/api/provider/me/verification")).send({
-      voiceSampleId: sample._id.toString(),
-    });
-
-    expect(res.body.verification.state).toBe("pending");
+    expect(res.status).toBe(200);
+    expect(res.body.verification.state).toBe("rejected");
+    expect(res.body.verification.rejectionReason).toBe("impersonation");
   });
 
   it("refuses a voice sample of the wrong kind or another owner", async () => {

@@ -44,13 +44,15 @@ const serviceProviderProfileSchema = new mongoose.Schema(
       acceptingChats: { type: Boolean, default: true },
     },
 
-    // A creator is only discoverable and callable once approved. This is what closes the
-    // gap where any signup could immediately take paid calls.
+    // Default-allow: a creator is live as soon as they sign up. `unverified` and `pending`
+    // remain in the enum so a real verification queue can be turned on later without a
+    // migration; today the only transition that happens is an admin suspending someone,
+    // which sets `rejected` and takes them out of discovery and off the call and chat paths.
     verification: {
       state: {
         type: String,
         enum: ["unverified", "pending", "approved", "rejected"],
-        default: "unverified",
+        default: "approved",
       },
       voiceSampleId: { type: mongoose.Schema.Types.ObjectId, ref: "Media" },
       reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },

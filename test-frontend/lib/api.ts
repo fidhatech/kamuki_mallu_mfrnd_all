@@ -17,8 +17,8 @@ import type {
   OtpChannel,
   OtpVerifyResult,
   OwnProfile,
-  PendingContent,
-  PendingCreator,
+  AdminContent,
+  AdminCreator,
   PlatformStats,
   Provider,
   Role,
@@ -404,47 +404,41 @@ export const api = {
 
   /* ───────────── Admin ───────────── */
 
-  pendingCreators: (p: { cursor?: Cursor; limit?: number } = {}) =>
-    request<{ creators: PendingCreator[]; nextCursor: Cursor }>(
-      `/api/admin/creators/pending${qs({ cursor: p.cursor, limit: p.limit })}`,
+  // Moderation is reactive: these list EVERYTHING so an admin can find something to take
+  // down. Nothing is ever waiting for approval.
+  adminCreators: (p: { cursor?: Cursor; limit?: number; state?: string } = {}) =>
+    request<{ creators: AdminCreator[]; nextCursor: Cursor }>(
+      `/api/admin/creators${qs({ cursor: p.cursor, limit: p.limit, state: p.state })}`,
       {},
       true,
     ),
 
-  approveCreator: (id: string) =>
-    request<PendingCreator>(
-      `/api/admin/creators/${id}/approve`,
-      { method: "POST" },
-      true,
-    ),
-
-  rejectCreator: (id: string, reason: string) =>
-    request<PendingCreator>(
-      `/api/admin/creators/${id}/reject`,
+  suspendCreator: (id: string, reason: string) =>
+    request<AdminCreator>(
+      `/api/admin/creators/${id}/suspend`,
       { method: "POST", body: JSON.stringify({ reason }) },
       true,
     ),
 
-  pendingContent: (p: { cursor?: Cursor; limit?: number } = {}) =>
-    request<{ content: PendingContent[]; nextCursor: Cursor }>(
-      `/api/admin/content/pending${qs({ cursor: p.cursor, limit: p.limit })}`,
+  restoreCreator: (id: string) =>
+    request<AdminCreator>(`/api/admin/creators/${id}/restore`, { method: "POST" }, true),
+
+  adminContent: (p: { cursor?: Cursor; limit?: number; state?: string } = {}) =>
+    request<{ content: AdminContent[]; nextCursor: Cursor }>(
+      `/api/admin/content${qs({ cursor: p.cursor, limit: p.limit, state: p.state })}`,
       {},
       true,
     ),
 
-  approveContent: (id: string) =>
-    request<PendingContent>(
-      `/api/admin/content/${id}/approve`,
-      { method: "POST" },
-      true,
-    ),
-
-  rejectContent: (id: string, reason: string) =>
-    request<PendingContent>(
-      `/api/admin/content/${id}/reject`,
+  takedownContent: (id: string, reason: string) =>
+    request<AdminContent>(
+      `/api/admin/content/${id}/takedown`,
       { method: "POST", body: JSON.stringify({ reason }) },
       true,
     ),
+
+  restoreContent: (id: string) =>
+    request<AdminContent>(`/api/admin/content/${id}/restore`, { method: "POST" }, true),
 
   stats: () => request<PlatformStats>("/api/admin/stats", {}, true),
 

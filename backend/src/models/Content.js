@@ -29,14 +29,17 @@ const contentSchema = new mongoose.Schema(
     unlockMode: { type: String, enum: ["permanent", "timed"], default: "permanent" },
     unlockDurationHours: { type: Number, min: 1 },
 
+    // Default-allow: a post is live the moment it is created. `pending` stays in the enum
+    // for a future review queue; today only an admin takedown sets `rejected`.
     moderationState: {
       type: String,
       enum: ["pending", "approved", "rejected"],
       required: true,
-      default: "pending",
+      default: "approved",
     },
-    // Null until a moderator approves it. Nothing unpublished is ever visible to a user.
-    publishedAt: { type: Date, default: null },
+    // What actually makes a post visible. Set at creation, cleared by a takedown, and
+    // restored to a NEW timestamp if an admin puts it back.
+    publishedAt: { type: Date, default: Date.now },
 
     stats: {
       viewCount: { type: Number, default: 0 },

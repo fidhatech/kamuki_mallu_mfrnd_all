@@ -53,13 +53,14 @@ const makeMedia = (ownerId, kind) =>
     mimeType: kind === "voice_sample" ? "audio/mpeg" : "image/jpeg",
     sizeBytes: 10,
     status: "uploaded",
-    moderationState: "pending",
   });
 
-const makePendingCreator = async () => {
+// A creator is live from signup. `makeCreator` therefore produces a LIVE one, and the
+// tests below drive the reactive path: suspend, then restore.
+const makeCreator = async () => {
   const account = await provisionUser({
     phone: uniquePhone(),
-    name: "Hopeful",
+    name: "Live One",
     role: "service_provider",
   });
   const [photo, sample] = await Promise.all([
@@ -69,9 +70,8 @@ const makePendingCreator = async () => {
   await ServiceProviderProfile.findOneAndUpdate(
     { userId: account._id },
     {
-      displayName: "Hopeful",
+      displayName: "Live One",
       profilePhotoId: photo._id,
-      "verification.state": "pending",
       "verification.voiceSampleId": sample._id,
     },
     { upsert: true }
@@ -108,59 +108,90 @@ afterAll(async () => {
 const asAdmin = (req) => req.set("Authorization", `Bearer ${adminToken}`);
 const asUser = (req) => req.set("Authorization", `Bearer ${userToken}`);
 
-describe("creator verification queue", () => {
-  it("lists creators waiting for review with their voice sample", async () => {
-    const { account, sample } = await makePendingCreator();
+describe("GET /api/admin/creators", () => {
+  it("lists creators, each flagged live or not", async () => {
+    const { account } = await makeCreator();
 
-    const res = await asAdmin(request(app).get(`${BASE}/creators/pending`));
+    const res = await asAdmin(request(app).get(`${BASE}/creators`));
 
     expect(res.status).toBe(200);
-    expect(res.body.creators).toHaveLength(1);
-    expect(res.body.creators[0]).toMatchObject({
-      userId: account._id.toString(),
-      displayName: "Hopeful",
-    });
-    expect(res.body.creators[0].verification.voiceSampleId).toBe(sample._id.toString());
+    const row = res.body.creators.find((c) => c.userId === account._id.toString());
+    expect(row).toMatchObject({ displayName: "Live One", live: true });
+    expect(row.verification.state).toBe("approved");
   });
 
-  it("omits creators who are not pending", async () => {
-    const { account } = await makePendingCreator();
-    await ServiceProviderProfile.updateOne(
-      { userId: account._id },
-      { "verification.state": "approved" }
-    );
+  it("narrows to the suspended ones with ?state=rejected", async () => {
+    const { account } = await makeCreator();
+    await makeCreator();
+    await asAdmin(request(app).post(`${BASE}/creators/${account._id}/suspend`)).send({
+      reason: "impersonation",
+    });
 
-    const res = await asAdmin(request(app).get(`${BASE}/creators/pending`));
-    expect(res.body.creators).toEqual([]);
+    const res = await asAdmin(request(app).get(`${BASE}/creators?state=rejected`));
+
+    expect(res.body.creators).toHaveLength(1);
+    expect(res.body.creators[0].userId).toBe(account._id.toString());
+  });
+
+  it("400s on an unknown state", async () => {
+    expect((await asAdmin(request(app).get(`${BASE}/creators?state=vibes`))).status).toBe(400);
   });
 
   it("403s a non-admin and 401s an anonymous caller", async () => {
-    expect((await asUser(request(app).get(`${BASE}/creators/pending`))).status).toBe(403);
-    expect((await request(app).get(`${BASE}/creators/pending`)).status).toBe(401);
+    expect((await asUser(request(app).get(`${BASE}/creators`))).status).toBe(403);
+    expect((await request(app).get(`${BASE}/creators`)).status).toBe(401);
   });
 });
 
-describe("approving a creator", () => {
-  it("makes them discoverable and clears their media for viewing", async () => {
-    const { account, photo, sample } = await makePendingCreator();
+describe("suspending a creator", () => {
+  it("takes them out of discovery and hides their media", async () => {
+    const { account, photo, sample } = await makeCreator();
+    expect((await asUser(request(app).get("/api/creators"))).body.creators).toHaveLength(1);
 
-    const res = await asAdmin(request(app).post(`${BASE}/creators/${account._id}/approve`));
+    const res = await asAdmin(request(app).post(`${BASE}/creators/${account._id}/suspend`)).send({
+      reason: "impersonation",
+    });
 
     expect(res.status).toBe(200);
-    expect(res.body.verification.state).toBe("approved");
+    expect(res.body.live).toBe(false);
+    expect(res.body.verification.rejectionReason).toBe("impersonation");
 
-    // Without this, moderation deadlocks: media uploads as pending and nothing else moves it.
-    expect((await Media.findById(photo._id)).moderationState).toBe("approved");
-    expect((await Media.findById(sample._id)).moderationState).toBe("approved");
-
-    const discovery = await asUser(request(app).get("/api/creators"));
-    expect(discovery.body.creators).toHaveLength(1);
-    expect(discovery.body.creators[0].profilePhotoUrl).toContain("https://s3.test/view/");
+    expect((await Media.findById(photo._id)).moderationState).toBe("rejected");
+    expect((await Media.findById(sample._id)).moderationState).toBe("rejected");
+    expect((await asUser(request(app).get("/api/creators"))).body.creators).toEqual([]);
   });
 
-  it("records who reviewed it and when", async () => {
-    const { account } = await makePendingCreator();
-    await asAdmin(request(app).post(`${BASE}/creators/${account._id}/approve`));
+  it("makes them unreachable, not just invisible", async () => {
+    const { account } = await makeCreator();
+    await asAdmin(request(app).post(`${BASE}/creators/${account._id}/suspend`)).send({
+      reason: "spam",
+    });
+
+    // accessService reads the same state, so calls and chat close with the profile.
+    const res = await asUser(request(app).get(`/api/creators/${account._id}`));
+    expect(res.status).toBe(404);
+  });
+
+  it("requires a reason the creator can act on", async () => {
+    const { account } = await makeCreator();
+
+    expect(
+      (await asAdmin(request(app).post(`${BASE}/creators/${account._id}/suspend`)).send({})).status
+    ).toBe(400);
+    expect(
+      (
+        await asAdmin(request(app).post(`${BASE}/creators/${account._id}/suspend`)).send({
+          reason: "   ",
+        })
+      ).status
+    ).toBe(400);
+  });
+
+  it("records who did it and when", async () => {
+    const { account } = await makeCreator();
+    await asAdmin(request(app).post(`${BASE}/creators/${account._id}/suspend`)).send({
+      reason: "spam",
+    });
 
     const profile = await ServiceProviderProfile.findOne({ userId: account._id });
     expect(profile.verification.reviewedBy).toBeTruthy();
@@ -168,136 +199,136 @@ describe("approving a creator", () => {
   });
 
   it("400s a malformed id and 404s an unknown creator", async () => {
-    expect((await asAdmin(request(app).post(`${BASE}/creators/nope/approve`))).status).toBe(400);
     expect(
-      (await asAdmin(request(app).post(`${BASE}/creators/64b7f9f9f9f9f9f9f9f9f9f9/approve`)))
+      (await asAdmin(request(app).post(`${BASE}/creators/nope/suspend`)).send({ reason: "x" }))
         .status
+    ).toBe(400);
+    expect(
+      (
+        await asAdmin(
+          request(app).post(`${BASE}/creators/64b7f9f9f9f9f9f9f9f9f9f9/suspend`)
+        ).send({ reason: "x" })
+      ).status
     ).toBe(404);
   });
 });
 
-describe("rejecting a creator", () => {
-  it("requires a reason the creator can act on", async () => {
-    const { account } = await makePendingCreator();
-
-    expect(
-      (await asAdmin(request(app).post(`${BASE}/creators/${account._id}/reject`)).send({})).status
-    ).toBe(400);
-    expect(
-      (
-        await asAdmin(request(app).post(`${BASE}/creators/${account._id}/reject`)).send({
-          reason: "   ",
-        })
-      ).status
-    ).toBe(400);
-  });
-
-  it("rejects with the reason, and leaves them undiscoverable", async () => {
-    const { account, photo } = await makePendingCreator();
-
-    const res = await asAdmin(request(app).post(`${BASE}/creators/${account._id}/reject`)).send({
-      reason: "voice sample was silent",
+describe("restoring a creator", () => {
+  it("puts them back and clears the reason and the media hiding", async () => {
+    const { account, photo } = await makeCreator();
+    await asAdmin(request(app).post(`${BASE}/creators/${account._id}/suspend`)).send({
+      reason: "mistake",
     });
 
-    expect(res.body.verification.state).toBe("rejected");
-    expect(res.body.verification.rejectionReason).toBe("voice sample was silent");
-    expect((await Media.findById(photo._id)).moderationState).toBe("rejected");
-    expect((await asUser(request(app).get("/api/creators"))).body.creators).toEqual([]);
-  });
+    const res = await asAdmin(request(app).post(`${BASE}/creators/${account._id}/restore`));
 
-  it("clears the reason when the creator is later approved", async () => {
-    const { account } = await makePendingCreator();
-    await asAdmin(request(app).post(`${BASE}/creators/${account._id}/reject`)).send({
-      reason: "too quiet",
-    });
-
-    const res = await asAdmin(request(app).post(`${BASE}/creators/${account._id}/approve`));
+    expect(res.status).toBe(200);
+    expect(res.body.live).toBe(true);
     expect(res.body.verification.rejectionReason).toBeNull();
+    expect((await Media.findById(photo._id)).moderationState).toBe("approved");
+    expect((await asUser(request(app).get("/api/creators"))).body.creators).toHaveLength(1);
   });
 });
 
-describe("content moderation queue", () => {
+describe("content takedown and restore", () => {
   const makePost = async (creatorId) => {
     const media = await makeMedia(creatorId, "content");
     return Content.create({ creatorId, mediaIds: [media._id], caption: "hi" });
   };
 
-  it("lists pending posts and publishes on approval", async () => {
-    const { account } = await makePendingCreator();
-    await asAdmin(request(app).post(`${BASE}/creators/${account._id}/approve`));
+  it("lists posts as live, and takedown removes them from the user's view", async () => {
+    const { account } = await makeCreator();
     const post = await makePost(account._id);
 
-    const queue = await asAdmin(request(app).get(`${BASE}/content/pending`));
-    expect(queue.body.content).toHaveLength(1);
+    const list = await asAdmin(request(app).get(`${BASE}/content`));
+    expect(list.status).toBe(200);
+    expect(list.body.content[0]).toMatchObject({ id: post._id.toString(), live: true });
 
-    const res = await asAdmin(request(app).post(`${BASE}/content/${post._id}/approve`));
+    expect((await asUser(request(app).get(`/api/content/${post._id}`))).status).toBe(200);
+
+    const res = await asAdmin(request(app).post(`${BASE}/content/${post._id}/takedown`)).send({
+      reason: "nudity",
+    });
 
     expect(res.status).toBe(200);
-    expect(res.body.moderationState).toBe("approved");
-    expect(res.body.publishedAt).toBeTruthy();
-    expect((await Media.findById(post.mediaIds[0])).moderationState).toBe("approved");
-
-    // The user can now see it.
-    const seen = await asUser(request(app).get(`/api/content/${post._id}`));
-    expect(seen.status).toBe(200);
-    expect(seen.body.media).toHaveLength(1);
+    expect(res.body.live).toBe(false);
+    expect(res.body.publishedAt).toBeNull();
+    expect((await Media.findById(post.mediaIds[0])).moderationState).toBe("rejected");
+    expect((await asUser(request(app).get(`/api/content/${post._id}`))).status).toBe(404);
   });
 
-  it("keeps the original publishedAt when re-approved, so the feed does not reorder", async () => {
-    const { account } = await makePendingCreator();
+  it("requires a reason for a takedown", async () => {
+    const { account } = await makeCreator();
     const post = await makePost(account._id);
 
-    const first = await asAdmin(request(app).post(`${BASE}/content/${post._id}/approve`));
-    const second = await asAdmin(request(app).post(`${BASE}/content/${post._id}/approve`));
-
-    expect(second.body.publishedAt).toBe(first.body.publishedAt);
-  });
-
-  it("updates the creator's content count on approval and rejection", async () => {
-    const { account } = await makePendingCreator();
-    const post = await makePost(account._id);
-
-    await asAdmin(request(app).post(`${BASE}/content/${post._id}/approve`));
     expect(
-      (await ServiceProviderProfile.findOne({ userId: account._id })).stats.contentCount
-    ).toBe(1);
+      (await asAdmin(request(app).post(`${BASE}/content/${post._id}/takedown`)).send({})).status
+    ).toBe(400);
+  });
 
-    await asAdmin(request(app).post(`${BASE}/content/${post._id}/reject`)).send({
-      reason: "not allowed",
+  it("restores a post with a NEW publishedAt, so it returns to the top of the feed", async () => {
+    const { account } = await makeCreator();
+    const post = await makePost(account._id);
+    const originalPublishedAt = post.publishedAt;
+
+    await asAdmin(request(app).post(`${BASE}/content/${post._id}/takedown`)).send({
+      reason: "mistake",
+    });
+    const res = await asAdmin(request(app).post(`${BASE}/content/${post._id}/restore`));
+
+    expect(res.status).toBe(200);
+    expect(res.body.live).toBe(true);
+    expect(new Date(res.body.publishedAt).getTime()).toBeGreaterThan(
+      originalPublishedAt.getTime()
+    );
+    expect((await asUser(request(app).get(`/api/content/${post._id}`))).status).toBe(200);
+  });
+
+  it("keeps the creator's content count in step with takedowns", async () => {
+    const { account } = await makeCreator();
+    const post = await makePost(account._id);
+
+    await asAdmin(request(app).post(`${BASE}/content/${post._id}/takedown`)).send({
+      reason: "no",
     });
     expect(
       (await ServiceProviderProfile.findOne({ userId: account._id })).stats.contentCount
     ).toBe(0);
+
+    await asAdmin(request(app).post(`${BASE}/content/${post._id}/restore`));
+    expect(
+      (await ServiceProviderProfile.findOne({ userId: account._id })).stats.contentCount
+    ).toBe(1);
   });
 
-  it("unpublishes a rejected post and needs a reason", async () => {
-    const { account } = await makePendingCreator();
-    const post = await makePost(account._id);
-    await asAdmin(request(app).post(`${BASE}/content/${post._id}/approve`));
-
-    expect(
-      (await asAdmin(request(app).post(`${BASE}/content/${post._id}/reject`)).send({})).status
-    ).toBe(400);
-
-    const res = await asAdmin(request(app).post(`${BASE}/content/${post._id}/reject`)).send({
-      reason: "nudity",
+  it("narrows to taken-down posts with ?state=rejected", async () => {
+    const { account } = await makeCreator();
+    const kept = await makePost(account._id);
+    const gone = await makePost(account._id);
+    await asAdmin(request(app).post(`${BASE}/content/${gone._id}/takedown`)).send({
+      reason: "no",
     });
 
-    expect(res.body.publishedAt).toBeNull();
-    expect((await asUser(request(app).get(`/api/content/${post._id}`))).status).toBe(404);
+    const res = await asAdmin(request(app).get(`${BASE}/content?state=rejected`));
+    expect(res.body.content).toHaveLength(1);
+    expect(res.body.content[0].id).toBe(gone._id.toString());
+    expect(kept._id.toString()).not.toBe(res.body.content[0].id);
   });
 
   it("404s an unknown post", async () => {
     expect(
-      (await asAdmin(request(app).post(`${BASE}/content/64b7f9f9f9f9f9f9f9f9f9f9/approve`)))
-        .status
+      (
+        await asAdmin(
+          request(app).post(`${BASE}/content/64b7f9f9f9f9f9f9f9f9f9f9/takedown`)
+        ).send({ reason: "x" })
+      ).status
     ).toBe(404);
   });
 });
 
 describe("GET /api/admin/stats", () => {
-  it("reports platform totals", async () => {
-    const { account } = await makePendingCreator();
+  it("reports platform totals, with moderation counters", async () => {
+    const { account } = await makeCreator();
     await applyTransaction(user._id, "seed", 500, "test");
     await applyTransaction(account._id, "call_credit", 40, "call-1");
     await applyTransaction(account._id, "chat_credit", 10, "chat-1");
@@ -316,12 +347,24 @@ describe("GET /api/admin/stats", () => {
     expect(res.body).toMatchObject({
       users: 1,
       creators: 1,
-      approvedCreators: 0,
-      pendingCreators: 1,
+      liveCreators: 1,
+      suspendedCreators: 0,
       activeSubscriptions: 1,
     });
+    expect(res.body.content).toEqual({ total: 0, takenDown: 0 });
     expect(res.body.creditsInCirculation).toBe(550);
     expect(res.body.creatorEarnings).toMatchObject({ calls: 40, chat: 10 });
+  });
+
+  it("counts a suspension", async () => {
+    const { account } = await makeCreator();
+    await asAdmin(request(app).post(`${BASE}/creators/${account._id}/suspend`)).send({
+      reason: "spam",
+    });
+
+    const res = await asAdmin(request(app).get(`${BASE}/stats`));
+    expect(res.body.liveCreators).toBe(0);
+    expect(res.body.suspendedCreators).toBe(1);
   });
 
   it("403s a non-admin", async () => {

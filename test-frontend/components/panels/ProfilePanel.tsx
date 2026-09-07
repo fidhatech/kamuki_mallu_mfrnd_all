@@ -17,18 +17,26 @@ import {
   Toggle,
 } from "../ui";
 
+// Creators are live from signup. The only state that matters in practice is `rejected`,
+// which means an admin has suspended them — and only an admin can undo it.
 const VERIFICATION_COPY: Record<string, { tone: "teal" | "amber" | "alert" | "dim"; text: string }> =
   {
+    approved: {
+      tone: "teal",
+      text: "Live. You are discoverable and reachable — no approval step stands in the way.",
+    },
+    rejected: {
+      tone: "alert",
+      text: "Suspended by an admin. You are hidden from discovery and cannot take calls or chats. Re-uploading a voice sample will not lift it — only an admin can.",
+    },
     unverified: {
       tone: "amber",
-      text: "Record and submit a voice sample to go live. Until you are approved you are invisible in discovery and cannot take calls or chats.",
+      text: "Not yet live. A voice sample is optional today but worth adding.",
     },
     pending: {
       tone: "amber",
-      text: "Under review. You can keep editing your profile and pricing — all of it takes effect on approval.",
+      text: "Awaiting review.",
     },
-    approved: { tone: "teal", text: "Approved. You are discoverable and reachable." },
-    rejected: { tone: "alert", text: "Rejected. Fix the issue below and submit a new sample." },
   };
 
 export function ProfilePanel({ onRefreshUser }: { onRefreshUser: () => void }) {
@@ -74,8 +82,9 @@ export function ProfilePanel({ onRefreshUser }: { onRefreshUser: () => void }) {
     hydrate(res.data);
     setError(null);
 
-    // A creator can always see their OWN media, approved or not — that is why the badge
-    // below says "pending review" rather than the photo simply not appearing.
+    // A creator can always see their OWN media, even after a takedown hides it from
+    // everyone else — which is why the badge below says "hidden" rather than the photo
+    // simply vanishing from their own editor.
     if (res.data.profilePhotoId) {
       const v = await api.viewUrl(res.data.profilePhotoId);
       setPhotoUrl(v.data?.url ?? null);
@@ -197,12 +206,10 @@ export function ProfilePanel({ onRefreshUser }: { onRefreshUser: () => void }) {
           </Btn>
           {sampleUrl && <MediaThumb url={sampleUrl} mimeType="audio/mpeg" className="flex-1" />}
         </div>
-        {state === "approved" && (
-          <Note tone="amber">
-            Replacing your sample sends you back to <span className="text-amber">pending</span>{" "}
-            — you go dark until a moderator reviews it again.
-          </Note>
-        )}
+        <Note tone="dim">
+          Replacing your sample is safe — it records the new file and does not change whether
+          you are live.
+        </Note>
         {upload?.kind === "voice_sample" && (
           <div className="mt-2">
             <Progress ratio={upload.ratio} label="uploading" />
@@ -231,9 +238,9 @@ export function ProfilePanel({ onRefreshUser }: { onRefreshUser: () => void }) {
             >
               change
             </button>
-            {profile.profilePhotoId && state !== "approved" && (
+            {profile.profilePhotoId && state === "rejected" && (
               <div className="mt-1">
-                <Badge tone="amber">pending review</Badge>
+                <Badge tone="alert">hidden</Badge>
               </div>
             )}
           </div>

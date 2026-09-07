@@ -244,9 +244,12 @@ export const updateAvailability = async (userId, body) => {
 };
 
 /**
- * Submit (or resubmit) a voice sample for review. Resubmission always returns the creator to
- * `pending`, including from `approved` — changing the sample is the re-verification path,
- * and an approved creator who swaps their voice must be reviewed again.
+ * Attach (or replace) the creator's voice sample.
+ *
+ * Under default-allow this records the sample and NOTHING else — it deliberately does not
+ * touch `verification.state`. A live creator who updates their sample stays live, and a
+ * creator an admin has suspended cannot un-suspend themselves by re-uploading. Only an
+ * admin moves that state, in either direction.
  */
 export const submitVerification = async (userId, { voiceSampleId }) => {
   if (!voiceSampleId) throw new AppError(400, "voiceSampleId is required");
@@ -255,15 +258,7 @@ export const submitVerification = async (userId, { voiceSampleId }) => {
   await getOrCreateProfile(userId);
   const profile = await ServiceProviderProfile.findOneAndUpdate(
     { userId },
-    {
-      "verification.state": "pending",
-      "verification.voiceSampleId": voiceSampleId,
-      $unset: {
-        "verification.rejectionReason": "",
-        "verification.reviewedAt": "",
-        "verification.reviewedBy": "",
-      },
-    },
+    { "verification.voiceSampleId": voiceSampleId },
     { returnDocument: "after", runValidators: true }
   );
 

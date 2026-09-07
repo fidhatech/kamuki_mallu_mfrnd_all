@@ -102,15 +102,15 @@ const createPost = async (overrides = {}, owner = creator, token = creatorToken)
   return res;
 };
 
-/** Content is only visible to users once a moderator has approved and published it. */
-const publish = (id) =>
-  Content.findByIdAndUpdate(id, { moderationState: "approved", publishedAt: new Date() });
-
+/** Posts are live from creation — moderation is reactive, so there is nothing to wait for. */
 const publishedPost = async (overrides = {}) => {
   const res = await createPost(overrides);
-  await publish(res.body.id);
   return res.body;
 };
+
+/** What an admin takedown does to a post. */
+const takedown = (id) =>
+  Content.findByIdAndUpdate(id, { moderationState: "rejected", publishedAt: null });
 
 const subscribe = (userId = user._id, creatorId = creator._id) =>
   Subscription.create({
@@ -123,19 +123,28 @@ const subscribe = (userId = user._id, creatorId = creator._id) =>
   });
 
 describe("POST /api/content", () => {
-  it("creates a post that is pending moderation and not yet published", async () => {
+  it("publishes the post immediately", async () => {
     const res = await createPost();
 
     expect(res.status).toBe(201);
-    expect(res.body.moderationState).toBe("pending");
-    expect(res.body.publishedAt).toBeNull();
+    expect(res.body.moderationState).toBe("approved");
+    expect(res.body.publishedAt).toBeTruthy();
     expect(res.body.visibility).toBe("public");
   });
 
-  it("counts only approved content, so a post awaiting moderation does not inflate the profile", async () => {
+  it("is visible to a user straight away, with no approval step", async () => {
+    const res = await createPost();
+    const seen = await asUser(request(app).get(`${BASE}/${res.body.id}`));
+
+    expect(seen.status).toBe(200);
+    expect(seen.body.entitled).toBe(true);
+    expect(seen.body.media).toHaveLength(1);
+  });
+
+  it("counts towards the creator's content count on creation", async () => {
     await createPost();
     const profile = await ServiceProviderProfile.findOne({ userId: creator._id });
-    expect(profile.stats.contentCount).toBe(0);
+    expect(profile.stats.contentCount).toBe(1);
   });
 
   it("403s a user trying to post", async () => {
@@ -262,8 +271,10 @@ describe("GET /api/content/:id — entitlement", () => {
     expect(res.body.preview.url).toContain("https://s3.test/view/");
   });
 
-  it("always shows the creator their own unapproved content in full", async () => {
+  it("always shows the creator their own content in full, even after a takedown", async () => {
     const created = await createPost({ visibility: "paid", priceCredits: 50 });
+    await takedown(created.body.id);
+
     const res = await asCreator(request(app).get(`${BASE}/${created.body.id}`));
 
     expect(res.status).toBe(200);
@@ -271,8 +282,10 @@ describe("GET /api/content/:id — entitlement", () => {
     expect(res.body.media).toHaveLength(1);
   });
 
-  it("hides unapproved content from users entirely", async () => {
+  it("makes a post an admin took down indistinguishable from one that never existed", async () => {
     const created = await createPost();
+    await takedown(created.body.id);
+
     const res = await asUser(request(app).get(`${BASE}/${created.body.id}`));
     expect(res.status).toBe(404);
   });
@@ -483,8 +496,7 @@ describe("GET /api/content/feed", () => {
     await publishedPost();
 
     const otherToken = signToken({ id: other._id, role: "service_provider" });
-    const otherPost = await createPost({}, other, otherToken);
-    await publish(otherPost.body.id);
+    await createPost({}, other, otherToken);
 
     await subscribe();
 
@@ -511,9 +523,10 @@ describe("GET /api/content/feed", () => {
     expect(page2.body.nextCursor).toBeNull();
   });
 
-  it("omits unapproved and deleted posts", async () => {
+  it("omits taken-down and deleted posts", async () => {
     await subscribe();
-    await createPost();
+    const taken = await publishedPost();
+    await takedown(taken.id);
     const deleted = await publishedPost();
     await asCreator(request(app).delete(`${BASE}/${deleted.id}`));
 

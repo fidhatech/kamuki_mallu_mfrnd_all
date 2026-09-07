@@ -34,16 +34,16 @@ const AUDIO_MIMES = {
 // Per-kind allowlists. `prefix` is load-bearing for chat: the S3 lifecycle rule in
 // infra/s3/lifecycle.json expires the `chat/` prefix, so chat attachments must live there.
 const KINDS = {
-  profile_photo: { prefix: "profile", mimes: IMAGE_MIMES, moderation: "pending" },
-  cover_photo: { prefix: "cover", mimes: IMAGE_MIMES, moderation: "pending" },
-  content: { prefix: "content", mimes: { ...IMAGE_MIMES, ...VIDEO_MIMES }, moderation: "pending" },
+  profile_photo: { prefix: "profile", mimes: IMAGE_MIMES, moderation: "approved" },
+  cover_photo: { prefix: "cover", mimes: IMAGE_MIMES, moderation: "approved" },
+  content: { prefix: "content", mimes: { ...IMAGE_MIMES, ...VIDEO_MIMES }, moderation: "approved" },
   chat_attachment: {
     prefix: "chat",
     mimes: { ...IMAGE_MIMES, ...VIDEO_MIMES },
     moderation: "not_required",
     ephemeral: true,
   },
-  voice_sample: { prefix: "voice", mimes: AUDIO_MIMES, moderation: "pending" },
+  voice_sample: { prefix: "voice", mimes: AUDIO_MIMES, moderation: "approved" },
 };
 
 const num = (envVar, fallback) => Number(process.env[envVar]) || fallback;
@@ -156,7 +156,8 @@ const assertCanView = (media, { viewerId, viewerRole }) => {
   switch (media.kind) {
     case "profile_photo":
     case "cover_photo":
-      // Public identity, but only once a moderator has cleared it.
+      // Public identity, visible on upload. An admin takedown flips the row to `rejected`,
+      // which is what hides it again.
       if (media.moderationState === "approved") return;
       break;
     default:

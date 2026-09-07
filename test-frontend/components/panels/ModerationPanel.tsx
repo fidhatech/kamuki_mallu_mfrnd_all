@@ -2,31 +2,35 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../lib/api";
-import type { PendingContent, PendingCreator, PlatformStats } from "../../lib/types";
+import type { AdminContent, AdminCreator, PlatformStats } from "../../lib/types";
 import { Badge, Btn, Empty, MediaThumb, Note, Panel, Stat } from "../ui";
 
 /**
- * The admin surface. Nothing a creator uploads is visible to users until it passes through
- * here — a creator stays invisible until approved, and a post stays unpublished — so this
- * tab is a required step in any end-to-end run, not an optional extra.
+ * The admin surface.
+ *
+ * Moderation here is **reactive**: every creator is live from signup and every post is
+ * published the moment it is created. Nothing on this screen is a queue waiting for
+ * approval — it lists what exists so an admin can take something down, and put it back.
  */
 export function ModerationPanel() {
-  const [creators, setCreators] = useState<PendingCreator[]>([]);
-  const [content, setContent] = useState<PendingContent[]>([]);
+  const [creators, setCreators] = useState<AdminCreator[]>([]);
+  const [content, setContent] = useState<AdminContent[]>([]);
   const [stats, setStats] = useState<PlatformStats | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [downOnly, setDownOnly] = useState(false);
   const [sampleUrls, setSampleUrls] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
+    const state = downOnly ? "rejected" : undefined;
     const [c, k, s] = await Promise.all([
-      api.pendingCreators({ limit: 20 }),
-      api.pendingContent({ limit: 20 }),
+      api.adminCreators({ limit: 30, state }),
+      api.adminContent({ limit: 30, state }),
       api.stats(),
     ]);
     setCreators(c.data?.creators ?? []);
     setContent(k.data?.content ?? []);
     setStats(s.data ?? null);
-  }, []);
+  }, [downOnly]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -42,7 +46,7 @@ export function ModerationPanel() {
     }
   };
 
-  const review = async (
+  const act = async (
     label: string,
     fn: () => Promise<{ ok: boolean; status: number; error?: string }>,
   ) => {
@@ -51,22 +55,27 @@ export function ModerationPanel() {
     load();
   };
 
-  const rejectReason = () => {
-    const reason = prompt("Reason — the creator sees this, and it is required.");
+  const askReason = (what: string) => {
+    const reason = prompt(`Why is this ${what} being taken down? It is required.`);
     return reason && reason.trim() ? reason.trim() : null;
   };
 
   return (
     <div className="space-y-4">
+      <Note tone="amber">
+        Moderation is reactive — creators are live from signup and posts publish immediately.
+        This page takes things down after the fact; nothing here is waiting for approval.
+      </Note>
+
       {stats && (
         <Panel title="Platform">
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             <Stat label="Users" value={stats.users} />
             <Stat label="Creators" value={stats.creators} />
-            <Stat label="Approved" value={stats.approvedCreators} tone="teal" />
-            <Stat label="Awaiting review" value={stats.pendingCreators} tone="amber" />
+            <Stat label="Live" value={stats.liveCreators} tone="teal" />
+            <Stat label="Suspended" value={stats.suspendedCreators} tone="amber" />
             <Stat label="Posts" value={stats.content.total} />
-            <Stat label="Posts pending" value={stats.content.pending} tone="amber" />
+            <Stat label="Taken down" value={stats.content.takenDown} tone="amber" />
             <Stat label="Active subs" value={stats.activeSubscriptions} />
             <Stat label="Chat sessions" value={stats.chatSessions} />
             <Stat
@@ -88,16 +97,18 @@ export function ModerationPanel() {
         </Panel>
       )}
 
-      <Panel
-        title={`Creator verification queue · ${creators.length}`}
-        right={
-          <button onClick={load} className="data text-xs text-dim hover:text-ink">
-            refresh
-          </button>
-        }
-      >
+      <div className="flex gap-2">
+        <Btn tone={downOnly ? "amber" : "ghost"} onClick={() => setDownOnly((v) => !v)}>
+          {downOnly ? "Showing taken down only" : "Show everything"}
+        </Btn>
+        <Btn tone="ghost" onClick={load}>
+          Refresh
+        </Btn>
+      </div>
+
+      <Panel title={`Creators · ${creators.length}`}>
         {creators.length === 0 ? (
-          <Empty>Nothing waiting for review.</Empty>
+          <Empty>{downOnly ? "Nobody is suspended." : "No creators yet."}</Empty>
         ) : (
           <ul className="divide-y divide-line">
             {creators.map((c) => (
@@ -107,13 +118,20 @@ export function ModerationPanel() {
                     {c.displayName ?? c.name ?? c.userId}
                   </span>
                   <span className="data text-xs text-dim">{c.phone}</span>
-                  <Badge tone="amber">{c.verification.state}</Badge>
+                  <Badge tone={c.live ? "teal" : "alert"}>
+                    {c.live ? "live" : "suspended"}
+                  </Badge>
+                  <span className="data text-[11px] text-dim">
+                    {c.stats.subscriberCount} subs · {c.stats.contentCount} posts
+                  </span>
                 </div>
                 <div className="data text-xs text-dim">
                   audio {c.pricing.audioPerMinute} · video {c.pricing.videoPerMinute} · chat{" "}
                   {c.pricing.chatPerMinute} · sub {c.pricing.subscriptionWeekly}/wk
                 </div>
-                {c.bio && <p className="text-sm text-dim">{c.bio}</p>}
+                {!c.live && c.verification.rejectionReason && (
+                  <Note tone="alert">reason: {c.verification.rejectionReason}</Note>
+                )}
 
                 {c.verification.voiceSampleId &&
                   (sampleUrls[c.verification.voiceSampleId] ? (
@@ -131,35 +149,39 @@ export function ModerationPanel() {
                   ))}
 
                 <div className="flex gap-2">
-                  <Btn
-                    tone="teal"
-                    onClick={() => review("approve", () => api.approveCreator(c.userId))}
-                  >
-                    Approve
-                  </Btn>
-                  <Btn
-                    tone="alert"
-                    onClick={() => {
-                      const reason = rejectReason();
-                      if (reason) review("reject", () => api.rejectCreator(c.userId, reason));
-                    }}
-                  >
-                    Reject
-                  </Btn>
+                  {c.live ? (
+                    <Btn
+                      tone="alert"
+                      onClick={() => {
+                        const reason = askReason("creator");
+                        if (reason) act("suspend", () => api.suspendCreator(c.userId, reason));
+                      }}
+                    >
+                      Suspend
+                    </Btn>
+                  ) : (
+                    <Btn
+                      tone="teal"
+                      onClick={() => act("restore", () => api.restoreCreator(c.userId))}
+                    >
+                      Restore
+                    </Btn>
+                  )}
                 </div>
               </li>
             ))}
           </ul>
         )}
         <Note tone="dim">
-          Approving also clears their photo and voice sample for public viewing — without
-          that, media uploads as pending and nothing would ever make it visible.
+          Suspending removes them from discovery and closes the call and chat paths at once,
+          because accessService reads the same state. Their photo and voice sample are hidden
+          too. Subscriptions and wallets are untouched — this is visibility, not a refund.
         </Note>
       </Panel>
 
-      <Panel title={`Content queue · ${content.length}`}>
+      <Panel title={`Content · ${content.length}`}>
         {content.length === 0 ? (
-          <Empty>No posts waiting for review.</Empty>
+          <Empty>{downOnly ? "Nothing is taken down." : "No posts yet."}</Empty>
         ) : (
           <ul className="divide-y divide-line">
             {content.map((k) => (
@@ -170,6 +192,7 @@ export function ModerationPanel() {
                       {k.visibility}
                     </Badge>
                     {k.priceCredits !== null && <Badge tone="amber">{k.priceCredits} cr</Badge>}
+                    <Badge tone={k.live ? "teal" : "alert"}>{k.live ? "live" : "down"}</Badge>
                     <span className="data text-xs text-dim">
                       {k.mediaIds.length} item(s)
                     </span>
@@ -177,26 +200,33 @@ export function ModerationPanel() {
                   <p className="mt-1 truncate text-sm text-ink">{k.caption ?? "—"}</p>
                 </div>
                 <div className="flex gap-2">
-                  <Btn
-                    tone="teal"
-                    onClick={() => review("approve", () => api.approveContent(k.id))}
-                  >
-                    Approve
-                  </Btn>
-                  <Btn
-                    tone="alert"
-                    onClick={() => {
-                      const reason = rejectReason();
-                      if (reason) review("reject", () => api.rejectContent(k.id, reason));
-                    }}
-                  >
-                    Reject
-                  </Btn>
+                  {k.live ? (
+                    <Btn
+                      tone="alert"
+                      onClick={() => {
+                        const reason = askReason("post");
+                        if (reason) act("takedown", () => api.takedownContent(k.id, reason));
+                      }}
+                    >
+                      Take down
+                    </Btn>
+                  ) : (
+                    <Btn
+                      tone="teal"
+                      onClick={() => act("restore", () => api.restoreContent(k.id))}
+                    >
+                      Restore
+                    </Btn>
+                  )}
                 </div>
               </li>
             ))}
           </ul>
         )}
+        <Note tone="dim">
+          Restoring a post issues a NEW publish time, so it returns to the top of the feed
+          rather than back into history where nobody would see it.
+        </Note>
       </Panel>
 
       {note && <Note tone="teal">{note}</Note>}

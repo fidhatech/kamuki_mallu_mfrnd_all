@@ -68,10 +68,6 @@ export const seedUser = async (req, res) => {
     await ServiceProviderProfile.findOneAndUpdate(
       { userId: user._id },
       {
-        // Seeding is dev-only tooling. A seeded creator is approved outright, or every
-        // seeded provider would be invisible and uncallable the moment Phase 5's
-        // verification gate landed.
-        "verification.state": "approved",
         "pricing.audioPerMinute": ratePerMinuteAudio ?? ratePerMinute ?? 0,
         "pricing.videoPerMinute": ratePerMinuteVideo ?? ratePerMinute ?? 0,
       },

@@ -48,9 +48,9 @@ router.get("/feed", getContentFeed);
  *   post:
  *     summary: Publish a post (creator)
  *     description: >
- *       Created as `pending` with a null `publishedAt` — nothing is visible to users until a
- *       moderator approves it. Every media id must be a confirmed `content` upload owned by
- *       the caller.
+ *       **Published immediately.** Moderation is reactive: an admin can take a post down
+ *       afterwards, but nothing waits for review. Every media id must be a confirmed
+ *       `content` upload owned by the caller.
  *     tags: [Content]
  *     security: [{ bearerAuth: [] }]
  *     requestBody:
@@ -80,7 +80,7 @@ router.get("/feed", getContentFeed);
  *               unlockDurationHours: { type: integer, minimum: 1, description: Required when unlockMode is timed. }
  *     responses:
  *       201:
- *         description: The created post, pending moderation.
+ *         description: The created post, live.
  *       400:
  *         description: Validation error, or a media id that is not a confirmed upload.
  *       401:
@@ -117,7 +117,7 @@ router.post("/", requireRole("service_provider"), postContent);
  *       403:
  *         description: Either party has blocked the other.
  *       404:
- *         description: No such post, it is deleted, unapproved, or the creator is not approved.
+ *         description: No such post — missing, deleted, taken down, or its creator is suspended.
  */
 router.get("/:id", getOneContent);
 

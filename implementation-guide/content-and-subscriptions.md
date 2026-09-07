@@ -78,9 +78,9 @@ If `preview` is `null` the creator didn't supply one — fall back to a blurred 
 | `unlockMode` | string | no | `permanent` (default) · `timed` |
 | `unlockDurationHours` | integer | when `timed` | Whole hours ≥ 1 |
 
-The post is created `moderationState: "pending"` with `publishedAt: null`. **Nothing is visible to any user until an admin approves it** — not even as a locked post; it 404s. The creator always sees their own work in full.
+The post is **live immediately** — `moderationState: "approved"` with `publishedAt` set. There is no review step to wait through.
 
-Reflect that honestly in the creator app: a "Pending review" state on the post, not a silent publish. A creator who thinks a post is live and can't find it in the app will file a bug.
+Moderation is reactive: an admin can take a post down afterwards, which sets `moderationState: "rejected"`, clears `publishedAt`, and makes the post 404 for users while its media stops resolving. The creator always sees their own work in full, taken down or not — so badge it rather than letting it silently vanish from their own editor.
 
 Failures: `400` validation, or a media id that isn't a confirmed upload · `403` not a creator, or media owned by someone else.
 
@@ -102,7 +102,7 @@ Making a post `paid` requires a price in the same request — `PATCH { visibilit
 
 One post, as you're allowed to see it. Increments the view count (once per request, and not for the creator's own views).
 
-`403` blocked · `404` no such post, deleted, unapproved, or the creator is not approved.
+`403` blocked · `404` no such post — missing, deleted, taken down, or its creator is suspended.
 
 ### `GET /api/content/feed`
 
@@ -115,6 +115,8 @@ The home feed: published posts from creators the user **subscribes to**, newest 
 Empty for a user with no subscriptions. That is the common case for a new user, and the empty state matters — send them to discovery (`GET /api/creators`), don't show a blank screen.
 
 Note that a `paid` post from a creator you subscribe to still appears **locked** in this feed. That is correct and it is the point of `paid`.
+
+A post an admin has taken down disappears from the feed entirely, as does a suspended creator's whole catalogue.
 
 ### `GET /api/creators/{id}/content`
 
@@ -241,7 +243,7 @@ Charges **today's price**, not the original snapshot — a renewal is a fresh pu
 | `400` | Any write | Use `error.message`; they are written to be shown |
 | `402` | Unlock, subscribe, renew | "Not enough credits" + top-up CTA. Only money uses `402` |
 | `403` | Any | Blocked — navigate back without explaining |
-| `404` | Post or creator | "This isn't available any more." |
+| `404` | Post or creator | "This isn't available any more." Covers deleted, taken down, and suspended — the app should not distinguish them |
 | `409` | Unlock | The post isn't for sale — a stale screen. Refetch |
 | `409` | Subscribe | Already subscribed. Refetch and show it |
 | `413` | Upload | Too large — see `media-uploads.md` |

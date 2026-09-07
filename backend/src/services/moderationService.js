@@ -12,11 +12,22 @@ import { paginate, parseLimit } from "../utils/cursor.js";
 import { requireObjectId } from "../utils/objectId.js";
 
 /**
- * Approving a profile or a post also clears the media attached to it.
+ * Admin moderation is REACTIVE, not a gate.
  *
- * Without this, moderation deadlocks: media is uploaded as `pending`, storageService only
- * serves an approved photo to a stranger, and nothing else would ever move it — so every
- * creator's profile photo would stay invisible forever.
+ * Everything a creator publishes is live the moment it is created — no review queue stands
+ * between a signup and a paying user. What an admin has is the ability to take something
+ * down after the fact, and to put it back.
+ *
+ * The `pending` states remain in every enum so a real pre-publication queue can be switched
+ * on later without a migration; nothing in this service writes them.
+ */
+
+const CREATOR_STATES = ["approved", "rejected", "pending", "unverified"];
+const CONTENT_STATES = ["approved", "rejected", "pending"];
+
+/**
+ * A takedown hides the media attached to what was taken down, and a restore brings it back.
+ * Media is created `approved`, so this only ever runs to undo or redo a takedown.
  */
 const setMediaState = async (mediaIds, moderationState) => {
   const ids = mediaIds.filter(Boolean);
@@ -24,7 +35,7 @@ const setMediaState = async (mediaIds, moderationState) => {
   await Media.updateMany({ _id: { $in: ids } }, { moderationState });
 };
 
-const serializePendingCreator = (profile, user) => ({
+const serializeCreator = (profile, user) => ({
   userId: profile.userId.toString(),
   name: user?.name ?? null,
   phone: user?.phone ?? null,
@@ -39,6 +50,9 @@ const serializePendingCreator = (profile, user) => ({
     chatPerMinute: profile.pricing.chatPerMinute,
     subscriptionWeekly: profile.pricing.subscriptionWeekly,
   },
+  // `live` is the field a console should render: it is the same condition accessService
+  // applies, so it answers "can anyone actually reach this creator right now".
+  live: profile.verification.state === "approved",
   verification: {
     state: profile.verification.state,
     voiceSampleId: profile.verification.voiceSampleId
@@ -48,13 +62,22 @@ const serializePendingCreator = (profile, user) => ({
     reviewedAt: profile.verification.reviewedAt ?? null,
   },
   profilePhotoId: profile.profilePhotoId ? profile.profilePhotoId.toString() : null,
+  stats: {
+    subscriberCount: profile.stats.subscriberCount,
+    contentCount: profile.stats.contentCount,
+  },
   updatedAt: profile.updatedAt ?? null,
 });
 
-export const listPendingCreators = async ({ cursor, limit } = {}) => {
+/** Every creator, newest activity first. `state` narrows it — e.g. `rejected` for takedowns. */
+export const listCreators = async ({ cursor, limit, state } = {}) => {
+  if (state !== undefined && !CREATOR_STATES.includes(state)) {
+    throw new AppError(400, `state must be one of: ${CREATOR_STATES.join(", ")}`);
+  }
+
   const page = await paginate(
     ServiceProviderProfile,
-    { "verification.state": "pending" },
+    state ? { "verification.state": state } : {},
     { cursor, limit: parseLimit(limit), sortField: "updatedAt" }
   );
 
@@ -63,13 +86,13 @@ export const listPendingCreators = async ({ cursor, limit } = {}) => {
 
   return {
     creators: page.rows.map((profile) =>
-      serializePendingCreator(profile, userById.get(profile.userId.toString()))
+      serializeCreator(profile, userById.get(profile.userId.toString()))
     ),
     nextCursor: page.nextCursor,
   };
 };
 
-const reviewCreator = async (adminId, creatorId, state, rejectionReason) => {
+const setCreatorState = async (adminId, creatorId, state, rejectionReason) => {
   requireObjectId(creatorId, "creator id");
 
   const profile = await ServiceProviderProfile.findOne({ userId: creatorId });
@@ -87,26 +110,30 @@ const reviewCreator = async (adminId, creatorId, state, rejectionReason) => {
     returnDocument: "after",
   });
 
-  // The reviewer looked at the photos and the voice sample; the decision covers them.
   await setMediaState(
     [profile.profilePhotoId, profile.coverPhotoId, profile.verification.voiceSampleId],
     state === "approved" ? "approved" : "rejected"
   );
 
-  return serializePendingCreator(updated, await User.findById(creatorId));
+  return serializeCreator(updated, await User.findById(creatorId));
 };
 
-export const approveCreator = (adminId, creatorId) =>
-  reviewCreator(adminId, creatorId, "approved");
-
-export const rejectCreator = (adminId, creatorId, { reason } = {}) => {
+/**
+ * Suspend a creator. They vanish from discovery and every call and chat path immediately,
+ * because accessService reads the same state. Their subscriptions and wallet are untouched —
+ * this is a visibility action, not a refund.
+ */
+export const suspendCreator = (adminId, creatorId, { reason } = {}) => {
   if (!reason || typeof reason !== "string" || reason.trim().length === 0) {
-    // A rejection with no reason gives the creator nothing to fix and guarantees a
-    // resubmission of the same thing.
-    throw new AppError(400, "a rejection needs a reason the creator can act on");
+    // The creator sees this. A suspension with no reason gives them nothing to fix.
+    throw new AppError(400, "a suspension needs a reason the creator can act on");
   }
-  return reviewCreator(adminId, creatorId, "rejected", reason.trim());
+  return setCreatorState(adminId, creatorId, "rejected", reason.trim());
 };
+
+/** Put a suspended creator back. Also un-hides the media the suspension hid. */
+export const restoreCreator = (adminId, creatorId) =>
+  setCreatorState(adminId, creatorId, "approved");
 
 const recountCreatorContent = async (creatorId) => {
   const contentCount = await Content.countDocuments({
@@ -114,10 +141,13 @@ const recountCreatorContent = async (creatorId) => {
     deletedAt: null,
     moderationState: "approved",
   });
-  await ServiceProviderProfile.updateOne({ userId: creatorId }, { "stats.contentCount": contentCount });
+  await ServiceProviderProfile.updateOne(
+    { userId: creatorId },
+    { "stats.contentCount": contentCount }
+  );
 };
 
-const serializeModeratedContent = (content) => ({
+const serializeContent = (content) => ({
   id: content._id.toString(),
   creatorId: content.creatorId.toString(),
   caption: content.caption ?? null,
@@ -126,30 +156,35 @@ const serializeModeratedContent = (content) => ({
   mediaIds: content.mediaIds.map((m) => m.toString()),
   previewMediaId: content.previewMediaId ? content.previewMediaId.toString() : null,
   moderationState: content.moderationState,
+  live: content.moderationState === "approved" && Boolean(content.publishedAt),
   publishedAt: content.publishedAt ?? null,
   createdAt: content.createdAt,
 });
 
-export const listPendingContent = async ({ cursor, limit } = {}) => {
+/** Every post, newest first. `state` narrows it — e.g. `rejected` to review takedowns. */
+export const listContent = async ({ cursor, limit, state } = {}) => {
+  if (state !== undefined && !CONTENT_STATES.includes(state)) {
+    throw new AppError(400, `state must be one of: ${CONTENT_STATES.join(", ")}`);
+  }
+
   const page = await paginate(
     Content,
-    { moderationState: "pending", deletedAt: null },
+    { deletedAt: null, ...(state ? { moderationState: state } : {}) },
     { cursor, limit: parseLimit(limit) }
   );
-  return { content: page.rows.map(serializeModeratedContent), nextCursor: page.nextCursor };
+  return { content: page.rows.map(serializeContent), nextCursor: page.nextCursor };
 };
 
-const reviewContent = async (contentId, state) => {
+const setContentState = async (contentId, state) => {
   requireObjectId(contentId, "content id");
 
   const content = await Content.findById(contentId);
   if (!content || content.deletedAt) throw new AppError(404, "content not found");
 
   content.moderationState = state;
-  // publishedAt is what makes a post visible, and it is set once — re-approving a post that
-  // was already live must not reorder it in everyone's feed.
-  if (state === "approved" && !content.publishedAt) content.publishedAt = new Date();
-  if (state === "rejected") content.publishedAt = null;
+  // publishedAt is what makes a post visible. A takedown clears it; a restore issues a new
+  // timestamp, which puts the post back at the top of the feed rather than back in history.
+  content.publishedAt = state === "approved" ? new Date() : null;
   await content.save();
 
   await setMediaState(
@@ -158,16 +193,19 @@ const reviewContent = async (contentId, state) => {
   );
   await recountCreatorContent(content.creatorId);
 
-  return serializeModeratedContent(content);
+  return serializeContent(content);
 };
 
-export const approveContent = (contentId) => reviewContent(contentId, "approved");
-export const rejectContent = async (contentId, { reason } = {}) => {
+/** Take a post down. It disappears from every feed and 404s, and its media stops resolving. */
+export const takedownContent = async (contentId, { reason } = {}) => {
   if (!reason || typeof reason !== "string" || reason.trim().length === 0) {
-    throw new AppError(400, "a rejection needs a reason the creator can act on");
+    throw new AppError(400, "a takedown needs a reason");
   }
-  return reviewContent(contentId, "rejected");
+  return setContentState(contentId, "rejected");
 };
+
+/** Put a post back. */
+export const restoreContent = (contentId) => setContentState(contentId, "approved");
 
 /** Platform totals for the admin dashboard. */
 export const getPlatformStats = async () => {
@@ -176,10 +214,10 @@ export const getPlatformStats = async () => {
   const [
     users,
     creators,
-    approvedCreators,
-    pendingCreators,
+    liveCreators,
+    suspendedCreators,
     contentTotal,
-    pendingContent,
+    takenDownContent,
     activeSubscriptions,
     calls,
     chatSessions,
@@ -189,9 +227,9 @@ export const getPlatformStats = async () => {
     User.countDocuments({ role: "user" }),
     User.countDocuments({ role: "service_provider" }),
     ServiceProviderProfile.countDocuments({ "verification.state": "approved" }),
-    ServiceProviderProfile.countDocuments({ "verification.state": "pending" }),
+    ServiceProviderProfile.countDocuments({ "verification.state": "rejected" }),
     Content.countDocuments({ deletedAt: null }),
-    Content.countDocuments({ moderationState: "pending", deletedAt: null }),
+    Content.countDocuments({ moderationState: "rejected", deletedAt: null }),
     Subscription.countDocuments({
       status: { $in: ["active", "cancelled"] },
       expiresAt: { $gt: now },
@@ -214,9 +252,9 @@ export const getPlatformStats = async () => {
   return {
     users,
     creators,
-    approvedCreators,
-    pendingCreators,
-    content: { total: contentTotal, pending: pendingContent },
+    liveCreators,
+    suspendedCreators,
+    content: { total: contentTotal, takenDown: takenDownContent },
     activeSubscriptions,
     calls,
     chatSessions,

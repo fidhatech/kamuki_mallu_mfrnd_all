@@ -107,42 +107,54 @@
     <div id="err" class="banner err" hidden></div>
 
     <nav class="tabs">
-      <button data-tab="moderation" aria-selected="true">Moderation<span id="modCount" class="count">0</span></button>
+      <button data-tab="moderation" aria-selected="true">Takedowns<span id="modCount" class="count">0</span></button>
       <button data-tab="bypass" aria-selected="false">Bypass numbers</button>
       <button data-tab="stats" aria-selected="false">Platform</button>
     </nav>
 
     <!-- Moderation -->
     <div data-panel="moderation">
+      <div class="banner warn">
+        <strong>Moderation is reactive.</strong> Every creator is live from signup and every
+        post is published the moment it is created — nothing waits for review here. What this
+        page does is let you take something <em>down</em> after the fact, and put it back.
+      </div>
+
       <section class="panel">
-        <h2>Creator verification queue</h2>
+        <h2>Creators</h2>
         <div class="scroll">
           <table>
             <thead>
-              <tr><th>Creator</th><th>Phone</th><th>Rates (a/v/chat)</th><th>Voice sample</th><th></th></tr>
+              <tr><th>Creator</th><th>Phone</th><th>Rates (a/v/chat)</th><th>State</th><th>Voice sample</th><th></th></tr>
             </thead>
             <tbody id="creatorRows"></tbody>
           </table>
         </div>
-        <div id="emptyCreators" class="empty" hidden>Nothing waiting for review.</div>
+        <div id="emptyCreators" class="empty" hidden>No creators yet.</div>
         <p class="hint">
-          Approving a creator makes them discoverable and callable, and clears their photo and
-          voice sample for public viewing. A rejection needs a reason — the creator sees it, and
-          can resubmit a new sample to return to the queue.
+          Suspending a creator removes them from discovery and closes the call and chat paths
+          immediately, and hides their photo and voice sample. It needs a reason, which the
+          creator sees. Subscriptions and wallets are untouched — this is a visibility action,
+          not a refund. A creator cannot un-suspend themselves.
         </p>
       </section>
 
       <section class="panel">
-        <h2>Content queue</h2>
+        <h2>Content</h2>
         <div class="scroll">
           <table>
             <thead>
-              <tr><th>Caption</th><th>Visibility</th><th>Price</th><th>Media</th><th>Created</th><th></th></tr>
+              <tr><th>Caption</th><th>Visibility</th><th>Price</th><th>Media</th><th>State</th><th>Created</th><th></th></tr>
             </thead>
             <tbody id="contentRows"></tbody>
           </table>
         </div>
-        <div id="emptyContent" class="empty" hidden>No posts waiting for review.</div>
+        <div id="emptyContent" class="empty" hidden>No posts yet.</div>
+        <p class="hint">
+          A takedown makes a post 404 for users and stops its media resolving. Restoring one
+          issues a new publish time, so it returns to the top of the feed rather than back into
+          history where nobody would see it.
+        </p>
       </section>
     </div>
 
@@ -281,62 +293,46 @@ async function playSample(mediaId, button) {
   }
 }
 
-async function reviewCreator(id, action) {
+async function act(path, needsReason, promptText) {
   let body = {};
-  if (action === "reject") {
-    const reason = prompt("Why is this creator being rejected? They will see this.");
+  if (needsReason) {
+    const reason = prompt(promptText);
     if (!reason || !reason.trim()) return;
     body = { reason: reason.trim() };
   }
   try {
-    await api(`/api/admin/creators/${id}/${action}`, {
-      method: "POST",
-      body: JSON.stringify(body),
-    });
+    await api(path, { method: "POST", body: JSON.stringify(body) });
     refresh();
   } catch (e) {
     showErr($("err"), e.message);
   }
 }
 
-async function reviewContent(id, action) {
-  let body = {};
-  if (action === "reject") {
-    const reason = prompt("Why is this post being rejected?");
-    if (!reason || !reason.trim()) return;
-    body = { reason: reason.trim() };
+/** One button, because a live thing can only be taken down and a dead one restored. */
+function takedownActions({ live, suspendPath, restorePath, promptText }) {
+  const wrap = document.createElement("div");
+  wrap.className = "actions";
+
+  const btn = document.createElement("button");
+  if (live) {
+    btn.className = "link danger";
+    btn.textContent = "Take down";
+    btn.onclick = () => act(suspendPath, true, promptText);
+  } else {
+    btn.className = "link";
+    btn.textContent = "Restore";
+    btn.onclick = () => act(restorePath, false);
   }
-  try {
-    await api(`/api/admin/content/${id}/${action}`, {
-      method: "POST",
-      body: JSON.stringify(body),
-    });
-    refresh();
-  } catch (e) {
-    showErr($("err"), e.message);
-  }
-}
 
-function reviewActions(id, onReview) {
-  const actions = document.createElement("div");
-  actions.className = "actions";
-
-  const approve = document.createElement("button");
-  approve.className = "link";
-  approve.textContent = "Approve";
-  approve.onclick = () => onReview(id, "approve");
-
-  const reject = document.createElement("button");
-  reject.className = "link danger";
-  reject.textContent = "Reject";
-  reject.onclick = () => onReview(id, "reject");
-
-  actions.append(approve, reject);
-  return actions;
+  wrap.append(btn);
+  return wrap;
 }
 
 function renderModeration(creators, content) {
-  $("modCount").textContent = String(creators.length + content.length);
+  // The badge counts what is currently DOWN, not what is waiting — nothing waits.
+  const down =
+    creators.filter((c) => !c.live).length + content.filter((k) => !k.live).length;
+  $("modCount").textContent = String(down);
 
   const cRows = $("creatorRows");
   cRows.replaceChildren();
@@ -350,6 +346,14 @@ function renderModeration(creators, content) {
     cell(Object.assign(document.createElement("code"), { textContent: c.phone || "—" }));
     cell(`${c.pricing.audioPerMinute} / ${c.pricing.videoPerMinute} / ${c.pricing.chatPerMinute}`);
 
+    const statePill = document.createElement("span");
+    statePill.className = `pill ${c.live ? "on" : "off"}`;
+    statePill.textContent = c.live ? "live" : "suspended";
+    cell(statePill);
+    if (!c.live && c.verification.rejectionReason) {
+      statePill.title = c.verification.rejectionReason;
+    }
+
     if (c.verification.voiceSampleId) {
       const play = document.createElement("button");
       play.className = "link";
@@ -360,7 +364,14 @@ function renderModeration(creators, content) {
       cell("—");
     }
 
-    cell(reviewActions(c.userId, reviewCreator));
+    cell(
+      takedownActions({
+        live: c.live,
+        suspendPath: `/api/admin/creators/${c.userId}/suspend`,
+        restorePath: `/api/admin/creators/${c.userId}/restore`,
+        promptText: "Why is this creator being suspended? They will see this.",
+      })
+    );
     cRows.append(tr);
   }
 
@@ -376,8 +387,21 @@ function renderModeration(creators, content) {
     cell(post.visibility);
     cell(post.priceCredits === null ? "—" : String(post.priceCredits));
     cell(`${post.mediaIds.length} item(s)`);
+
+    const pill = document.createElement("span");
+    pill.className = `pill ${post.live ? "on" : "off"}`;
+    pill.textContent = post.live ? "live" : "down";
+    cell(pill);
+
     cell(fmtTime(post.createdAt));
-    cell(reviewActions(post.id, reviewContent));
+    cell(
+      takedownActions({
+        live: post.live,
+        suspendPath: `/api/admin/content/${post.id}/takedown`,
+        restorePath: `/api/admin/content/${post.id}/restore`,
+        promptText: "Why is this post being taken down?",
+      })
+    );
     kRows.append(tr);
   }
 }
@@ -386,10 +410,10 @@ function renderStats(stats) {
   const cards = [
     ["Users", stats.users],
     ["Creators", stats.creators],
-    ["Approved", stats.approvedCreators],
-    ["Awaiting review", stats.pendingCreators],
+    ["Live", stats.liveCreators],
+    ["Suspended", stats.suspendedCreators],
     ["Posts", stats.content.total],
-    ["Posts pending", stats.content.pending],
+    ["Posts taken down", stats.content.takenDown],
     ["Active subscriptions", stats.activeSubscriptions],
     ["Calls", stats.calls],
     ["Chat sessions", stats.chatSessions],
@@ -416,16 +440,16 @@ function renderStats(stats) {
 async function refresh() {
   try {
     showErr($("err"), "");
-    const [{ bypassEnabled, bypassNumbers }, { logs }, pendingCreators, pendingContent, stats] =
+    const [{ bypassEnabled, bypassNumbers }, { logs }, allCreators, allContent, stats] =
       await Promise.all([
         api("/api/admin/bypass-numbers"),
         api("/api/admin/audit-logs?limit=25"),
-        api("/api/admin/creators/pending?limit=50"),
-        api("/api/admin/content/pending?limit=50"),
+        api("/api/admin/creators?limit=50"),
+        api("/api/admin/content?limit=50"),
         api("/api/admin/stats"),
       ]);
 
-    renderModeration(pendingCreators.creators, pendingContent.content);
+    renderModeration(allCreators.creators, allContent.content);
     renderStats(stats);
 
     $("killSwitch").hidden = bypassEnabled;

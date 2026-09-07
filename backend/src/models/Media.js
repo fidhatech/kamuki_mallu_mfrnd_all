@@ -22,11 +22,14 @@ const mediaSchema = new mongoose.Schema(
     // A presigned upload can be issued and never completed, so a row starts life as
     // `pending` and is confirmed by the client afterwards. Unconfirmed rows are swept.
     status: { type: String, enum: ["pending", "uploaded", "failed"], required: true, default: "pending" },
+    // Default-allow: media is visible as soon as it is uploaded. `pending` stays in the
+    // enum so a real review queue can be switched on later without a migration, but nothing
+    // sets it today — an admin takedown moves a row straight to `rejected`.
     moderationState: {
       type: String,
       enum: ["not_required", "pending", "approved", "rejected"],
       required: true,
-      default: "pending",
+      default: "approved",
     },
 
     // Set only for chat attachments (+CHAT_MEDIA_TTL_HOURS). The TTL index below is one of

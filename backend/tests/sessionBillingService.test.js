@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterEach, afterAll } from "@jest/globals";
+import { describe, it, expect, beforeAll, afterEach, afterAll, jest } from "@jest/globals";
 import {
   connectTestReplSet,
   clearTestReplSet,
@@ -19,7 +19,15 @@ import WalletTransaction from "../src/models/WalletTransaction.js";
 // exactly how a platform ends up charging for one feature and not the other, so it lives
 // here once and both realtime handlers drive it.
 
-const TICK_MS = 60;
+// A tick has to comfortably outlast a Mongo transaction. At 60ms these tests passed alone
+// and failed under a 35-suite parallel run, because a transaction on a saturated machine
+// takes longer than the interval and the expected tick count never arrives in time.
+const TICK_MS = 150;
+
+// These are the only tests in the repo that wait on a real interval, and they run alongside
+// 34 other suites each holding its own in-memory Mongo. The default 5s is not enough headroom
+// on a loaded machine.
+jest.setTimeout(30_000);
 
 let phoneSeq = 0;
 const uniquePhone = () => `+9194${String(10000000 + (phoneSeq += 1)).slice(0, 8)}`;
@@ -32,11 +40,25 @@ const makeUser = async (role, balance = 0) => {
 
 const waitMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Poll until a condition holds, or fail loudly with what it was still waiting for. */
+const waitUntil = async (predicate, label, timeoutMs = 8000) => {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await predicate()) return;
+    await waitMs(20);
+  }
+  throw new Error(`timed out waiting for: ${label}`);
+};
+
 // Timing-sampled assertions ("wait 2.5 ticks, then count") flake the moment the machine is
 // busy. These tests instead stop billing from inside the Nth tick, so the numbers are exact.
 const billUntilTick = (sessionId, options, nth) => {
   const ticks = [];
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
+    const bail = setTimeout(
+      () => reject(new Error(`only ${ticks.length}/${nth} ticks arrived for ${sessionId}`)),
+      25_000,
+    );
     startBilling({
       ...options,
       sessionId,
@@ -44,6 +66,7 @@ const billUntilTick = (sessionId, options, nth) => {
       onTick: (payload) => {
         ticks.push(payload);
         if (ticks.length >= nth) {
+          clearTimeout(bail);
           stopBilling(sessionId);
           resolve(ticks);
         }
@@ -150,6 +173,7 @@ describe("startBilling", () => {
 
     await waitMs(TICK_MS * 3);
 
+    // Nothing to wait FOR here — the assertion is that nothing happened.
     expect(started).toBe(false);
     expect(isBilling("free-session")).toBe(false);
     expect(ticks).toHaveLength(0);
@@ -179,7 +203,7 @@ describe("insufficient balance", () => {
       },
     });
 
-    await waitMs(TICK_MS * 4);
+    await waitUntil(() => endedWith !== null, "the session to force-end");
 
     expect(endedWith).toBe("insufficient_balance");
     expect(isBilling("session-3")).toBe(false);
@@ -203,7 +227,7 @@ describe("insufficient balance", () => {
       onInsufficientBalance: () => {},
     });
 
-    await waitMs(TICK_MS * 3);
+    await waitUntil(() => !isBilling("session-4"), "billing to stop");
 
     expect((await Wallet.findOne({ userId: payer._id })).balance).toBe(5);
     // Provisioning gives every account a wallet, so the payee's exists — what matters is
@@ -231,7 +255,9 @@ describe("insufficient balance", () => {
       },
     });
 
-    await waitMs(TICK_MS * 5);
+    await waitUntil(() => calls > 0, "onInsufficientBalance to fire");
+    // Then give it room to (wrongly) fire again.
+    await waitMs(TICK_MS * 3);
     expect(calls).toBe(1);
   });
 });
@@ -247,7 +273,7 @@ describe("stopBilling", () => {
       1
     );
 
-    await waitMs(TICK_MS * 4);
+    await waitMs(TICK_MS * 3);
 
     expect(ticks).toHaveLength(1);
     expect(isBilling("session-6")).toBe(false);
@@ -302,6 +328,7 @@ describe("resilience", () => {
       },
     });
 
+    // Two ticks' worth of chances to wrongly end the session.
     await waitMs(TICK_MS * 3);
 
     expect(ended).toBe(false);
@@ -335,11 +362,11 @@ describe("resilience", () => {
       onTick: (p) => ticksB.push(p),
     });
 
-    while (ticksA.length < 1 || ticksB.length < 1) await waitMs(TICK_MS / 2);
+    await waitUntil(() => ticksA.length >= 1 && ticksB.length >= 1, "both sessions to tick");
     stopBilling("a");
     const frozenA = ticksA.length;
 
-    while (ticksB.length <= frozenA + 1) await waitMs(TICK_MS / 2);
+    await waitUntil(() => ticksB.length > frozenA + 1, "session b to outpace the stopped one");
     stopBilling("b");
 
     expect(ticksA).toHaveLength(frozenA);

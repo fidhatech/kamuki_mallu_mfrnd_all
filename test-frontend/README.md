@@ -1,9 +1,8 @@
 # Fidha Switchboard — API test console
 
 An operator console for exercising the whole backend end to end: OTP auth, wallet and
-top-up, media uploads, creator profiles and verification, discovery, content and paid
-unlocks, subscriptions, 1:1 chat with per-minute billing, blocking, live WebRTC calls, and
-the admin moderation queues.
+top-up, media uploads, creator profiles, discovery, content and paid unlocks, subscriptions,
+1:1 chat with per-minute billing, blocking, live WebRTC calls, and admin takedowns.
 
 This is **not** the real client. It is a console: every panel is a thin, honest wrapper over
 one part of the API, and where the API forces a decision the panel says so out loud.
@@ -33,35 +32,35 @@ A full run needs all three:
 |---|---|---|
 | A | `service_provider` | Publishes content, takes calls and chats. Must stay open to show **online** |
 | B | `user` | Spends credits |
-| C | `admin` | **Required.** Nothing a creator uploads is visible until it is approved here |
+| C | `admin` | Optional — for taking a creator or a post *down*. Nothing needs approving |
 
-Tab C is not optional. A creator is invisible and uncallable until an admin approves them,
-and a post stays unpublished until an admin approves it. If discovery looks empty, the
-answer is almost always "nothing has been approved yet".
+Tab C is no longer a required step. **Moderation is reactive**: a creator is live from
+signup and a post publishes the moment it is created. The admin tab exists to take something
+down afterwards and to put it back. If discovery looks empty, the likely causes are a
+blocked pair, a suspended creator, or the creator simply not existing yet.
 
 ## The end-to-end run
 
 1. **Sign-in screen → Seed test lines.** Create a `user` (with a balance) and a
-   `service_provider` (with rates). Seeded accounts are **approved outright** — dev-only
-   convenience, so there is something callable immediately.
-2. **Tab C — Admin.** Sign in with the *Admin* toggle on the sign-in screen, using
-   `ADMIN_BOOTSTRAP_EMAIL` / `ADMIN_BOOTSTRAP_PASSWORD` from the backend's `.env`.
-3. **Tab A — creator.** *Profile* tab: set the four prices, per-feature access, availability.
-   Upload a photo and a voice sample. Submitting a sample sends you to `pending` — you
-   vanish from discovery until Tab C approves you. That is the gate working.
-4. **Tab C.** Approve the creator. Their photo and voice sample are cleared for public
-   viewing in the same action.
-5. **Tab A → Content.** Publish a post. Try all three visibilities and both unlock modes.
-   It is created `pending`; approve it in Tab C to publish it.
-6. **Tab B — user.** *Discover* → open the creator. Every button is drawn from the access
+   `service_provider` (with rates).
+2. **Tab A — creator.** *Profile* tab: set the four prices, per-feature access, availability.
+   Upload a photo and a voice sample. All of it is live at once — the photo is public
+   immediately and the sample is just recorded.
+3. **Tab A → Content.** Publish a post. Try all three visibilities and both unlock modes.
+   Each one is live the moment you hit Publish.
+4. **Tab B — user.** *Discover* → open the creator. Every button is drawn from the access
    verdict the API returned: "Call · 10/min", "Subscribe to unlock", "Top up · 6/min".
-7. **Subscribe**, then watch the video verdict flip from `subscription_required` to allowed
+5. **Subscribe**, then watch the video verdict flip from `subscription_required` to allowed
    without a page reload.
-8. **Unlock a paid post.** Watch the wallet drop and the media appear. Hit unlock again —
+6. **Unlock a paid post.** Watch the wallet drop and the media appear. Hit unlock again —
    it returns 200 and charges nothing.
-9. **Chat.** Start a session from the creator sheet. The meter ticks once a minute; both
+7. **Chat.** Start a session from the creator sheet. The meter ticks once a minute; both
    tabs see it. Send a photo. End the session and read the system message in the transcript.
-10. **Call.** From *Discover* or the *Lines* tab. Accept in Tab A and watch the billing meter.
+8. **Call.** From *Discover* or the *Lines* tab. Accept in Tab A and watch the billing meter.
+9. **Tab C — Admin** (optional). Sign in with the *Admin* toggle, using
+   `ADMIN_BOOTSTRAP_EMAIL` / `ADMIN_BOOTSTRAP_PASSWORD` from the backend's `.env`. Suspend
+   the creator and watch them vanish from Tab B's discovery and their photo stop loading;
+   take the post down and watch it 404. Restore both.
 
 ## What to poke at deliberately
 
@@ -78,6 +77,9 @@ The console is built to make the awkward parts visible:
   `active: true` until it expires. The panel renders `active`, never `status`.
 - **Turn off "accepting calls"** while staying online. The verdict becomes
   `creator_unavailable`, which is a different thing from offline.
+- **Suspend a creator from Tab C** while Tab B has their profile open. The next action gets
+  `creator_unavailable` or a 404 — a suspension closes discovery, calls and chat together,
+  because they all read the same field.
 - **Kill a tab mid-chat.** The session ends server-side rather than billing a phone that
   lost signal.
 
@@ -86,7 +88,8 @@ The console is built to make the awkward parts visible:
 - **Per-minute billing needs a replica-set Mongo** (transactions). On a standalone `mongod`,
   calls and chats connect but never bill.
 - **Media needs S3.** Without `AWS_S3_BUCKET` / `AWS_S3_REGION` on the backend, every upload
-  returns `503` — which blocks creator verification, and therefore blocks going live. See
+  returns `503`, so no photos, content posts or chat attachments. Everything else still
+  works — a creator is live without a photo. See
   `infra/s3/README.md` for the bucket, CORS and lifecycle setup. **CORS matters**: the
   browser PUTs straight to S3, and without a CORS rule that allows `PUT` from
   `http://localhost:3001` the upload fails with an opaque network error.
@@ -96,6 +99,8 @@ The console is built to make the awkward parts visible:
 
 ## Not built — don't expect it here
 
+- **Pre-publication moderation.** Creators are live from signup and posts publish on
+  creation. Admin takedown is the only lever, and it is after the fact.
 - **Push notifications.** A backgrounded socket is a dead socket: a message or call to a tab
   that is not focused arrives only when it reconnects.
 - **A real payment gateway.** The `dev` provider moves no money and refuses to run when the

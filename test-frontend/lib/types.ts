@@ -387,8 +387,11 @@ export interface TopupOrder {
 
 /* ---------- Admin ---------- */
 
-export interface PendingCreator {
+export interface AdminCreator {
   userId: string;
+  /** The same condition accessService applies — whether anyone can reach them right now. */
+  live: boolean;
+  stats: { subscriberCount: number; contentCount: number };
   name: string | null;
   phone: string | null;
   displayName: string | null;
@@ -407,8 +410,9 @@ export interface PendingCreator {
   updatedAt: string | null;
 }
 
-export interface PendingContent {
+export interface AdminContent {
   id: string;
+  live: boolean;
   creatorId: string;
   caption: string | null;
   visibility: Visibility;
@@ -423,9 +427,9 @@ export interface PendingContent {
 export interface PlatformStats {
   users: number;
   creators: number;
-  approvedCreators: number;
-  pendingCreators: number;
-  content: { total: number; pending: number };
+  liveCreators: number;
+  suspendedCreators: number;
+  content: { total: number; takenDown: number };
   activeSubscriptions: number;
   calls: number;
   chatSessions: number;

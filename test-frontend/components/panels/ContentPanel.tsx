@@ -79,7 +79,7 @@ export function ContentPanel({ user }: { user: SessionUser }) {
 
     if (!created.ok) return setError(created.error ?? "could not publish");
 
-    setNote("created — pending moderation. Approve it from an admin tab to publish.");
+    setNote("published — live immediately, no review step.");
     setFiles([]);
     setCaption("");
     load();
@@ -164,9 +164,8 @@ export function ContentPanel({ user }: { user: SessionUser }) {
         </Btn>
 
         <Note tone="dim">
-          A new post is created <span className="text-amber">pending</span> with no
-          publishedAt — users cannot see it at all, not even locked, until a moderator
-          approves it.
+          Posts go live immediately. An admin can take one down afterwards, which makes it
+          404 for users and stops its media resolving.
         </Note>
         {note && <Note tone="teal">{note}</Note>}
         {error && <Note tone="alert">{error}</Note>}
