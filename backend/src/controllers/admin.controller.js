@@ -210,7 +210,7 @@ const auditOverride = (req, section) =>
   audit({
     action: "admin_override_creator",
     actorId: req.user.id,
-    meta: { creatorId: req.params.id, section, fields: Object.keys(req.body) },
+    meta: { creatorId: req.params.id, section, fields: Object.keys(req.body), values: req.body },
     ip: clientIp(req),
   });
 

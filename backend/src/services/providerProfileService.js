@@ -34,12 +34,17 @@ export const ageFrom = (dateOfBirth) => {
 
 /** Every creator has a profile row; provisioning creates one, but never assume it. */
 export const getOrCreateProfile = async (userId) => {
-  const profile = await ServiceProviderProfile.findOneAndUpdate(
+  // Mongoose attaches `$set: { updatedAt: now }` to any findOneAndUpdate on a timestamped
+  // schema, even with only $setOnInsert specified — so an unconditional upsert here would
+  // bump updatedAt on every read and desync admin list pagination, which sorts on it.
+  // Check for the existing document first; only fall back to upsert to create a new one.
+  const existing = await ServiceProviderProfile.findOne({ userId });
+  if (existing) return existing;
+  return ServiceProviderProfile.findOneAndUpdate(
     { userId },
     { $setOnInsert: { userId } },
     { returnDocument: "after", upsert: true, setDefaultsOnInsert: true }
   );
-  return profile;
 };
 
 /** The creator's own view: everything, including a DOB and an unapproved photo. */

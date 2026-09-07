@@ -89,6 +89,7 @@ describe("PATCH /api/admin/creators/:id/pricing", () => {
     });
     expect(rows[0].actorId.toString()).toBe(adminId);
     expect(rows[0].meta.fields.sort()).toEqual(["audioPerMinute", "chatPerMinute"]);
+    expect(rows[0].meta.values).toEqual({ audioPerMinute: 15, chatPerMinute: 3 });
   });
 
   it("rejects a fractional price with the same validation providerProfileService uses", async () => {

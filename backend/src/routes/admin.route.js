@@ -180,7 +180,7 @@ router.delete("/bypass-numbers/:id", deleteBypassNumber);
  *         name: action
  *         schema:
  *           type: string
- *           enum: [bypass_login, bypass_created, bypass_updated, bypass_deleted, admin_login, admin_bootstrapped]
+ *           enum: [bypass_login, bypass_created, bypass_updated, bypass_deleted, admin_login, admin_bootstrapped, admin_override_creator]
  *       - in: query
  *         name: limit
  *         schema: { type: integer, default: 50, maximum: 200 }

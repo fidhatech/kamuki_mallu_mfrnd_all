@@ -34,6 +34,9 @@ const { registerSession, clearAll: clearChatSessions } = await import(
 );
 const { default: Call } = await import("../src/models/Call.js");
 const { default: ChatSession } = await import("../src/models/ChatSession.js");
+const { default: ServiceProviderProfile } = await import(
+  "../src/models/ServiceProviderProfile.js"
+);
 
 const app = createApp();
 const BASE = "/api/admin";
@@ -158,6 +161,25 @@ describe("GET /api/admin/creators/:id", () => {
     expect(
       (await asUser(request(app).get(`${BASE}/creators/${creator._id}`))).status
     ).toBe(403);
+  });
+
+  it("does not bump the profile's updatedAt on a repeated read (write-on-read regression)", async () => {
+    const creator = await makeCreator();
+
+    // First view creates the profile row (getOrCreateProfile's insert path).
+    expect((await asAdmin(request(app).get(`${BASE}/creators/${creator._id}`))).status).toBe(200);
+    const firstUpdatedAt = (
+      await ServiceProviderProfile.findOne({ userId: creator._id })
+    ).updatedAt.getTime();
+
+    // A second, purely-read view must not touch updatedAt — otherwise it jumps this
+    // creator to the top of GET /api/admin/creators, which sorts/paginates on updatedAt.
+    expect((await asAdmin(request(app).get(`${BASE}/creators/${creator._id}`))).status).toBe(200);
+    const secondUpdatedAt = (
+      await ServiceProviderProfile.findOne({ userId: creator._id })
+    ).updatedAt.getTime();
+
+    expect(secondUpdatedAt).toBe(firstUpdatedAt);
   });
 });
 
