@@ -4,7 +4,6 @@ import { audit, clientIp } from "../services/auditService.js";
 import { normalizePhone } from "../utils/phone.js";
 import { AppError } from "../utils/AppError.js";
 import {
-  listCreators,
   suspendCreator,
   restoreCreator,
   listContent,
@@ -12,6 +11,7 @@ import {
   restoreContent,
   getPlatformStats,
 } from "../services/moderationService.js";
+import { listCreatorsEnriched } from "../services/adminInsightsService.js";
 
 const ROLES = ["user", "service_provider"];
 
@@ -164,7 +164,7 @@ export const listAuditLogs = async (req, res) => {
 
 export const getCreators = async (req, res) => {
   const { cursor, limit, state } = req.query;
-  res.status(200).json(await listCreators({ cursor, limit, state }));
+  res.status(200).json(await listCreatorsEnriched({ cursor, limit, state }));
 };
 
 export const postSuspendCreator = async (req, res) => {

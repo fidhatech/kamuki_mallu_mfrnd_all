@@ -199,6 +199,11 @@ router.get("/audit-logs", listAuditLogs);
  *
  *       Each row carries `live`, which is the same condition accessService applies, so it
  *       answers "can anyone actually reach this creator right now".
+ *
+ *
+ *       Each row also carries `online` (socket connected), `inCall` (active call),
+ *       `inChat` (active chat session), `walletBalance` (current balance), and
+ *       `earningsTotal` (cumulative earnings from calls, chat, content, and subscriptions).
  *     tags: [Admin]
  *     security: [{ bearerAuth: [] }]
  *     parameters:
