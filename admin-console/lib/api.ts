@@ -1,0 +1,187 @@
+import { getBaseUrl, getToken } from "./session";
+import type {
+  AdminContent,
+  AdminCreator,
+  AuditLogRow,
+  BypassNumber,
+  CreatorDetail,
+  Cursor,
+  LiveStatus,
+  MediaView,
+  PlatformStats,
+  Role,
+  SessionUser,
+} from "./types";
+
+export interface ApiResult<T> {
+  ok: boolean;
+  status: number;
+  data?: T;
+  error?: string;
+}
+
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  auth = true,
+): Promise<ApiResult<T>> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(init.headers as Record<string, string>),
+  };
+  if (auth) {
+    const token = getToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+  }
+
+  try {
+    const res = await fetch(`${getBaseUrl()}${path}`, { ...init, headers });
+    const text = await res.text();
+    const body = text ? JSON.parse(text) : {};
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        error: body?.error?.message || body?.message || res.statusText,
+      };
+    }
+    return { ok: true, status: res.status, data: body as T };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 0,
+      error: err instanceof Error ? err.message : "network error",
+    };
+  }
+}
+
+const qs = (params: Record<string, string | number | boolean | undefined | null>) => {
+  const search = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== "") search.set(k, String(v));
+  }
+  const s = search.toString();
+  return s ? `?${s}` : "";
+};
+
+export const api = {
+  /* ───────────── Auth ───────────── */
+
+  login: (body: { email: string; password: string }) =>
+    request<{ token: string; user: SessionUser }>(
+      "/api/auth/login",
+      { method: "POST", body: JSON.stringify(body) },
+      false,
+    ),
+
+  me: () => request<{ user: SessionUser }>("/api/auth/me"),
+
+  /* ───────────── Media ───────────── */
+
+  viewUrl: (mediaId: string) => request<MediaView>(`/api/media/${mediaId}/view-url`),
+
+  /* ───────────── Admin: creators ───────────── */
+
+  adminCreators: (p: { cursor?: Cursor; limit?: number; state?: string } = {}) =>
+    request<{ creators: AdminCreator[]; nextCursor: Cursor }>(
+      `/api/admin/creators${qs({ cursor: p.cursor, limit: p.limit, state: p.state })}`,
+    ),
+
+  adminCreatorDetail: (id: string) => request<CreatorDetail>(`/api/admin/creators/${id}`),
+
+  adminCreatorLiveStatus: (id: string) =>
+    request<LiveStatus>(`/api/admin/creators/${id}/live-status`),
+
+  suspendCreator: (id: string, reason: string) =>
+    request<AdminCreator>(`/api/admin/creators/${id}/suspend`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+
+  restoreCreator: (id: string) =>
+    request<AdminCreator>(`/api/admin/creators/${id}/restore`, { method: "POST" }),
+
+  overrideCreatorPricing: (
+    id: string,
+    body: Partial<Record<"audioPerMinute" | "videoPerMinute" | "chatPerMinute" | "subscriptionWeekly", number>>,
+  ) =>
+    request<CreatorDetail>(`/api/admin/creators/${id}/pricing`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+
+  overrideCreatorAccess: (id: string, body: Partial<Record<"audio" | "video" | "chat", "open" | "subscribers_only">>) =>
+    request<CreatorDetail>(`/api/admin/creators/${id}/access`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+
+  overrideCreatorAvailability: (id: string, body: Partial<Record<"acceptingCalls" | "acceptingChats", boolean>>) =>
+    request<CreatorDetail>(`/api/admin/creators/${id}/availability`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+
+  overrideCreatorProfile: (id: string, body: Record<string, unknown>) =>
+    request<CreatorDetail>(`/api/admin/creators/${id}/profile`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+
+  /* ───────────── Admin: content ───────────── */
+
+  adminContent: (p: { cursor?: Cursor; limit?: number; state?: string } = {}) =>
+    request<{ content: AdminContent[]; nextCursor: Cursor }>(
+      `/api/admin/content${qs({ cursor: p.cursor, limit: p.limit, state: p.state })}`,
+    ),
+
+  takedownContent: (id: string, reason: string) =>
+    request<AdminContent>(`/api/admin/content/${id}/takedown`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+
+  restoreContent: (id: string) =>
+    request<AdminContent>(`/api/admin/content/${id}/restore`, { method: "POST" }),
+
+  /* ───────────── Admin: stats ───────────── */
+
+  stats: () => request<PlatformStats>("/api/admin/stats"),
+
+  /* ───────────── Admin: bypass numbers ───────────── */
+
+  bypassNumbers: () =>
+    request<{ bypassEnabled: boolean; bypassNumbers: BypassNumber[] }>(
+      "/api/admin/bypass-numbers",
+    ),
+
+  createBypassNumber: (body: {
+    phone: string;
+    code: string;
+    role: Role;
+    name: string;
+    note?: string;
+    isActive?: boolean;
+    expiresAt?: string | null;
+  }) =>
+    request<{ bypassNumber: BypassNumber }>("/api/admin/bypass-numbers", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  updateBypassNumber: (id: string, body: Record<string, unknown>) =>
+    request<{ bypassNumber: BypassNumber }>(`/api/admin/bypass-numbers/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+
+  deleteBypassNumber: (id: string) =>
+    request<void>(`/api/admin/bypass-numbers/${id}`, { method: "DELETE" }),
+
+  /* ───────────── Admin: audit log ───────────── */
+
+  auditLogs: (p: { action?: string; limit?: number } = {}) =>
+    request<{ auditLogs: AuditLogRow[] }>(
+      `/api/admin/audit-logs${qs({ action: p.action, limit: p.limit })}`,
+    ),
+};
