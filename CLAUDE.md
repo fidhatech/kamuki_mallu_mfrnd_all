@@ -16,6 +16,10 @@ Monorepo of independent projects, each with its own dependency tree:
 
 - `backend/` — Node.js/Express API (ES modules, MongoDB via Mongoose, Socket.IO). The whole product.
 - `test-frontend/` — Next.js 16 "Switchboard" console that exercises every endpoint and socket event. Not the real client.
+- `admin-console/` — Next.js 16 admin console (shadcn/ui): creator management, pricing/
+  access/availability overrides, content moderation, bypass numbers, audit log. The real
+  admin tool going forward; `backend/public/admin/index.html` stays as the always-reachable
+  static fallback.
 - `frontend/` — placeholder only; the real client hasn't been started.
 - `implementation-guide/` — per-feature API contracts for the frontend team.
 - `infra/coturn/` — self-hosted TURN/STUN (docker-compose + config).
