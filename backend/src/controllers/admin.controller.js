@@ -11,7 +11,7 @@ import {
   restoreContent,
   getPlatformStats,
 } from "../services/moderationService.js";
-import { listCreatorsEnriched } from "../services/adminInsightsService.js";
+import { listCreatorsEnriched, getCreatorDetail, getLiveStatus } from "../services/adminInsightsService.js";
 
 const ROLES = ["user", "service_provider"];
 
@@ -165,6 +165,14 @@ export const listAuditLogs = async (req, res) => {
 export const getCreators = async (req, res) => {
   const { cursor, limit, state } = req.query;
   res.status(200).json(await listCreatorsEnriched({ cursor, limit, state }));
+};
+
+export const getCreatorDetailHandler = async (req, res) => {
+  res.status(200).json(await getCreatorDetail(req.params.id));
+};
+
+export const getCreatorLiveStatus = async (req, res) => {
+  res.status(200).json(await getLiveStatus(req.params.id));
 };
 
 export const postSuspendCreator = async (req, res) => {

@@ -5,6 +5,12 @@ import { isOnline } from "../realtime/presence.js";
 import { findCallByUser } from "../realtime/callRegistry.js";
 import { findSessionsForUser } from "../realtime/chatRegistry.js";
 import { listCreators as listCreatorsBase } from "./moderationService.js";
+import User from "../models/User.js";
+import Call from "../models/Call.js";
+import ChatSession from "../models/ChatSession.js";
+import { AppError } from "../utils/AppError.js";
+import { requireObjectId } from "../utils/objectId.js";
+import { getOwnProfile, getEarnings } from "./providerProfileService.js";
 
 // Same four stream types moderationService.getPlatformStats already sums platform-wide.
 const EARNING_TYPES = ["call_credit", "chat_credit", "content_credit", "subscription_credit"];
@@ -51,5 +57,82 @@ export const listCreatorsEnriched = async ({ cursor, limit, state } = {}) => {
       walletBalance: balanceByUser.get(c.userId) ?? 0,
       earningsTotal: earningsByUser.get(c.userId) ?? 0,
     })),
+  };
+};
+
+export const requireCreatorUser = async (creatorId) => {
+  requireObjectId(creatorId, "creator id");
+  const user = await User.findById(creatorId);
+  if (!user || user.role !== "service_provider") {
+    throw new AppError(404, "creator not found");
+  }
+  return user;
+};
+
+export const getLiveStatus = async (creatorId) => {
+  await requireCreatorUser(creatorId);
+  const id = creatorId.toString();
+
+  let call = null;
+  const callEntry = findCallByUser(id);
+  if (callEntry) {
+    const doc = await Call.findById(callEntry.callId);
+    if (doc) {
+      call = {
+        callId: doc._id.toString(),
+        callType: doc.callType,
+        status: doc.status,
+        startedAt: doc.startedAt,
+        minutesBilled: doc.minutesBilled,
+        ratePerMinuteSnapshot: doc.ratePerMinuteSnapshot,
+        otherPartyId: (
+          doc.providerId.toString() === id ? doc.callerId : doc.providerId
+        ).toString(),
+      };
+    }
+  }
+
+  let chat = null;
+  const [sessionEntry] = findSessionsForUser(id);
+  if (sessionEntry) {
+    const doc = await ChatSession.findById(sessionEntry.sessionId);
+    if (doc) {
+      chat = {
+        sessionId: doc._id.toString(),
+        threadId: doc.threadId.toString(),
+        status: doc.status,
+        startedAt: doc.startedAt,
+        minutesBilled: doc.minutesBilled,
+        ratePerMinuteSnapshot: doc.ratePerMinuteSnapshot,
+        otherPartyId: (
+          doc.creatorId.toString() === id ? doc.userId : doc.creatorId
+        ).toString(),
+      };
+    }
+  }
+
+  return { online: isOnline(id), call, chat };
+};
+
+/** Totals only — the admin console shows sums, not a full ledger, on this screen. */
+export const getCreatorEarnings = async (creatorId) => {
+  const { balance, totals } = await getEarnings(creatorId, { limit: 1 });
+  return { balance, totals };
+};
+
+export const getCreatorDetail = async (creatorId) => {
+  const user = await requireCreatorUser(creatorId);
+  const [profile, earnings, liveStatus] = await Promise.all([
+    getOwnProfile(creatorId),
+    getCreatorEarnings(creatorId),
+    getLiveStatus(creatorId),
+  ]);
+
+  return {
+    ...profile,
+    phone: user.phone ?? null,
+    live: profile.verification.state === "approved",
+    earnings,
+    liveStatus,
   };
 };

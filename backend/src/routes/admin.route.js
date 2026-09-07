@@ -6,6 +6,8 @@ import {
   deleteBypassNumber,
   listAuditLogs,
   getCreators,
+  getCreatorDetailHandler,
+  getCreatorLiveStatus,
   postSuspendCreator,
   postRestoreCreator,
   getContent,
@@ -227,6 +229,66 @@ router.get("/audit-logs", listAuditLogs);
  *         description: Caller is not an admin.
  */
 router.get("/creators", getCreators);
+
+/**
+ * @swagger
+ * /api/admin/creators/{id}:
+ *   get:
+ *     summary: One creator's full admin detail
+ *     description: >
+ *       Everything the admin panel needs on a creator's page in one call: profile, pricing,
+ *       access rules, availability, verification, phone, earnings-to-date and wallet
+ *       balance, and a snapshot of live status (see `/live-status` for a cheaper endpoint
+ *       to poll that alone).
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: The creator's full admin detail.
+ *       400:
+ *         description: Malformed id.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ *       404:
+ *         description: No such creator (or the id belongs to a non-creator account).
+ */
+router.get("/creators/:id", getCreatorDetailHandler);
+
+/**
+ * @swagger
+ * /api/admin/creators/{id}/live-status:
+ *   get:
+ *     summary: Just a creator's current call/chat status
+ *     description: >
+ *       Cheap on its own — meant to be polled every few seconds by a creator detail screen
+ *       without refetching the whole profile.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: Online flag, plus the active call and/or chat session if any.
+ *       400:
+ *         description: Malformed id.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ *       404:
+ *         description: No such creator.
+ */
+router.get("/creators/:id/live-status", getCreatorLiveStatus);
 
 /**
  * @swagger

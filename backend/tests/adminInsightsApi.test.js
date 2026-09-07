@@ -32,6 +32,8 @@ const { registerCall, clearAll: clearCalls } = await import("../src/realtime/cal
 const { registerSession, clearAll: clearChatSessions } = await import(
   "../src/realtime/chatRegistry.js"
 );
+const { default: Call } = await import("../src/models/Call.js");
+const { default: ChatSession } = await import("../src/models/ChatSession.js");
 
 const app = createApp();
 const BASE = "/api/admin";
@@ -116,5 +118,116 @@ describe("GET /api/admin/creators (enriched)", () => {
 
   it("403s a non-admin", async () => {
     expect((await asUser(request(app).get(`${BASE}/creators`))).status).toBe(403);
+  });
+});
+
+describe("GET /api/admin/creators/:id", () => {
+  it("404s an id that isn't a service_provider", async () => {
+    const plainUser = await provisionUser({ phone: uniquePhone(), name: "P", role: "user" });
+    expect(
+      (await asAdmin(request(app).get(`${BASE}/creators/${plainUser._id}`))).status
+    ).toBe(404);
+  });
+
+  it("400s a malformed id", async () => {
+    expect((await asAdmin(request(app).get(`${BASE}/creators/nope`))).status).toBe(400);
+  });
+
+  it("merges profile, phone, earnings and wallet balance", async () => {
+    const creator = await makeCreator();
+    await applyTransaction(creator._id, "seed", 300, "test-seed");
+    await applyTransaction(creator._id, "call_credit", 25, "call-1");
+
+    const res = await asAdmin(request(app).get(`${BASE}/creators/${creator._id}`));
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      userId: creator._id.toString(),
+      phone: creator.phone,
+      live: true,
+      earnings: { balance: 325, totals: { calls: 25 } },
+      liveStatus: { online: false, call: null, chat: null },
+    });
+    expect(res.body.pricing).toBeDefined();
+    expect(res.body.access).toBeDefined();
+    expect(res.body.availability).toBeDefined();
+  });
+
+  it("403s a non-admin", async () => {
+    const creator = await makeCreator();
+    expect(
+      (await asUser(request(app).get(`${BASE}/creators/${creator._id}`))).status
+    ).toBe(403);
+  });
+});
+
+describe("GET /api/admin/creators/:id/live-status", () => {
+  it("reports an ongoing call in progress", async () => {
+    const creator = await makeCreator();
+    const caller = await provisionUser({ phone: uniquePhone(), name: "Caller", role: "user" });
+    const call = await Call.create({
+      callerId: caller._id,
+      providerId: creator._id,
+      callType: "audio",
+      status: "ongoing",
+      ratePerMinuteSnapshot: 10,
+      minutesBilled: 2,
+      startedAt: new Date(),
+    });
+    registerCall(call._id.toString(), { callerId: caller._id, providerId: creator._id });
+
+    const res = await asAdmin(request(app).get(`${BASE}/creators/${creator._id}/live-status`));
+
+    expect(res.status).toBe(200);
+    expect(res.body.online).toBe(false);
+    expect(res.body.call).toMatchObject({
+      callId: call._id.toString(),
+      callType: "audio",
+      status: "ongoing",
+      minutesBilled: 2,
+      ratePerMinuteSnapshot: 10,
+      otherPartyId: caller._id.toString(),
+    });
+    expect(res.body.chat).toBeNull();
+  });
+
+  it("reports an active chat session", async () => {
+    const creator = await makeCreator();
+    const chatUser = await provisionUser({ phone: uniquePhone(), name: "Chatter", role: "user" });
+    const threadId = new mongoose.Types.ObjectId();
+    const session = await ChatSession.create({
+      threadId,
+      userId: chatUser._id,
+      creatorId: creator._id,
+      status: "active",
+      ratePerMinuteSnapshot: 5,
+      minutesBilled: 1,
+    });
+    registerSession(session._id.toString(), {
+      threadId,
+      userId: chatUser._id,
+      creatorId: creator._id,
+      ratePerMinute: 5,
+    });
+
+    const res = await asAdmin(request(app).get(`${BASE}/creators/${creator._id}/live-status`));
+
+    expect(res.status).toBe(200);
+    expect(res.body.call).toBeNull();
+    expect(res.body.chat).toMatchObject({
+      sessionId: session._id.toString(),
+      threadId: threadId.toString(),
+      status: "active",
+      minutesBilled: 1,
+      ratePerMinuteSnapshot: 5,
+      otherPartyId: chatUser._id.toString(),
+    });
+  });
+
+  it("404s a non-creator id", async () => {
+    const plainUser = await provisionUser({ phone: uniquePhone(), name: "P", role: "user" });
+    expect(
+      (await asAdmin(request(app).get(`${BASE}/creators/${plainUser._id}/live-status`))).status
+    ).toBe(404);
   });
 });
