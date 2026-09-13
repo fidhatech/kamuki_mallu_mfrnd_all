@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { toast } from "sonner";
 import { AuthedShell } from "../../../components/AuthedShell";
 import { Badge } from "../../../components/ui/badge";
+import { BorderBeam } from "../../../components/ui/border-beam";
 import { Button } from "../../../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../../../components/ui/card";
 import {
@@ -113,7 +114,7 @@ function AccessForm({ detail, onSaved }: { detail: CreatorDetail; onSaved: () =>
                 {f}
               </Label>
               <p className="text-xs text-muted-foreground">
-                Currently: {draft[f] === "subscribers_only" ? "subscribers only" : "open"}
+                {draft[f] === "subscribers_only" ? "Restricted to subscribers" : "Open to everyone"}
               </p>
             </div>
             <Switch
@@ -395,7 +396,8 @@ function CreatorDetailPage({ id }: { id: string }) {
       </Card>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <Card>
+        <Card className="relative overflow-hidden">
+          {(live?.call || live?.chat) && <BorderBeam className="opacity-70" />}
           <CardHeader>
             <CardTitle className="text-sm">Live status</CardTitle>
           </CardHeader>
