@@ -69,6 +69,15 @@ export function AppShell({
   const pathname = usePathname();
   const current = NAV.find((n) => isActiveRoute(n.href, pathname));
   const { resolvedTheme, setTheme } = useTheme();
+  // next-themes can't know the resolved theme until after mount (it reads localStorage /
+  // matchMedia client-side) — gate the toggler's controlled `theme` prop on mount the same way
+  // the previous ThemeToggle did, so it never guesses "light" and shows the wrong icon for one
+  // paint while the real value is still resolving.
+  const [themeMounted, setThemeMounted] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setThemeMounted(true);
+  }, []);
 
   // SidebarProvider defaults `open` to true on every mount, which is what made the sidebar's
   // collapsed state reset on every route navigation (each page remounts AppShell fresh). The
@@ -150,12 +159,14 @@ export function AppShell({
           <span className="flex-1 font-heading text-sm font-medium tracking-tight">
             {current?.label ?? ""}
           </span>
-          <AnimatedThemeToggler
-            aria-label="Toggle theme"
-            theme={resolvedTheme === "dark" ? "dark" : "light"}
-            onThemeChange={handleThemeChange}
-            className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-sidebar-accent hover:text-foreground [&_svg]:size-4"
-          />
+          {themeMounted && (
+            <AnimatedThemeToggler
+              aria-label="Toggle theme"
+              theme={resolvedTheme === "dark" ? "dark" : "light"}
+              onThemeChange={handleThemeChange}
+              className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-sidebar-accent hover:text-foreground [&_svg]:size-4"
+            />
+          )}
         </header>
         <div className="flex-1 overflow-auto p-6">{children}</div>
       </SidebarInset>
