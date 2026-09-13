@@ -4,6 +4,7 @@ import {
   getMe,
   patchMe,
   patchPricing,
+  patchPricingSchedule,
   patchAccess,
   patchAvailability,
   postVerification,
@@ -113,6 +114,51 @@ router.patch("/me", patchMe);
  *         description: Caller is not a service provider.
  */
 router.patch("/me/pricing", patchPricing);
+
+/**
+ * @swagger
+ * /api/provider/me/pricing-schedule:
+ *   patch:
+ *     summary: Set time-of-day pricing slots
+ *     description: >
+ *       Same schedule every day (UTC minute-of-day, 0-1439 start / 1-1440 end). A slot only
+ *       needs to set the streams it overrides — anything a slot doesn't set, or any minute not
+ *       covered by any slot, uses the creator's flat pricing from `PATCH /me/pricing` as the
+ *       base rate. Slots must not overlap (adjacency is fine). `timeSlots: []` clears the
+ *       schedule back to flat pricing only. This does not affect `subscriptionWeekly`, which is
+ *       never time-sliced.
+ *     tags: [Creator profile]
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [timeSlots]
+ *             properties:
+ *               timeSlots:
+ *                 type: array
+ *                 items:
+ *                   type: object
+ *                   required: [startMinute, endMinute]
+ *                   properties:
+ *                     startMinute: { type: integer, minimum: 0, maximum: 1439 }
+ *                     endMinute: { type: integer, minimum: 1, maximum: 1440 }
+ *                     audioPerMinute: { type: integer, minimum: 0 }
+ *                     videoPerMinute: { type: integer, minimum: 0 }
+ *                     chatPerMinute: { type: integer, minimum: 0 }
+ *     responses:
+ *       200:
+ *         description: The updated profile, including the normalized (sorted) timeSlots.
+ *       400:
+ *         description: Missing timeSlots, an invalid slot, or an overlapping schedule.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not a service provider.
+ */
+router.patch("/me/pricing-schedule", patchPricingSchedule);
 
 /**
  * @swagger

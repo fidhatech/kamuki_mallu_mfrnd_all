@@ -4,6 +4,7 @@ import User from "../models/User.js";
 import Wallet from "../models/Wallet.js";
 import WalletTransaction from "../models/WalletTransaction.js";
 import { requireUsableMedia } from "./storageService.js";
+import { validateTimeSlots } from "./pricingScheduleService.js";
 import { AppError } from "../utils/AppError.js";
 import { paginate, parseLimit } from "../utils/cursor.js";
 import { requireObjectId } from "../utils/objectId.js";
@@ -65,6 +66,15 @@ export const serializeOwnProfile = (profile, user) => ({
     videoPerMinute: profile.pricing.videoPerMinute,
     chatPerMinute: profile.pricing.chatPerMinute,
     subscriptionWeekly: profile.pricing.subscriptionWeekly,
+    // Explicit per-field spreading, not {...s.toObject()} — a stray Mongoose subdocument
+    // _id or internal key must never leak into the API response.
+    timeSlots: (profile.pricing.timeSlots ?? []).map((s) => ({
+      startMinute: s.startMinute,
+      endMinute: s.endMinute,
+      ...(s.audioPerMinute !== undefined ? { audioPerMinute: s.audioPerMinute } : {}),
+      ...(s.videoPerMinute !== undefined ? { videoPerMinute: s.videoPerMinute } : {}),
+      ...(s.chatPerMinute !== undefined ? { chatPerMinute: s.chatPerMinute } : {}),
+    })),
   },
   access: {
     audio: profile.access.audio,
@@ -198,6 +208,22 @@ export const updatePricing = async (userId, body) => {
     returnDocument: "after",
     runValidators: true,
   });
+
+  return serializeOwnProfile(profile, await User.findById(userId));
+};
+
+export const updatePricingSchedule = async (userId, body) => {
+  if (body.timeSlots === undefined) {
+    throw new AppError(400, "provide timeSlots (an array — [] clears the schedule)");
+  }
+  const normalized = validateTimeSlots(body.timeSlots);
+
+  await getOrCreateProfile(userId);
+  const profile = await ServiceProviderProfile.findOneAndUpdate(
+    { userId },
+    { "pricing.timeSlots": normalized },
+    { returnDocument: "after", runValidators: true }
+  );
 
   return serializeOwnProfile(profile, await User.findById(userId));
 };

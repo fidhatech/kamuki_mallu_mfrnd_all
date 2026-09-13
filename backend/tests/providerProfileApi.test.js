@@ -82,6 +82,7 @@ describe("GET /api/provider/me", () => {
       videoPerMinute: 0,
       chatPerMinute: 0,
       subscriptionWeekly: 0,
+      timeSlots: [],
     });
     expect(res.body.access).toEqual({ audio: "open", video: "open", chat: "open" });
     expect(res.body.availability).toEqual({ acceptingCalls: true, acceptingChats: true });
@@ -209,6 +210,7 @@ describe("PATCH /api/provider/me/pricing", () => {
       videoPerMinute: 20,
       chatPerMinute: 5,
       subscriptionWeekly: 100,
+      timeSlots: [],
     });
 
     const profile = await ServiceProviderProfile.findOne({ userId: creator._id });
@@ -245,6 +247,85 @@ describe("PATCH /api/provider/me/pricing", () => {
   it("rejects an empty body", async () => {
     const res = await asCreator(request(app).patch("/api/provider/me/pricing")).send({});
     expect(res.status).toBe(400);
+  });
+});
+
+describe("PATCH /api/provider/me/pricing-schedule", () => {
+  it("persists slots and round-trips them via GET /me", async () => {
+    const res = await asCreator(request(app).patch("/api/provider/me/pricing-schedule")).send({
+      timeSlots: [{ startMinute: 600, endMinute: 720, videoPerMinute: 25 }],
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.pricing.timeSlots).toEqual([
+      { startMinute: 600, endMinute: 720, videoPerMinute: 25 },
+    ]);
+
+    const me = await asCreator(request(app).get("/api/provider/me"));
+    expect(me.body.pricing.timeSlots).toEqual([
+      { startMinute: 600, endMinute: 720, videoPerMinute: 25 },
+    ]);
+  });
+
+  it("sorts slots by startMinute and only includes overridden fields", async () => {
+    const res = await asCreator(request(app).patch("/api/provider/me/pricing-schedule")).send({
+      timeSlots: [
+        { startMinute: 600, endMinute: 720, videoPerMinute: 25 },
+        { startMinute: 0, endMinute: 600, audioPerMinute: 5 },
+      ],
+    });
+
+    expect(res.body.pricing.timeSlots).toEqual([
+      { startMinute: 0, endMinute: 600, audioPerMinute: 5 },
+      { startMinute: 600, endMinute: 720, videoPerMinute: 25 },
+    ]);
+  });
+
+  it("clears the schedule with an empty array", async () => {
+    await asCreator(request(app).patch("/api/provider/me/pricing-schedule")).send({
+      timeSlots: [{ startMinute: 0, endMinute: 100, audioPerMinute: 5 }],
+    });
+    const res = await asCreator(request(app).patch("/api/provider/me/pricing-schedule")).send({
+      timeSlots: [],
+    });
+    expect(res.body.pricing.timeSlots).toEqual([]);
+  });
+
+  it("400s an invalid schedule and requires the timeSlots field", async () => {
+    expect(
+      (await asCreator(request(app).patch("/api/provider/me/pricing-schedule")).send({})).status
+    ).toBe(400);
+    expect(
+      (
+        await asCreator(request(app).patch("/api/provider/me/pricing-schedule")).send({
+          timeSlots: [{ startMinute: 700, endMinute: 700 }],
+        })
+      ).status
+    ).toBe(400);
+    expect(
+      (
+        await asCreator(request(app).patch("/api/provider/me/pricing-schedule")).send({
+          timeSlots: [
+            { startMinute: 0, endMinute: 700 },
+            { startMinute: 600, endMinute: 1000 },
+          ],
+        })
+      ).status
+    ).toBe(400);
+  });
+
+  it("403s a non-provider and 401s an anonymous caller", async () => {
+    expect(
+      (
+        await asUser(request(app).patch("/api/provider/me/pricing-schedule")).send({
+          timeSlots: [],
+        })
+      ).status
+    ).toBe(403);
+    expect(
+      (await request(app).patch("/api/provider/me/pricing-schedule").send({ timeSlots: [] }))
+        .status
+    ).toBe(401);
   });
 });
 

@@ -2,6 +2,7 @@ import {
   getOwnProfile,
   updateProfile,
   updatePricing,
+  updatePricingSchedule,
   updateAccess,
   updateAvailability,
   submitVerification,
@@ -20,6 +21,10 @@ export const patchMe = async (req, res) => {
 
 export const patchPricing = async (req, res) => {
   res.status(200).json(await updatePricing(req.user.id, req.body));
+};
+
+export const patchPricingSchedule = async (req, res) => {
+  res.status(200).json(await updatePricingSchedule(req.user.id, req.body));
 };
 
 export const patchAccess = async (req, res) => {
