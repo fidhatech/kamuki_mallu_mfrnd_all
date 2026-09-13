@@ -1,169 +1,104 @@
-# Handoff — admin-console UI/UX redesign
+# Handoff — admin-console redesign + time-sensitive pricing
 
-Last updated: 2026-09-13.
+Last updated: 2026-09-13 (supersedes the prior version of this file — that task is done).
 
-## The task
+## What shipped this session
 
-Revamp the complete UI/UX and visual theme of `admin-console/` (the Fidha admin
-dashboard) using:
+Three things, all implemented directly (no subagent dispatch, per the user's preference —
+see the `feedback-avoid-subagents` memory), tested, and committed on `main` as 22 commits
+between `024cc6b` and `a7713eb` (`git log --oneline 024cc6b..HEAD`):
 
-1. The **`frontend-design:frontend-design`** skill for design judgment and process.
-2. The design system documented in **`.claude/DESIGN.md`**, as the source of truth for
-   colors, type, spacing, radius, elevation, and component shapes.
-3. The **Magic UI MCP server** (`magicui`, just added to `.mcp.json` alongside the
-   existing `shadcn` MCP — restart Claude Code to pick it up) for animated/polished
-   component primitives where they fit.
+1. **Admin console visual revamp** — full pivot from the "Station" palette toward
+   `.claude/DESIGN.md`'s dark-canvas-first voice, applied across every page, plus curated
+   Magic UI components (`number-ticker`, `magic-card`, `border-beam`, `animated-list`,
+   `blur-fade` scope narrowed — see below, `animated-theme-toggler`, `dot-pattern`).
+2. **Search, structured filters, bulk actions, and analytics** on the admin creators/content
+   lists and dashboard — new backend endpoints plus the console UI wired to them.
+3. **Time-sensitive creator pricing** (a separate client request that came in mid-session) —
+   service providers can now set time-of-day pricing slots (e.g. a premium 10:00–12:00 rate)
+   that override their flat per-minute pricing; `accessService` resolves the applicable rate
+   automatically, so call/chat billing is time-slot-aware end to end with no other call site
+   touched.
 
-This is a **visual and UX pass, not a functional rewrite**. Every page's data-fetching,
-mutation, pagination, and auth logic should come out unchanged — only how it looks and
-how it's laid out should change. Read `admin-console/README.md` for what each page does
-functionally before touching it.
+Specs and plans, if you want the full design reasoning:
+- `.claude/docs/superpowers/specs/2026-09-13-admin-dashboard-revamp-design.md`
+- `.claude/docs/superpowers/plans/2026-09-13-admin-dashboard-revamp-backend.md`
+- `.claude/docs/superpowers/plans/2026-09-13-admin-dashboard-revamp-frontend.md`
+- `.claude/docs/superpowers/specs/2026-09-13-time-sensitive-pricing-design.md`
+- `.claude/docs/superpowers/plans/2026-09-13-time-sensitive-pricing.md`
 
-## ⚠️ Read this first: DESIGN.md is a marketing-site system, not a dashboard system
+## Verified
 
-`.claude/DESIGN.md` documents **Framer's marketing homepage** — a near-black canvas,
-110px display headlines in GT Walsheim with extreme negative letter-spacing, white pill
-CTAs, and (its signature move) oversized **gradient spotlight cards** (violet/magenta/
-orange atmosphere panels) dropped into card grids as "living showcase tiles."
+- **Backend**: `npm test` — 648/648 passing (`backend/`). `npm run lint` clean.
+- **Admin console**: `npm run lint`, `npx tsc --noEmit`, `npm run build` all clean, checked
+  after every task, not just at the end.
+- Route-level sanity: every page (`/`, `/creators`, `/creators/[id]`, `/content`,
+  `/bypass-numbers`, `/audit-log`) confirmed to return 200 against the Next dev server after
+  each change.
+- A full self-review pass (holistic, across the whole diff, not per-task) found and fixed two
+  real bugs before calling this done:
+  - **Bulk-action reason validation was inconsistent.** `bulkSuspendCreators` (backed by a
+    *sync* `suspendCreator`) 400'd immediately on a missing reason, but `bulkTakedownContent`
+    (backed by an *async* `takedownContent`) would have silently reported every item as
+    `failed` with a 200 instead — an artifact of one action function being sync and the other
+    async, not a deliberate design difference. Fixed by validating the shared `reason` once,
+    up front, in both. See `backend/src/services/moderationService.js`'s `requireBulkReason`.
+  - **Theme toggler could flash the wrong icon on load.** The previous `ThemeToggle` gated
+    rendering until `next-themes` resolved the real theme client-side, specifically to avoid
+    guessing "light" for one paint. The new `AnimatedThemeToggler` wiring initially skipped
+    that gate; restored it in `AppShell.tsx`.
 
-None of that transplants literally onto an admin dashboard with data tables, forms, a
-sidebar, and dense stat tiles. Before implementing anything, **brainstorm the
-translation** (the frontend-design skill's own process expects this — don't skip its
-brainstorming step):
+## Not verified — no headless browser in this environment
 
-- Which parts of DESIGN.md's *system* (the token values: colors, radius scale, spacing
-  scale, elevation levels, type hierarchy, button/input/card shapes) genuinely apply to a
-  dashboard, versus which parts are *marketing-page-specific* (110px poster headlines,
-  gradient spotlight cards, pill-shaped nav) and need a dashboard-appropriate
-  reinterpretation or should be left out entirely.
-- A plausible direction: adopt the dark-canvas-first palette, the surface-lift hierarchy
-  (canvas → surface-1 → surface-2), the pill-button vocabulary for actions, and the
-  restrained "one chromatic accent" discipline — but replace 110px display type with
-  something dashboard-scaled, and reserve any gradient-card treatment for at most one or
-  two genuinely special surfaces (e.g. a single hero stat, not every stat tile), if at
-  all.
-- Whatever direction you land on, it needs a **light theme too** — DESIGN.md documents
-  dark-only (Framer's marketing site ships no light mode), but this admin console just
-  had light/dark wired up via `next-themes` (see below) and losing that would be a
-  regression the last review would have flagged.
+Everything above is confirmed via lint/typecheck/build/tests and HTTP status checks, **not** a
+rendered screenshot — this sandbox has no browser tool. Before treating the visual work as
+done, someone should actually look at it:
 
-## Where the project actually stands
+```bash
+cd admin-console && npm run dev   # http://localhost:3002
+```
 
-`admin-console/` (Next.js 16, React 19, shadcn/ui `base-nova` style + `@base-ui/react`
-primitives) is **functionally complete** — login, sidebar shell, dashboard, creators
-list/detail (with live call/chat status, earnings/wallet, and pricing/access/
-availability/profile override forms), content moderation, bypass-number CRUD, and audit
-log all work against the real backend. `npm run lint`, `npx tsc --noEmit`, and
-`npm run build` are all clean as of the latest commit.
+Check specifically: both themes (light/dark) on every page, the dashboard's gradient hero +
+charts render real data, the magic-card hover spotlight and border-beam read as intended (not
+distracting), the recharts `stroke="var(--chart-1)"`-style CSS-custom-property colors actually
+render (should work in any current browser, but wasn't visually confirmed), and the sidebar's
+collapsed state now survives navigation between pages.
 
-**Visually, it is unfinished and inconsistent.** Only the login page (`AuthGate.tsx`) and
-the theme tokens (`app/globals.css`) got an actual design pass (Task 4, a "Station"
-direction: cool paper/slate-navy, red strictly reserved for destructive actions, amber as
-the one signal color, an IBM Plex type superfamily). Every other page — the sidebar shell,
-dashboard stat grid, creators list/detail, content list, bypass numbers, audit log — was
-built with plain out-of-the-box shadcn styling and no deliberate visual design work. That
-inconsistency (one polished login screen bolted onto an otherwise-default admin tool) is
-exactly what this task is for.
+The end-to-end backend-connected check from the prior handoff (`admin-console/README.md`'s
+script — real login, real suspend/restore, etc.) still hasn't been run, and now additionally
+needs: search/filter narrowing results correctly, bulk-select + bulk action against seeded
+data, the Trends charts against real analytics data, and a service-provider setting a
+pricing schedule via `PATCH /api/provider/me/pricing-schedule` and confirming a call/chat
+started inside vs. outside the slot window bills at the right rate.
 
-Dark mode is wired up (`next-themes`, toggle in the sidebar header) and both themes have
-had at least one contrast pass (WCAG-checked token values in `globals.css`) — preserve
-that working toggle; don't reintroduce the "theme exists but is unreachable" bug that had
-to be fixed last time.
+## Known gaps / deliberate scope decisions (carried from the specs, not fixed here)
 
-## Files you'll touch
+- **Creator search (`?q=` on `/api/admin/creators`) only matches `displayName`**, not
+  phone — matching phone would need a `$lookup` join against `User` in place of the current
+  plain `find()`, which is bigger than this pass's scope. Flagged in the backend plan.
+- **No per-creator timezone** for pricing slots — a slot's "10:00" is UTC 10:00, not the
+  creator's local time. Flagged in the pricing spec as a real limitation, not solved.
+- **Signups-by-day analytics** does a role-filtered collection scan (`User` has no
+  `role`+`createdAt` compound index) — fine at admin-analytics call volumes, revisit only if
+  actually slow.
+- **`BulkActionBar`'s "select all" checkbox has no indeterminate state** (partial selection
+  reads the same as none) — cosmetic, not in the original task list.
+- Public exposure of a creator's pricing *schedule* itself (vs. just the currently-resolved
+  rate) on the public creator endpoint was deliberately left as an open product question for
+  the client, not assumed either way.
 
-- `admin-console/app/globals.css` — theme tokens (the `:root` and `.dark` blocks). This is
-  where the new design system's palette/type/radius decisions actually land, using
-  shadcn's existing CSS-variable names (`--background`, `--foreground`, `--primary`,
-  etc.) so every component inherits automatically.
-- `admin-console/app/layout.tsx` — fonts (currently IBM Plex Sans/Sans Condensed/Mono via
-  `next/font/google`) and the `ThemeProvider`/`Toaster` wiring.
-- `admin-console/components/AppShell.tsx` — the sidebar nav, header bar, theme toggle,
-  user menu. This is the shell every page lives inside; get it right once.
-- `admin-console/components/AuthGate.tsx` — the existing "Station" login page. Decide
-  explicitly whether the new direction keeps, evolves, or replaces this.
-- `admin-console/components/AuthedShell.tsx` — thin auth-guard wrapper, unlikely to need
-  visual changes (it renders `AuthGate` or `AppShell`).
-- `admin-console/app/page.tsx` (dashboard), `admin-console/app/creators/page.tsx` (list),
-  `admin-console/app/creators/[id]/page.tsx` (detail — the largest page: profile card,
-  live-status card, earnings/wallet card, and four tabbed override forms),
-  `admin-console/app/content/page.tsx`, `admin-console/app/bypass-numbers/page.tsx`,
-  `admin-console/app/audit-log/page.tsx` — every page's markup/className layer.
-- `admin-console/components/ui/*` — the shadcn primitives (button, card, table, badge,
-  dialog, tabs, switch, sidebar, etc.). Some visual decisions belong here (so they apply
-  everywhere at once) rather than repeated per-page.
+## Housekeeping noticed but not touched
 
-## Tools available
-
-- **`frontend-design:frontend-design` skill** — invoke it for the design process itself
-  (it has its own brainstorming/iteration expectations; don't shortcut to code).
-- **Magic UI MCP** (`magicui` in `.mcp.json`, needs a restart to load) — use its tools to
-  browse/fetch polished component patterns (animated elements, more expressive cards,
-  etc.) where they'd genuinely improve the admin tool, not as decoration for its own sake.
-  An admin console for moderation and money still needs to read as precise and trustworthy
-  — match Task 4's own instinct on this ("should feel precise and trustworthy, not
-  playful") unless the new design direction deliberately argues otherwise.
-- **shadcn MCP** (already configured) — for component source/usage lookups, same as last
-  session. The installed components are `base-nova` style; check actual installed source
-  under `components/ui/` before assuming a prop API from memory.
-
-## Constraints to preserve (don't regress these)
-
-- **Next.js 16 / React 19** — not the Next.js most training data knows. Read
-  `admin-console/node_modules/next/dist/docs/` before writing App Router patterns you're
-  not certain are current (see `admin-console/AGENTS.md`).
-- **No Jest suite for this project.** Verification is `npm run lint`, `npx tsc --noEmit`,
-  `npm run build`, and manual/browser checks — same as every prior task here.
-- **Cursor pagination stays cursor pagination.** `/creators` and `/content` have a
-  "Load more" pattern reading `nextCursor` — don't regress to offset paging or drop it
-  while restyling those lists.
-- **The override forms' dirty-field-tracking behavior stays.** Each of the four tabs on
-  the creator detail page (pricing/access/availability/profile) only sends fields the
-  admin actually changed. This is functional logic living alongside JSX you'll be
-  restyling — don't simplify it away.
-- **Accessibility**: the last review found and fixed missing `htmlFor`/`id`
-  label-association and unlabeled `Switch` controls. If you touch those forms, keep the
-  associations (or improve them further) — don't reintroduce the gap.
-- **Session handling**: `AuthedShell` re-validates the token via `GET /api/auth/me` on
-  mount and signs out on failure. Don't remove this while restyling the shell.
-
-## Known, deliberately-deferred items (fair game to fix as part of this pass, not required)
-
-- The sidebar's collapsed/expanded state resets on every route navigation (the
-  `SidebarProvider` remounts per page). A redesign that changes the shell is a natural
-  place to fix this if it's convenient.
-- Saving one override tab (e.g. Pricing) reloads the creator detail and silently resets
-  the other three tabs' unsaved drafts. Worth a comment or a fix if you're touching that
-  component anyway.
-- The Access tab's "subscribers only when on" `Switch` requires reasoning about a double
-  negative; a clearer control (even within the same `Switch`-based approach) would help.
-
-## Also still outstanding (unrelated to this task, don't block on it)
-
-A **live end-to-end verification** against a running backend (real admin login, real
-suspend/restore/override/takedown against seeded data) has never been run for
-`admin-console` — every check so far has been static (lint/tsc/build/route-boot). Worth
-doing once this redesign lands, using the script in `admin-console/README.md`, but it's a
-separate concern from the visual work here.
-
-## Working agreement, carried forward from this project
-
-- TDD doesn't apply to this task (no test suite for the frontend) — but the verification
-  bar (`npm run lint && npx tsc --noEmit && npm run build`) still applies before calling
-  anything done, plus an actual look at the rendered pages (dev server + browser/headless
-  check), in both light and dark.
-- Commit per logical step, not one giant commit — this repo's convention throughout has
-  been small, well-described commits (see `git log` in `admin-console/` for the pattern).
-- This session's own preference, stated when this same work was done: **work directly on
-  main**, no worktree. Carry that forward unless you have reason to ask again.
-- If the scope turns out large enough to warrant it, the `superpowers:brainstorming` →
-  `superpowers:writing-plans` → `superpowers:subagent-driven-development` pipeline is what
-  built the rest of `admin-console/` — reuse it if a fresh session wants that level of
-  process; a pure visual restyle of already-working pages may not need the full plan/task/
-  review ceremony that new functionality did.
+- `npm install motion recharts` surfaced a **pre-existing** `next` vulnerability (critical,
+  unrelated to this session's dependency additions — `npm audit` in `admin-console/` shows
+  it). Not fixed here: `npm audit fix --force` would bump Next.js outside its pinned version,
+  which is a separate, riskier decision than this task's scope.
+- Three untracked files were already sitting at the repo root at the start of this session
+  and were left alone (not created by this work, not part of any plan here): `package.json`,
+  `package-lock.json`, and `.claude/DESIGN.md`. Worth checking whether those were intentional
+  — this repo has no root-level `package.json` by convention (see the project `CLAUDE.md`).
 
 ## Current git state
 
-HEAD at the time of this handoff: `1e90e14` (`fix(admin-console): address findings from
-the consolidated review`). Everything in `admin-console/` up to and including that commit
-is the functional baseline this redesign builds on top of.
+HEAD at the time of this handoff: `a7713eb`. Everything above is merged to `main` (this
+project's standing preference is to work directly on `main`, no worktree/PR).
