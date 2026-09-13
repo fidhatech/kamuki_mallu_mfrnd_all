@@ -56,12 +56,16 @@ function PricingForm({ detail, onSaved }: { detail: CreatorDetail; onSaved: () =
       <CardContent className="grid gap-4 pt-6 sm:grid-cols-2">
         {PRICE_FIELDS.map((f) => (
           <div key={f.key} className="space-y-1.5">
-            <Label>{f.label}</Label>
+            <Label htmlFor={`price-${f.key}`}>{f.label}</Label>
             <Input
+              id={`price-${f.key}`}
               type="number"
               min={0}
+              step={1}
               value={draft[f.key]}
-              onChange={(e) => setDraft({ ...draft, [f.key]: Number(e.target.value) })}
+              onChange={(e) =>
+                setDraft({ ...draft, [f.key]: e.target.value === "" ? 0 : Number(e.target.value) })
+              }
             />
           </div>
         ))}
@@ -105,10 +109,16 @@ function AccessForm({ detail, onSaved }: { detail: CreatorDetail; onSaved: () =>
         {ACCESS_FEATURES.map((f) => (
           <div key={f} className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-medium capitalize">{f}</p>
-              <p className="text-xs text-muted-foreground">Subscribers only when on</p>
+              <Label htmlFor={`access-${f}`} className="text-sm font-medium capitalize">
+                {f}
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                Currently: {draft[f] === "subscribers_only" ? "subscribers only" : "open"}
+              </p>
             </div>
             <Switch
+              id={`access-${f}`}
+              aria-label={`${f} subscribers only`}
               checked={draft[f] === "subscribers_only"}
               onCheckedChange={(checked) =>
                 setDraft({ ...draft, [f]: checked ? "subscribers_only" : "open" })
@@ -156,8 +166,11 @@ function AvailabilityForm({ detail, onSaved }: { detail: CreatorDetail; onSaved:
       <CardContent className="space-y-4 pt-6">
         {AVAILABILITY_FIELDS.map((f) => (
           <div key={f.key} className="flex items-center justify-between">
-            <p className="text-sm font-medium">{f.label}</p>
+            <Label htmlFor={`avail-${f.key}`} className="text-sm font-medium">
+              {f.label}
+            </Label>
             <Switch
+              id={`avail-${f.key}`}
               checked={draft[f.key]}
               onCheckedChange={(checked) => setDraft({ ...draft, [f.key]: checked })}
             />
@@ -171,9 +184,12 @@ function AvailabilityForm({ detail, onSaved }: { detail: CreatorDetail; onSaved:
   );
 }
 
+const GENDERS = ["female", "male", "other"] as const;
+
 function ProfileForm({ detail, onSaved }: { detail: CreatorDetail; onSaved: () => void }) {
   const [displayName, setDisplayName] = useState(detail.displayName ?? "");
   const [bio, setBio] = useState(detail.bio ?? "");
+  const [gender, setGender] = useState(detail.gender);
   const [languages, setLanguages] = useState(detail.languages.join(", "));
   const [categories, setCategories] = useState(detail.categories.join(", "));
   const [saving, setSaving] = useState(false);
@@ -182,6 +198,7 @@ function ProfileForm({ detail, onSaved }: { detail: CreatorDetail; onSaved: () =
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setDisplayName(detail.displayName ?? "");
     setBio(detail.bio ?? "");
+    setGender(detail.gender);
     setLanguages(detail.languages.join(", "));
     setCategories(detail.categories.join(", "));
   }, [detail]);
@@ -189,6 +206,7 @@ function ProfileForm({ detail, onSaved }: { detail: CreatorDetail; onSaved: () =
   const dirty =
     displayName !== (detail.displayName ?? "") ||
     bio !== (detail.bio ?? "") ||
+    gender !== detail.gender ||
     languages !== detail.languages.join(", ") ||
     categories !== detail.categories.join(", ");
 
@@ -196,6 +214,7 @@ function ProfileForm({ detail, onSaved }: { detail: CreatorDetail; onSaved: () =
     const body: Record<string, unknown> = {};
     if (displayName !== (detail.displayName ?? "")) body.displayName = displayName;
     if (bio !== (detail.bio ?? "")) body.bio = bio;
+    if (gender !== detail.gender && gender) body.gender = gender;
     if (languages !== detail.languages.join(", ")) {
       body.languages = languages.split(",").map((s) => s.trim()).filter(Boolean);
     }
@@ -214,20 +233,49 @@ function ProfileForm({ detail, onSaved }: { detail: CreatorDetail; onSaved: () =
     <Card>
       <CardContent className="space-y-4 pt-6">
         <div className="space-y-1.5">
-          <Label>Display name</Label>
-          <Input value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+          <Label htmlFor="profile-display-name">Display name</Label>
+          <Input
+            id="profile-display-name"
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+          />
         </div>
         <div className="space-y-1.5">
-          <Label>Bio</Label>
-          <Textarea rows={3} value={bio} onChange={(e) => setBio(e.target.value)} />
+          <Label htmlFor="profile-bio">Bio</Label>
+          <Textarea id="profile-bio" rows={3} value={bio} onChange={(e) => setBio(e.target.value)} />
         </div>
         <div className="space-y-1.5">
-          <Label>Languages (comma-separated)</Label>
-          <Input value={languages} onChange={(e) => setLanguages(e.target.value)} />
+          <Label id="profile-gender-label">Gender</Label>
+          <div className="flex gap-2" aria-labelledby="profile-gender-label">
+            {GENDERS.map((g) => (
+              <Button
+                key={g}
+                type="button"
+                size="sm"
+                variant={gender === g ? "default" : "outline"}
+                onClick={() => setGender(g)}
+                className="capitalize"
+              >
+                {g}
+              </Button>
+            ))}
+          </div>
         </div>
         <div className="space-y-1.5">
-          <Label>Categories (comma-separated)</Label>
-          <Input value={categories} onChange={(e) => setCategories(e.target.value)} />
+          <Label htmlFor="profile-languages">Languages (comma-separated)</Label>
+          <Input
+            id="profile-languages"
+            value={languages}
+            onChange={(e) => setLanguages(e.target.value)}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="profile-categories">Categories (comma-separated)</Label>
+          <Input
+            id="profile-categories"
+            value={categories}
+            onChange={(e) => setCategories(e.target.value)}
+          />
         </div>
         <Button disabled={!dirty || saving} onClick={save}>
           {saving ? "Saving…" : "Save profile"}
@@ -239,6 +287,7 @@ function ProfileForm({ detail, onSaved }: { detail: CreatorDetail; onSaved: () =
 
 function CreatorDetailPage({ id }: { id: string }) {
   const [detail, setDetail] = useState<CreatorDetail | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [live, setLive] = useState<LiveStatus | null>(null);
   const [suspendOpen, setSuspendOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -246,12 +295,21 @@ function CreatorDetailPage({ id }: { id: string }) {
 
   const loadDetail = useCallback(async () => {
     const res = await api.adminCreatorDetail(id);
-    if (res.ok && res.data) setDetail(res.data);
+    if (res.ok && res.data) {
+      setDetail(res.data);
+      setLoadError(null);
+    } else {
+      const message = res.error ?? "Failed to load creator";
+      setLoadError(message);
+      toast.error(message);
+    }
   }, [id]);
 
   const loadLive = useCallback(async () => {
     const res = await api.adminCreatorLiveStatus(id);
     if (res.ok && res.data) setLive(res.data);
+    // Live status is polled every 5s — a transient failure here isn't worth a toast on
+    // every tick; the card just holds its last-known value until the next poll succeeds.
   }, [id]);
 
   useEffect(() => {
@@ -287,6 +345,9 @@ function CreatorDetailPage({ id }: { id: string }) {
     if (res.ok && res.data) setSampleUrl(res.data.url);
   };
 
+  if (loadError && !detail) {
+    return <p className="text-destructive">{loadError}</p>;
+  }
   if (!detail) return <p className="text-muted-foreground">Loading…</p>;
 
   return (
@@ -344,14 +405,14 @@ function CreatorDetailPage({ id }: { id: string }) {
             </Badge>
             {live?.call && (
               <div className="rounded-lg border border-border p-2 font-mono text-xs">
-                On a {live.call.callType} call · {live.call.status} · {live.call.minutesBilled}{" "}
-                min billed · rate {live.call.ratePerMinuteSnapshot}/min
+                On a {live.call.callType} call with {live.call.otherPartyId} · {live.call.status} ·{" "}
+                {live.call.minutesBilled} min billed · rate {live.call.ratePerMinuteSnapshot}/min
               </div>
             )}
             {live?.chat && (
               <div className="rounded-lg border border-border p-2 font-mono text-xs">
-                In a chat session · {live.chat.status} · {live.chat.minutesBilled} min billed ·
-                rate {live.chat.ratePerMinuteSnapshot}/min
+                In a chat session with {live.chat.otherPartyId} · {live.chat.status} ·{" "}
+                {live.chat.minutesBilled} min billed · rate {live.chat.ratePerMinuteSnapshot}/min
               </div>
             )}
             {live && !live.call && !live.chat && (

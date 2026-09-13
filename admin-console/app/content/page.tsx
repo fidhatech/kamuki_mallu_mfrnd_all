@@ -22,36 +22,66 @@ import {
 } from "../../components/ui/table";
 import { Textarea } from "../../components/ui/textarea";
 import { api } from "../../lib/api";
-import type { AdminContent } from "../../lib/types";
+import type { AdminContent, Cursor } from "../../lib/types";
 
 type Filter = "all" | "live" | "down";
 
 function ContentList() {
   const [content, setContent] = useState<AdminContent[]>([]);
+  const [nextCursor, setNextCursor] = useState<Cursor>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [paged, setPaged] = useState(false);
   const [takedownTarget, setTakedownTarget] = useState<AdminContent | null>(null);
   const [reason, setReason] = useState("");
 
-  const load = useCallback(async () => {
-    const state = filter === "live" ? "approved" : filter === "down" ? "rejected" : undefined;
-    const res = await api.adminContent({ limit: 50, state });
-    if (res.ok && res.data) setContent(res.data.content);
+  const stateFor = (f: Filter) =>
+    f === "live" ? "approved" : f === "down" ? "rejected" : undefined;
+
+  const loadFirstPage = useCallback(async () => {
+    const res = await api.adminContent({ limit: 50, state: stateFor(filter) });
+    if (res.ok && res.data) {
+      setContent(res.data.content);
+      setNextCursor(res.data.nextCursor);
+    } else {
+      toast.error(res.error ?? "Failed to load content");
+    }
     setLoading(false);
   }, [filter]);
+
+  const loadMore = async () => {
+    if (!nextCursor) return;
+    setLoadingMore(true);
+    const res = await api.adminContent({ limit: 50, state: stateFor(filter), cursor: nextCursor });
+    setLoadingMore(false);
+    if (res.ok && res.data) {
+      setContent((prev) => [...prev, ...res.data!.content]);
+      setNextCursor(res.data.nextCursor);
+      setPaged(true);
+    } else {
+      toast.error(res.error ?? "Failed to load more content");
+    }
+  };
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
-    load();
-    const t = setInterval(load, 8000);
+    setPaged(false);
+    loadFirstPage();
+  }, [loadFirstPage]);
+
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (!paged) loadFirstPage();
+    }, 8000);
     return () => clearInterval(t);
-  }, [load]);
+  }, [loadFirstPage, paged]);
 
   const restore = async (item: AdminContent) => {
     const res = await api.restoreContent(item.id);
     toast(res.ok ? "Post restored" : (res.error ?? "Failed to restore"));
-    load();
+    loadFirstPage();
   };
 
   const confirmTakedown = async () => {
@@ -60,12 +90,12 @@ function ContentList() {
     toast(res.ok ? "Post taken down" : (res.error ?? "Failed to take down"));
     setTakedownTarget(null);
     setReason("");
-    load();
+    loadFirstPage();
   };
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {(["all", "live", "down"] as const).map((f) => (
           <Button
             key={f}
@@ -76,6 +106,9 @@ function ContentList() {
             {f === "all" ? "All" : f === "live" ? "Live" : "Taken down"}
           </Button>
         ))}
+        <Button size="sm" variant="ghost" onClick={loadFirstPage}>
+          Refresh
+        </Button>
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-border">
@@ -139,6 +172,14 @@ function ContentList() {
           </TableBody>
         </Table>
       </div>
+
+      {nextCursor && (
+        <div className="flex justify-center">
+          <Button variant="outline" size="sm" disabled={loadingMore} onClick={loadMore}>
+            {loadingMore ? "Loading…" : "Load more"}
+          </Button>
+        </div>
+      )}
 
       <Dialog open={!!takedownTarget} onOpenChange={(open) => !open && setTakedownTarget(null)}>
         <DialogContent>

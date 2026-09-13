@@ -11,7 +11,6 @@ import type {
   LiveStatus,
   MediaView,
   PlatformStats,
-  Role,
   SessionUser,
 } from "./types";
 
@@ -160,7 +159,7 @@ export const api = {
   createBypassNumber: (body: {
     phone: string;
     code: string;
-    role: Role;
+    role: BypassNumber["role"];
     name: string;
     note?: string;
     isActive?: boolean;
@@ -178,7 +177,9 @@ export const api = {
     }),
 
   deleteBypassNumber: (id: string) =>
-    request<void>(`/api/admin/bypass-numbers/${id}`, { method: "DELETE" }),
+    request<{ deleted: true; id: string }>(`/api/admin/bypass-numbers/${id}`, {
+      method: "DELETE",
+    }),
 
   /* ───────────── Admin: audit log ───────────── */
 

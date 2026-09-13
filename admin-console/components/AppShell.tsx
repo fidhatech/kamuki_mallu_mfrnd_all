@@ -1,7 +1,9 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useTheme } from "next-themes";
 import {
   LayoutDashboard,
   Users,
@@ -9,8 +11,11 @@ import {
   KeyRound,
   ScrollText,
   LogOut,
+  Moon,
+  Sun,
 } from "lucide-react";
 import { Avatar, AvatarFallback } from "./ui/avatar";
+import { Button } from "./ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -46,6 +51,29 @@ const NAV = [
 
 const isActiveRoute = (href: string, pathname: string) =>
   href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+
+function ThemeToggle() {
+  const { resolvedTheme, setTheme } = useTheme();
+  // next-themes can't know the resolved theme until after mount (it reads localStorage /
+  // matchMedia client-side), so the icon renders blank for one paint rather than guessing
+  // and risking a light/dark icon mismatch against the actual theme.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMounted(true);
+  }, []);
+
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label="Toggle theme"
+      onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+    >
+      {mounted && resolvedTheme === "dark" ? <Sun /> : mounted ? <Moon /> : null}
+    </Button>
+  );
+}
 
 export function AppShell({
   user,
@@ -118,9 +146,10 @@ export function AppShell({
         <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
           <SidebarTrigger />
           <Separator orientation="vertical" className="h-4" />
-          <span className="font-heading text-sm font-medium tracking-tight">
+          <span className="flex-1 font-heading text-sm font-medium tracking-tight">
             {current?.label ?? ""}
           </span>
+          <ThemeToggle />
         </header>
         <div className="flex-1 overflow-auto p-6">{children}</div>
       </SidebarInset>

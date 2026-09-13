@@ -23,31 +23,63 @@ import {
 } from "../../components/ui/table";
 import { Textarea } from "../../components/ui/textarea";
 import { api } from "../../lib/api";
-import type { AdminCreator } from "../../lib/types";
+import type { AdminCreator, Cursor } from "../../lib/types";
 
 type Filter = "all" | "live" | "suspended";
 
 function CreatorsList() {
   const [creators, setCreators] = useState<AdminCreator[]>([]);
+  const [nextCursor, setNextCursor] = useState<Cursor>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  // Once the operator has paged past the first 50, the 8s poll stops
+  // overwriting the list — otherwise it would collapse them back to page 1.
+  const [paged, setPaged] = useState(false);
   const [suspendTarget, setSuspendTarget] = useState<AdminCreator | null>(null);
   const [reason, setReason] = useState("");
 
-  const load = useCallback(async () => {
-    const state = filter === "live" ? "approved" : filter === "suspended" ? "rejected" : undefined;
-    const res = await api.adminCreators({ limit: 50, state });
-    if (res.ok && res.data) setCreators(res.data.creators);
+  const stateFor = (f: Filter) =>
+    f === "live" ? "approved" : f === "suspended" ? "rejected" : undefined;
+
+  const loadFirstPage = useCallback(async () => {
+    const res = await api.adminCreators({ limit: 50, state: stateFor(filter) });
+    if (res.ok && res.data) {
+      setCreators(res.data.creators);
+      setNextCursor(res.data.nextCursor);
+    } else {
+      toast.error(res.error ?? "Failed to load creators");
+    }
     setLoading(false);
   }, [filter]);
+
+  const loadMore = async () => {
+    if (!nextCursor) return;
+    setLoadingMore(true);
+    const res = await api.adminCreators({ limit: 50, state: stateFor(filter), cursor: nextCursor });
+    setLoadingMore(false);
+    if (res.ok && res.data) {
+      setCreators((prev) => [...prev, ...res.data!.creators]);
+      setNextCursor(res.data.nextCursor);
+      setPaged(true);
+    } else {
+      toast.error(res.error ?? "Failed to load more creators");
+    }
+  };
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
-    load();
-    const t = setInterval(load, 8000);
+    setPaged(false);
+    loadFirstPage();
+  }, [loadFirstPage]);
+
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (!paged) loadFirstPage();
+    }, 8000);
     return () => clearInterval(t);
-  }, [load]);
+  }, [loadFirstPage, paged]);
 
   const restore = async (c: AdminCreator) => {
     const res = await api.restoreCreator(c.userId);
@@ -56,7 +88,7 @@ function CreatorsList() {
         ? `${c.displayName ?? c.name ?? "Creator"} restored`
         : (res.error ?? "Failed to restore"),
     );
-    load();
+    loadFirstPage();
   };
 
   const confirmSuspend = async () => {
@@ -69,12 +101,12 @@ function CreatorsList() {
     );
     setSuspendTarget(null);
     setReason("");
-    load();
+    loadFirstPage();
   };
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {(["all", "live", "suspended"] as const).map((f) => (
           <Button
             key={f}
@@ -85,6 +117,9 @@ function CreatorsList() {
             {f === "all" ? "All" : f === "live" ? "Live" : "Suspended"}
           </Button>
         ))}
+        <Button size="sm" variant="ghost" onClick={loadFirstPage}>
+          Refresh
+        </Button>
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-border">
@@ -151,6 +186,14 @@ function CreatorsList() {
           </TableBody>
         </Table>
       </div>
+
+      {nextCursor && (
+        <div className="flex justify-center">
+          <Button variant="outline" size="sm" disabled={loadingMore} onClick={loadMore}>
+            {loadingMore ? "Loading…" : "Load more"}
+          </Button>
+        </div>
+      )}
 
       <Dialog open={!!suspendTarget} onOpenChange={(open) => !open && setSuspendTarget(null)}>
         <DialogContent>

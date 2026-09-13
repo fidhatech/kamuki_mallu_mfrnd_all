@@ -132,9 +132,16 @@
     --muted-foreground: oklch(0.735 0.018 254);
     --accent: oklch(0.385 0.028 258);
     --accent-foreground: oklch(0.965 0.004 250);
-    --destructive: oklch(0.72 0.17 24);
+    /* Lightness raised from the original 0.72 — measured at 4.43:1/4.42:1/3.77:1 across
+     * the three surfaces destructive text actually appears on (list rows, dialogs, and the
+     * destructive Badge over --card), all short of the 4.5:1 AA target. 0.78 clears all
+     * three without touching hue/chroma, so "red is reserved" still holds. */
+    --destructive: oklch(0.78 0.17 24);
     --border: oklch(1 0 0 / 14%);
-    --input: oklch(1 0 0 / 18%);
+    /* Stock shadcn alpha (18%) measured 1.78:1 against --card, well under the same
+     * >=3:1 interactive-boundary rule the light theme states explicitly above. 40% clears
+     * it. */
+    --input: oklch(1 0 0 / 40%);
     --ring: oklch(0.76 0.14 78);
     --chart-1: oklch(0.76 0.14 78);
     --chart-2: oklch(0.66 0.11 256);

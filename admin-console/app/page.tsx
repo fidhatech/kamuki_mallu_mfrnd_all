@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
 import { AuthedShell } from "../components/AuthedShell";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Skeleton } from "../components/ui/skeleton";
@@ -15,11 +16,13 @@ const STAT_TILES: { key: string; label: string; read: (s: PlatformStats) => numb
   { key: "posts", label: "Posts", read: (s) => s.content.total },
   { key: "takenDown", label: "Taken down", read: (s) => s.content.takenDown },
   { key: "activeSubs", label: "Active subscriptions", read: (s) => s.activeSubscriptions },
+  { key: "calls", label: "Calls", read: (s) => s.calls },
   { key: "chatSessions", label: "Chat sessions", read: (s) => s.chatSessions },
   { key: "credits", label: "Credits in circulation", read: (s) => s.creditsInCirculation },
   { key: "earnCalls", label: "Earned · calls", read: (s) => s.creatorEarnings.calls },
   { key: "earnChat", label: "Earned · chat", read: (s) => s.creatorEarnings.chat },
   { key: "earnContent", label: "Earned · content", read: (s) => s.creatorEarnings.content },
+  { key: "earnSubs", label: "Earned · subscriptions", read: (s) => s.creatorEarnings.subscriptions },
 ];
 
 function Dashboard() {
@@ -27,7 +30,11 @@ function Dashboard() {
 
   const load = useCallback(async () => {
     const res = await api.stats();
-    if (res.ok && res.data) setStats(res.data);
+    if (res.ok && res.data) {
+      setStats(res.data);
+    } else if (!res.ok) {
+      toast.error(res.error ?? "Failed to load platform stats");
+    }
   }, []);
 
   useEffect(() => {

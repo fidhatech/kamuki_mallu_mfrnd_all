@@ -24,22 +24,53 @@ import {
   TableRow,
 } from "../../components/ui/table";
 import { api } from "../../lib/api";
-import type { BypassNumber, Role } from "../../lib/types";
+import type { BypassNumber } from "../../lib/types";
+
+type BypassRole = BypassNumber["role"];
 
 const emptyForm = {
   phone: "",
   code: "",
-  role: "user" as Role,
+  role: "user" as BypassRole,
   name: "",
   note: "",
   isActive: true,
+  expiresAt: "",
 };
+
+const formatExpiry = (value: string | null) =>
+  value ? new Date(value).toLocaleDateString() : "never";
+
+function RoleToggle({ value, onChange }: { value: BypassRole; onChange: (r: BypassRole) => void }) {
+  return (
+    <div className="flex gap-2">
+      <Button
+        type="button"
+        size="sm"
+        variant={value === "user" ? "default" : "outline"}
+        onClick={() => onChange("user")}
+      >
+        User
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        variant={value === "service_provider" ? "default" : "outline"}
+        onClick={() => onChange("service_provider")}
+      >
+        Creator
+      </Button>
+    </div>
+  );
+}
 
 function BypassNumbers() {
   const [entries, setEntries] = useState<BypassNumber[]>([]);
   const [bypassEnabled, setBypassEnabled] = useState(true);
+  const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<BypassNumber | null>(null);
+  const [editExpiry, setEditExpiry] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<BypassNumber | null>(null);
   const [form, setForm] = useState(emptyForm);
 
@@ -48,7 +79,10 @@ function BypassNumbers() {
     if (res.ok && res.data) {
       setEntries(res.data.bypassNumbers);
       setBypassEnabled(res.data.bypassEnabled);
+    } else {
+      toast.error(res.error ?? "Failed to load bypass numbers");
     }
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -58,13 +92,26 @@ function BypassNumbers() {
 
   const create = async () => {
     if (!form.phone || !form.code || !form.name) return;
-    const res = await api.createBypassNumber(form);
+    const res = await api.createBypassNumber({
+      phone: form.phone,
+      code: form.code,
+      role: form.role,
+      name: form.name,
+      note: form.note || undefined,
+      isActive: form.isActive,
+      expiresAt: form.expiresAt || null,
+    });
     toast(res.ok ? "Bypass number created" : (res.error ?? "Failed to create"));
     if (res.ok) {
       setCreateOpen(false);
       setForm(emptyForm);
       load();
     }
+  };
+
+  const openEdit = (entry: BypassNumber) => {
+    setEditTarget(entry);
+    setEditExpiry(entry.expiresAt ? entry.expiresAt.slice(0, 10) : "");
   };
 
   const saveEdit = async () => {
@@ -75,6 +122,7 @@ function BypassNumbers() {
       name: editTarget.name,
       note: editTarget.note,
       isActive: editTarget.isActive,
+      expiresAt: editExpiry || null,
     });
     toast(res.ok ? "Bypass number updated" : (res.error ?? "Failed to update"));
     if (res.ok) {
@@ -115,13 +163,14 @@ function BypassNumbers() {
               <TableHead>Name</TableHead>
               <TableHead>Note</TableHead>
               <TableHead>Status</TableHead>
+              <TableHead>Expires</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {entries.length === 0 && (
+            {!loading && entries.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
                   No bypass numbers.
                 </TableCell>
               </TableRow>
@@ -142,9 +191,12 @@ function BypassNumbers() {
                     {e.isActive ? "active" : "inactive"}
                   </Badge>
                 </TableCell>
+                <TableCell className="font-mono text-xs text-muted-foreground">
+                  {formatExpiry(e.expiresAt)}
+                </TableCell>
                 <TableCell className="text-right">
                   <div className="flex justify-end gap-2">
-                    <Button size="sm" variant="outline" onClick={() => setEditTarget(e)}>
+                    <Button size="sm" variant="outline" onClick={() => openEdit(e)}>
                       Edit
                     </Button>
                     <Button size="sm" variant="destructive" onClick={() => setDeleteTarget(e)}>
@@ -165,48 +217,60 @@ function BypassNumbers() {
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <Label>Phone</Label>
+              <Label htmlFor="bn-phone">Phone</Label>
               <Input
+                id="bn-phone"
                 placeholder="+917869088589"
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Code (4-8 digits)</Label>
+              <Label htmlFor="bn-code">Code (4-8 digits)</Label>
               <Input
+                id="bn-code"
                 value={form.code}
                 onChange={(e) => setForm({ ...form, code: e.target.value })}
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Role</Label>
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={form.role === "user" ? "default" : "outline"}
-                  onClick={() => setForm({ ...form, role: "user" })}
-                >
-                  User
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={form.role === "service_provider" ? "default" : "outline"}
-                  onClick={() => setForm({ ...form, role: "service_provider" })}
-                >
-                  Creator
-                </Button>
+              <Label id="bn-role-label">Role</Label>
+              <div aria-labelledby="bn-role-label">
+                <RoleToggle value={form.role} onChange={(role) => setForm({ ...form, role })} />
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label>Name</Label>
-              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              <Label htmlFor="bn-name">Name</Label>
+              <Input
+                id="bn-name"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+              />
             </div>
             <div className="space-y-1.5">
-              <Label>Note (optional)</Label>
-              <Input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+              <Label htmlFor="bn-note">Note (optional)</Label>
+              <Input
+                id="bn-note"
+                value={form.note}
+                onChange={(e) => setForm({ ...form, note: e.target.value })}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="bn-expires">Expires (optional)</Label>
+              <Input
+                id="bn-expires"
+                type="date"
+                value={form.expiresAt}
+                onChange={(e) => setForm({ ...form, expiresAt: e.target.value })}
+              />
+            </div>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="bn-active">Active</Label>
+              <Switch
+                id="bn-active"
+                checked={form.isActive}
+                onCheckedChange={(checked) => setForm({ ...form, isActive: checked })}
+              />
             </div>
           </div>
           <DialogFooter>
@@ -229,29 +293,51 @@ function BypassNumbers() {
             <div className="space-y-3">
               <p className="font-mono text-sm text-muted-foreground">{editTarget.phone}</p>
               <div className="space-y-1.5">
-                <Label>Code</Label>
+                <Label htmlFor="bn-edit-code">Code</Label>
                 <Input
+                  id="bn-edit-code"
                   value={editTarget.code}
                   onChange={(e) => setEditTarget({ ...editTarget, code: e.target.value })}
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>Name</Label>
+                <Label id="bn-edit-role-label">Role</Label>
+                <div aria-labelledby="bn-edit-role-label">
+                  <RoleToggle
+                    value={editTarget.role}
+                    onChange={(role) => setEditTarget({ ...editTarget, role })}
+                  />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="bn-edit-name">Name</Label>
                 <Input
+                  id="bn-edit-name"
                   value={editTarget.name}
                   onChange={(e) => setEditTarget({ ...editTarget, name: e.target.value })}
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>Note</Label>
+                <Label htmlFor="bn-edit-note">Note</Label>
                 <Input
+                  id="bn-edit-note"
                   value={editTarget.note ?? ""}
                   onChange={(e) => setEditTarget({ ...editTarget, note: e.target.value })}
                 />
               </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="bn-edit-expires">Expires</Label>
+                <Input
+                  id="bn-edit-expires"
+                  type="date"
+                  value={editExpiry}
+                  onChange={(e) => setEditExpiry(e.target.value)}
+                />
+              </div>
               <div className="flex items-center justify-between">
-                <Label>Active</Label>
+                <Label htmlFor="bn-edit-active">Active</Label>
                 <Switch
+                  id="bn-edit-active"
                   checked={editTarget.isActive}
                   onCheckedChange={(checked) => setEditTarget({ ...editTarget, isActive: checked })}
                 />

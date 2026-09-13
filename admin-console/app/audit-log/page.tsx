@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
 import { AuthedShell } from "../../components/AuthedShell";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
@@ -37,7 +38,11 @@ function AuditLog() {
 
   const load = useCallback(async () => {
     const res = await api.auditLogs({ action, limit: 100 });
-    if (res.ok && res.data) setRows(res.data.logs);
+    if (res.ok && res.data) {
+      setRows(res.data.logs);
+    } else {
+      toast.error(res.error ?? "Failed to load audit log");
+    }
     setLoading(false);
   }, [action]);
 
@@ -102,7 +107,10 @@ function AuditLog() {
                 </TableCell>
                 <TableCell className="font-mono text-xs">{r.actorId ?? "—"}</TableCell>
                 <TableCell className="font-mono text-xs">{r.phone ?? "—"}</TableCell>
-                <TableCell className="max-w-xs truncate font-mono text-xs text-muted-foreground">
+                <TableCell
+                  className="max-w-xs truncate font-mono text-xs text-muted-foreground"
+                  title={formatMeta(r.meta)}
+                >
                   {formatMeta(r.meta)}
                 </TableCell>
                 <TableCell className="font-mono text-xs text-muted-foreground">
