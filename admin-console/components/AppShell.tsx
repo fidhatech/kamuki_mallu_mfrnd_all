@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -11,11 +11,9 @@ import {
   KeyRound,
   ScrollText,
   LogOut,
-  Moon,
-  Sun,
 } from "lucide-react";
 import { Avatar, AvatarFallback } from "./ui/avatar";
-import { Button } from "./ui/button";
+import { AnimatedThemeToggler } from "./ui/animated-theme-toggler";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,6 +39,13 @@ import {
 } from "./ui/sidebar";
 import type { SessionUser } from "../lib/types";
 
+const SIDEBAR_COOKIE_NAME = "sidebar_state";
+
+const readSidebarCookie = () => {
+  const match = document.cookie.match(new RegExp(`(?:^|; )${SIDEBAR_COOKIE_NAME}=([^;]*)`));
+  return match ? match[1] === "true" : true;
+};
+
 const NAV = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/creators", label: "Creators", icon: Users },
@@ -51,29 +56,6 @@ const NAV = [
 
 const isActiveRoute = (href: string, pathname: string) =>
   href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
-
-function ThemeToggle() {
-  const { resolvedTheme, setTheme } = useTheme();
-  // next-themes can't know the resolved theme until after mount (it reads localStorage /
-  // matchMedia client-side), so the icon renders blank for one paint rather than guessing
-  // and risking a light/dark icon mismatch against the actual theme.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMounted(true);
-  }, []);
-
-  return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      aria-label="Toggle theme"
-      onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
-    >
-      {mounted && resolvedTheme === "dark" ? <Sun /> : mounted ? <Moon /> : null}
-    </Button>
-  );
-}
 
 export function AppShell({
   user,
@@ -86,9 +68,27 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const current = NAV.find((n) => isActiveRoute(n.href, pathname));
+  const { resolvedTheme, setTheme } = useTheme();
+
+  // SidebarProvider defaults `open` to true on every mount, which is what made the sidebar's
+  // collapsed state reset on every route navigation (each page remounts AppShell fresh). The
+  // provider already persists a `sidebar_state` cookie on every toggle — this just reads it
+  // back. SSR always renders expanded (no `document` on the server); the mount-effect below
+  // then snaps to the stored preference before the user has time to notice, which is a better
+  // trade than resetting on every navigation.
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSidebarOpen(readSidebarCookie());
+  }, []);
+
+  const handleThemeChange = useCallback(
+    (next: "light" | "dark") => setTheme(next),
+    [setTheme],
+  );
 
   return (
-    <SidebarProvider>
+    <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen}>
       <Sidebar>
         <SidebarHeader>
           <div className="flex items-center gap-2 px-2 py-1.5">
@@ -107,6 +107,7 @@ export function AppShell({
                     <SidebarMenuButton
                       render={<Link href={href} />}
                       isActive={isActiveRoute(href, pathname)}
+                      className="rounded-full"
                     >
                       <Icon />
                       <span>{label}</span>
@@ -149,7 +150,12 @@ export function AppShell({
           <span className="flex-1 font-heading text-sm font-medium tracking-tight">
             {current?.label ?? ""}
           </span>
-          <ThemeToggle />
+          <AnimatedThemeToggler
+            aria-label="Toggle theme"
+            theme={resolvedTheme === "dark" ? "dark" : "light"}
+            onThemeChange={handleThemeChange}
+            className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-sidebar-accent hover:text-foreground [&_svg]:size-4"
+          />
         </header>
         <div className="flex-1 overflow-auto p-6">{children}</div>
       </SidebarInset>
