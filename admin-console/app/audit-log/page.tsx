@@ -98,7 +98,7 @@ function AuditLog() {
               </TableRow>
             )}
             {rows.map((r) => (
-              <TableRow key={r.id}>
+              <TableRow key={r.id} className="animate-in fade-in slide-in-from-bottom-1 duration-300">
                 <TableCell className="font-mono text-xs whitespace-nowrap text-muted-foreground">
                   {new Date(r.createdAt).toLocaleString()}
                 </TableCell>

@@ -176,7 +176,7 @@ function BypassNumbers() {
               </TableRow>
             )}
             {entries.map((e) => (
-              <TableRow key={e.id}>
+              <TableRow key={e.id} className="animate-in fade-in slide-in-from-bottom-1 duration-300">
                 <TableCell className="font-mono text-sm">{e.phone}</TableCell>
                 <TableCell className="font-mono text-sm">{e.code}</TableCell>
                 <TableCell>
