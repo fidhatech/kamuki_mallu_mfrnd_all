@@ -34,6 +34,7 @@ const makeCreator = async ({
   access = {},
   availability = {},
   pricing = {},
+  timeSlots = [],
 } = {}) => {
   const user = await provisionUser({
     phone: uniquePhone(),
@@ -53,6 +54,7 @@ const makeCreator = async ({
       "pricing.videoPerMinute": pricing.videoPerMinute ?? RATE,
       "pricing.chatPerMinute": pricing.chatPerMinute ?? RATE,
       "pricing.subscriptionWeekly": pricing.subscriptionWeekly ?? 100,
+      "pricing.timeSlots": timeSlots,
     },
     { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
   );
@@ -541,5 +543,43 @@ describe("canAccess — input validation", () => {
     await expect(
       canAccess({ userId: creator._id, creatorId: creator._id, feature: "audio" })
     ).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe("canAccess — time-slot pricing", () => {
+  // Built off the real current time rather than a mocked clock — mongodb-memory-server's
+  // driver relies on real timers internally, and jest.useFakeTimers() hangs every DB call.
+  // A 2-minute window around "now" gives ample slack for a millisecond-scale DB round trip.
+  const currentMinuteOfDay = () => {
+    const now = new Date();
+    return now.getUTCHours() * 60 + now.getUTCMinutes();
+  };
+
+  it("uses the slot rate during a window that covers the current time", async () => {
+    const minuteOfDay = currentMinuteOfDay();
+    const creator = await makeCreator({
+      pricing: { videoPerMinute: 10 },
+      timeSlots: [
+        { startMinute: minuteOfDay, endMinute: Math.min(minuteOfDay + 2, 1440), videoPerMinute: 25 },
+      ],
+    });
+    const user = await makeUser({ balance: 100 });
+
+    const verdict = await canAccess({ userId: user._id, creatorId: creator._id, feature: "video" });
+    expect(verdict.rate).toBe(25);
+  });
+
+  it("falls back to the base rate when no slot covers the current time", async () => {
+    const minuteOfDay = currentMinuteOfDay();
+    // Place the slot in whichever half of the day does NOT contain "now".
+    const [startMinute, endMinute] = minuteOfDay < 720 ? [720, 1440] : [0, 720];
+    const creator = await makeCreator({
+      pricing: { videoPerMinute: 10 },
+      timeSlots: [{ startMinute, endMinute, videoPerMinute: 25 }],
+    });
+    const user = await makeUser({ balance: 100 });
+
+    const verdict = await canAccess({ userId: user._id, creatorId: creator._id, feature: "video" });
+    expect(verdict.rate).toBe(10);
   });
 });

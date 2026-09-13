@@ -3,6 +3,7 @@ import ServiceProviderProfile from "../models/ServiceProviderProfile.js";
 import Subscription from "../models/Subscription.js";
 import Block from "../models/Block.js";
 import Wallet from "../models/Wallet.js";
+import { resolveRate } from "./pricingScheduleService.js";
 import { AppError } from "../utils/AppError.js";
 import { requireObjectId } from "../utils/objectId.js";
 
@@ -113,7 +114,7 @@ export const canAccess = async ({ userId, creatorId, feature }) => {
     return deny("creator_unavailable");
   }
 
-  const rate = config.rateField ? profile.pricing[config.rateField] : null;
+  const rate = config.rateField ? resolveRate(profile, config.rateField) : null;
   const subscription = await findActiveSubscription(userId, creatorId);
 
   // 4. The creator gated this feature behind a subscription.
