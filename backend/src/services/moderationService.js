@@ -25,6 +25,9 @@ import { requireObjectId } from "../utils/objectId.js";
 const CREATOR_STATES = ["approved", "rejected", "pending", "unverified"];
 const CONTENT_STATES = ["approved", "rejected", "pending"];
 
+// A literal `.`, `(`, etc. in a search term must not be treated as regex syntax.
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /**
  * A takedown hides the media attached to what was taken down, and a restore brings it back.
  * Media is created `approved`, so this only ever runs to undo or redo a takedown.
@@ -69,17 +72,26 @@ const serializeCreator = (profile, user) => ({
   updatedAt: profile.updatedAt ?? null,
 });
 
-/** Every creator, newest activity first. `state` narrows it — e.g. `rejected` for takedowns. */
-export const listCreators = async ({ cursor, limit, state } = {}) => {
+/** Every creator, newest activity first. `state` narrows it — e.g. `rejected` for takedowns.
+ * `q` matches `displayName` only when it can be resolved without a second collection scan —
+ * name/phone matching would require a $lookup join since `phone` lives on `User`, not
+ * `ServiceProviderProfile`, and that's out of scope here. `category`/`language` are
+ * exact-match against the already-indexed array fields. */
+export const listCreators = async ({ cursor, limit, state, q, category, language } = {}) => {
   if (state !== undefined && !CREATOR_STATES.includes(state)) {
     throw new AppError(400, `state must be one of: ${CREATOR_STATES.join(", ")}`);
   }
 
-  const page = await paginate(
-    ServiceProviderProfile,
-    state ? { "verification.state": state } : {},
-    { cursor, limit: parseLimit(limit), sortField: "updatedAt" }
-  );
+  const filter = state ? { "verification.state": state } : {};
+  if (q) filter.displayName = { $regex: escapeRegex(q), $options: "i" };
+  if (category) filter.categories = category;
+  if (language) filter.languages = language;
+
+  const page = await paginate(ServiceProviderProfile, filter, {
+    cursor,
+    limit: parseLimit(limit),
+    sortField: "updatedAt",
+  });
 
   const users = await User.find({ _id: { $in: page.rows.map((p) => p.userId) } });
   const userById = new Map(users.map((u) => [u._id.toString(), u]));

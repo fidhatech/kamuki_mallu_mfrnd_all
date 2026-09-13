@@ -31,8 +31,8 @@ export const getQuickStatus = (creatorId) => {
  * WalletTransaction aggregate for the whole page, matching how listCreators itself batches
  * the User lookup.
  */
-export const listCreatorsEnriched = async ({ cursor, limit, state } = {}) => {
-  const page = await listCreatorsBase({ cursor, limit, state });
+export const listCreatorsEnriched = async ({ cursor, limit, state, q, category, language } = {}) => {
+  const page = await listCreatorsBase({ cursor, limit, state, q, category, language });
   if (page.creators.length === 0) return page;
 
   const ids = page.creators.map((c) => c.userId);

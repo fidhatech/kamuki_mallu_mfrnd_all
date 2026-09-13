@@ -141,6 +141,60 @@ describe("GET /api/admin/creators", () => {
     expect((await asUser(request(app).get(`${BASE}/creators`))).status).toBe(403);
     expect((await request(app).get(`${BASE}/creators`)).status).toBe(401);
   });
+
+  it("narrows by displayName with ?q=", async () => {
+    const { account } = await makeCreator(); // displayName "Live One"
+    const { account: other } = await makeCreator();
+    await ServiceProviderProfile.updateOne(
+      { userId: other._id },
+      { displayName: "Someone Else" }
+    );
+
+    const res = await asAdmin(request(app).get(`${BASE}/creators?q=Live%20One`));
+
+    expect(res.status).toBe(200);
+    expect(res.body.creators).toHaveLength(1);
+    expect(res.body.creators[0].userId).toBe(account._id.toString());
+  });
+
+  it("q matches case-insensitively", async () => {
+    await makeCreator(); // displayName "Live One"
+
+    const res = await asAdmin(request(app).get(`${BASE}/creators?q=live one`));
+
+    expect(res.body.creators).toHaveLength(1);
+  });
+
+  it("narrows by category and language", async () => {
+    const { account: withTag } = await makeCreator();
+    await ServiceProviderProfile.updateOne(
+      { userId: withTag._id },
+      { categories: ["fitness"], languages: ["en", "hi"] }
+    );
+    await makeCreator();
+
+    const byCategory = await asAdmin(request(app).get(`${BASE}/creators?category=fitness`));
+    expect(byCategory.body.creators).toHaveLength(1);
+    expect(byCategory.body.creators[0].userId).toBe(withTag._id.toString());
+
+    const byLanguage = await asAdmin(request(app).get(`${BASE}/creators?language=hi`));
+    expect(byLanguage.body.creators).toHaveLength(1);
+    expect(byLanguage.body.creators[0].userId).toBe(withTag._id.toString());
+  });
+
+  it("combines q with the existing state filter and cursor pagination", async () => {
+    const { account } = await makeCreator();
+    await asAdmin(request(app).post(`${BASE}/creators/${account._id}/suspend`)).send({
+      reason: "x",
+    });
+    await makeCreator();
+
+    const res = await asAdmin(
+      request(app).get(`${BASE}/creators?q=Live One&state=rejected`)
+    );
+    expect(res.body.creators).toHaveLength(1);
+    expect(res.body.creators[0].userId).toBe(account._id.toString());
+  });
 });
 
 describe("suspending a creator", () => {

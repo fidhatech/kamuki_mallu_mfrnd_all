@@ -169,8 +169,8 @@ export const listAuditLogs = async (req, res) => {
 // ── Admin moderation: reactive takedown, not a pre-publication gate ──────────
 
 export const getCreators = async (req, res) => {
-  const { cursor, limit, state } = req.query;
-  res.status(200).json(await listCreatorsEnriched({ cursor, limit, state }));
+  const { cursor, limit, state, q, category, language } = req.query;
+  res.status(200).json(await listCreatorsEnriched({ cursor, limit, state, q, category, language }));
 };
 
 export const getCreatorDetailHandler = async (req, res) => {

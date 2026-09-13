@@ -217,6 +217,16 @@ router.get("/audit-logs", listAuditLogs);
  *         name: state
  *         schema: { type: string, enum: [approved, rejected, pending, unverified] }
  *       - in: query
+ *         name: q
+ *         schema: { type: string }
+ *         description: Case-insensitive match against the creator's display name.
+ *       - in: query
+ *         name: category
+ *         schema: { type: string }
+ *       - in: query
+ *         name: language
+ *         schema: { type: string }
+ *       - in: query
  *         name: cursor
  *         schema: { type: string }
  *       - in: query
