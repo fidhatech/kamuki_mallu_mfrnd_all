@@ -1,21 +1,70 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { AuthGate } from "../components/AuthGate";
-import { getUser } from "../lib/session";
-import type { SessionUser } from "../lib/types";
+import { useCallback, useEffect, useState } from "react";
+import { AuthedShell } from "../components/AuthedShell";
+import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
+import { Skeleton } from "../components/ui/skeleton";
+import { api } from "../lib/api";
+import type { PlatformStats } from "../lib/types";
 
-export default function Home() {
-  const [user, setUser] = useState<SessionUser | null>(null);
-  const [ready, setReady] = useState(false);
+const STAT_TILES: { key: string; label: string; read: (s: PlatformStats) => number }[] = [
+  { key: "users", label: "Users", read: (s) => s.users },
+  { key: "creators", label: "Creators", read: (s) => s.creators },
+  { key: "live", label: "Live", read: (s) => s.liveCreators },
+  { key: "suspended", label: "Suspended", read: (s) => s.suspendedCreators },
+  { key: "posts", label: "Posts", read: (s) => s.content.total },
+  { key: "takenDown", label: "Taken down", read: (s) => s.content.takenDown },
+  { key: "activeSubs", label: "Active subscriptions", read: (s) => s.activeSubscriptions },
+  { key: "chatSessions", label: "Chat sessions", read: (s) => s.chatSessions },
+  { key: "credits", label: "Credits in circulation", read: (s) => s.creditsInCirculation },
+  { key: "earnCalls", label: "Earned · calls", read: (s) => s.creatorEarnings.calls },
+  { key: "earnChat", label: "Earned · chat", read: (s) => s.creatorEarnings.chat },
+  { key: "earnContent", label: "Earned · content", read: (s) => s.creatorEarnings.content },
+];
+
+function Dashboard() {
+  const [stats, setStats] = useState<PlatformStats | null>(null);
+
+  const load = useCallback(async () => {
+    const res = await api.stats();
+    if (res.ok && res.data) setStats(res.data);
+  }, []);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setUser(getUser());
-    setReady(true);
-  }, []);
+    load();
+    const t = setInterval(load, 8000);
+    return () => clearInterval(t);
+  }, [load]);
 
-  if (!ready) return null;
-  if (!user) return <AuthGate onAuthed={setUser} />;
-  return <main className="p-8">Signed in as {user.name}. Dashboard comes in Task 6.</main>;
+  return (
+    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+      {STAT_TILES.map((tile) => (
+        <Card key={tile.key} size="sm">
+          <CardHeader>
+            <CardTitle className="text-xs font-normal tracking-wide text-muted-foreground uppercase">
+              {tile.label}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {stats ? (
+              <span className="font-mono text-2xl font-semibold tabular-nums">
+                {tile.read(stats).toLocaleString()}
+              </span>
+            ) : (
+              <Skeleton className="h-8 w-20" />
+            )}
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+export default function Home() {
+  return (
+    <AuthedShell>
+      <Dashboard />
+    </AuthedShell>
+  );
 }

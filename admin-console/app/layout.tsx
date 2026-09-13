@@ -5,6 +5,7 @@ import {
   IBM_Plex_Sans_Condensed,
 } from "next/font/google";
 import "./globals.css";
+import { Toaster } from "../components/ui/sonner";
 
 // Three roles from one superfamily, so the console speaks with one voice:
 //   Plex Sans           — body and every control
@@ -46,7 +47,10 @@ export default function RootLayout({
       lang="en"
       className={`${plexSans.variable} ${plexSansCondensed.variable} ${plexMono.variable} h-full`}
     >
-      <body className="min-h-full">{children}</body>
+      <body className="min-h-full">
+        {children}
+        <Toaster />
+      </body>
     </html>
   );
 }
