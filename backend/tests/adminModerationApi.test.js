@@ -378,6 +378,31 @@ describe("content takedown and restore", () => {
       ).status
     ).toBe(404);
   });
+
+  it("narrows by caption with ?q= and by visibility", async () => {
+    const { account } = await makeCreator();
+    const media = await makeMedia(account._id, "content");
+    const matching = await Content.create({
+      creatorId: account._id,
+      mediaIds: [media._id],
+      caption: "sunset beach vibes",
+      visibility: "subscribers",
+    });
+    await Content.create({
+      creatorId: account._id,
+      mediaIds: [media._id],
+      caption: "unrelated post",
+      visibility: "public",
+    });
+
+    const byQ = await asAdmin(request(app).get(`${BASE}/content?q=beach`));
+    expect(byQ.body.content).toHaveLength(1);
+    expect(byQ.body.content[0].id).toBe(matching._id.toString());
+
+    const byVisibility = await asAdmin(request(app).get(`${BASE}/content?visibility=subscribers`));
+    expect(byVisibility.body.content).toHaveLength(1);
+    expect(byVisibility.body.content[0].id).toBe(matching._id.toString());
+  });
 });
 
 describe("GET /api/admin/stats", () => {

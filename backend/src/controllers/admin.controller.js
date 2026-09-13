@@ -190,8 +190,8 @@ export const postRestoreCreator = async (req, res) => {
 };
 
 export const getContent = async (req, res) => {
-  const { cursor, limit, state } = req.query;
-  res.status(200).json(await listContent({ cursor, limit, state }));
+  const { cursor, limit, state, q, visibility } = req.query;
+  res.status(200).json(await listContent({ cursor, limit, state, q, visibility }));
 };
 
 export const postTakedownContent = async (req, res) => {

@@ -542,6 +542,13 @@ router.post("/creators/:id/restore", postRestoreCreator);
  *         name: state
  *         schema: { type: string, enum: [approved, rejected, pending] }
  *       - in: query
+ *         name: q
+ *         schema: { type: string }
+ *         description: Case-insensitive match against the post's caption.
+ *       - in: query
+ *         name: visibility
+ *         schema: { type: string, enum: [public, subscribers, paid] }
+ *       - in: query
  *         name: cursor
  *         schema: { type: string }
  *       - in: query
