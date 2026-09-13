@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button } from "./ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "./ui/card";
+import { DotPattern } from "./ui/dot-pattern";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { api } from "../lib/api";
@@ -42,8 +43,9 @@ export function AuthGate({ onAuthed }: { onAuthed: (user: SessionUser) => void }
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-6">
-      <div className="w-full max-w-[25rem] pb-[6vh]">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden p-6">
+      <DotPattern className="absolute inset-0 fill-foreground/[0.06] [mask-image:radial-gradient(600px_circle_at_center,white,transparent)]" />
+      <div className="relative w-full max-w-[25rem] pb-[6vh]">
         <Card className="w-full gap-0 p-0 [--card-spacing:--spacing(5)]">
           <div className="flex items-baseline justify-between gap-4 bg-primary px-(--card-spacing) py-4 text-primary-foreground dark:border-b dark:bg-background dark:text-foreground">
             <span className="font-heading text-lg leading-none font-semibold tracking-tight">
