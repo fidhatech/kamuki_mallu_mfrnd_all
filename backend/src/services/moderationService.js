@@ -165,8 +165,20 @@ const runBulk = async (ids, action) => {
   return { succeeded, failed };
 };
 
-export const bulkSuspendCreators = (adminId, ids, { reason } = {}) =>
-  runBulk(ids, (id) => suspendCreator(adminId, id, { reason }));
+// A missing reason is a caller error, not a per-item outcome — validated once, up front, so
+// bulk-suspend and bulk-takedown 400 identically instead of one escaping runBulk's per-item
+// Promise.allSettled by accident of suspendCreator being sync while takedownContent is async
+// (whose validation throw would otherwise land in `failed` with a 200, not a 400).
+const requireBulkReason = (reason) => {
+  if (!reason || typeof reason !== "string" || reason.trim().length === 0) {
+    throw new AppError(400, "a reason is required");
+  }
+};
+
+export const bulkSuspendCreators = (adminId, ids, { reason } = {}) => {
+  requireBulkReason(reason);
+  return runBulk(ids, (id) => suspendCreator(adminId, id, { reason }));
+};
 
 export const bulkRestoreCreators = (adminId, ids) =>
   runBulk(ids, (id) => restoreCreator(adminId, id));
@@ -250,8 +262,10 @@ export const takedownContent = async (contentId, { reason } = {}) => {
 /** Put a post back. */
 export const restoreContent = (contentId) => setContentState(contentId, "approved");
 
-export const bulkTakedownContent = (ids, { reason } = {}) =>
-  runBulk(ids, (id) => takedownContent(id, { reason }));
+export const bulkTakedownContent = (ids, { reason } = {}) => {
+  requireBulkReason(reason);
+  return runBulk(ids, (id) => takedownContent(id, { reason }));
+};
 
 export const bulkRestoreContent = (ids) => runBulk(ids, (id) => restoreContent(id));
 

@@ -197,6 +197,17 @@ describe("POST /api/admin/content/bulk-takedown", () => {
     expect(res.body.succeeded).toEqual([a._id.toString()]);
     expect(res.body.failed).toHaveLength(1);
   });
+
+  it("400s a missing reason instead of reporting every item as failed", async () => {
+    const { account } = await makeCreator();
+    const a = await makePost(account._id);
+
+    const res = await asAdmin(request(app).post(`${BASE}/content/bulk-takedown`)).send({
+      ids: [a._id.toString()],
+    });
+
+    expect(res.status).toBe(400);
+  });
 });
 
 describe("POST /api/admin/content/bulk-restore", () => {
