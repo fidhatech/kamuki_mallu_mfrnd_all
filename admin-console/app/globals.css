@@ -79,9 +79,8 @@
 :root {
     color-scheme: light;
 
-    --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
-    --font-heading: var(--font-plex-sans-condensed), var(--font-plex-sans),
-        ui-sans-serif, system-ui, sans-serif;
+    --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+    --font-heading: var(--font-geist), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
     --font-mono: var(--font-plex-mono), ui-monospace, "SFMono-Regular", monospace;
 
     --background: oklch(0.968 0.005 250);
@@ -179,6 +178,10 @@
     }
   body {
     @apply bg-background text-foreground;
+    /* DESIGN.md's documented Inter OpenType character variants: cv05 (alternate "g"),
+     * cv11 (alternate "0"), ss03 (stylistic set). This is the one piece of DESIGN.md that
+     * ports over completely unchanged. */
+    font-feature-settings: "cv05", "cv11", "ss03";
     }
   html {
     @apply font-sans;

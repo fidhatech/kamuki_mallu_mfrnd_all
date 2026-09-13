@@ -1,30 +1,28 @@
 import type { Metadata } from "next";
-import {
-  IBM_Plex_Mono,
-  IBM_Plex_Sans,
-  IBM_Plex_Sans_Condensed,
-} from "next/font/google";
+import { Geist, IBM_Plex_Mono, Inter } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "next-themes";
 import { Toaster } from "../components/ui/sonner";
 
-// Three roles from one superfamily, so the console speaks with one voice:
-//   Plex Sans           — body and every control
-//   Plex Sans Condensed — headings, for signage authority at small sizes
-//   Plex Mono           — machine values only: hosts, IDs, credits, timestamps
+// Pivoted from the IBM Plex superfamily toward DESIGN.md's own voice — Geist is DESIGN.md's
+// own documented open-source substitute for GT Walsheim Medium (the marketing site's display
+// face), scaled down for dashboard sizes rather than 110px poster type. Inter Variable is
+// DESIGN.md's body face, ported unchanged (it's the one piece of DESIGN.md that's brand-
+// independent). Plex Mono stays: it was never a DESIGN.md concern, just this console's own
+// choice for machine values (hosts, IDs, credits, timestamps).
 // globals.css wires these onto --font-sans / --font-heading / --font-mono.
 
-const plexSans = IBM_Plex_Sans({
-  variable: "--font-plex-sans",
+const geist = Geist({
+  variable: "--font-geist",
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  weight: ["500", "600"],
   display: "swap",
 });
 
-const plexSansCondensed = IBM_Plex_Sans_Condensed({
-  variable: "--font-plex-sans-condensed",
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin"],
-  weight: ["600"],
+  weight: ["400", "500"],
   display: "swap",
 });
 
@@ -47,7 +45,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${plexSans.variable} ${plexSansCondensed.variable} ${plexMono.variable} h-full`}
+      className={`${geist.variable} ${inter.variable} ${plexMono.variable} h-full`}
     >
       <body className="min-h-full">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
