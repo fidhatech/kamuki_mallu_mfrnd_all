@@ -196,3 +196,35 @@ export interface AuditLogRow {
   ip: string | null;
   createdAt: string;
 }
+
+/* ---------- Bulk actions ---------- */
+
+export interface BulkResult {
+  succeeded: string[];
+  failed: { id: string; error: string }[];
+}
+
+/* ---------- Analytics ---------- */
+
+export type AnalyticsRange = "7d" | "30d" | "90d";
+
+export interface EarningsDayPoint {
+  date: string;
+  calls: number;
+  chat: number;
+  content: number;
+  subscriptions: number;
+}
+
+export interface ActivityDayPoint {
+  date: string;
+  calls: number;
+  chatSessions: number;
+  signups: number;
+}
+
+export interface AnalyticsResponse {
+  range: AnalyticsRange;
+  earnings: EarningsDayPoint[];
+  activity: ActivityDayPoint[];
+}

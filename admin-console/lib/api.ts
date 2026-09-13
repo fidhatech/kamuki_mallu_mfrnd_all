@@ -2,7 +2,10 @@ import { getBaseUrl, getToken } from "./session";
 import type {
   AdminContent,
   AdminCreator,
+  AnalyticsRange,
+  AnalyticsResponse,
   AuditLogRow,
+  BulkResult,
   BypassNumber,
   CreatorDetail,
   CreatorProfile,
@@ -83,9 +86,25 @@ export const api = {
 
   /* ───────────── Admin: creators ───────────── */
 
-  adminCreators: (p: { cursor?: Cursor; limit?: number; state?: string } = {}) =>
+  adminCreators: (
+    p: {
+      cursor?: Cursor;
+      limit?: number;
+      state?: string;
+      q?: string;
+      category?: string;
+      language?: string;
+    } = {},
+  ) =>
     request<{ creators: AdminCreator[]; nextCursor: Cursor }>(
-      `/api/admin/creators${qs({ cursor: p.cursor, limit: p.limit, state: p.state })}`,
+      `/api/admin/creators${qs({
+        cursor: p.cursor,
+        limit: p.limit,
+        state: p.state,
+        q: p.q,
+        category: p.category,
+        language: p.language,
+      })}`,
     ),
 
   adminCreatorDetail: (id: string) => request<CreatorDetail>(`/api/admin/creators/${id}`),
@@ -101,6 +120,18 @@ export const api = {
 
   restoreCreator: (id: string) =>
     request<CreatorSummary>(`/api/admin/creators/${id}/restore`, { method: "POST" }),
+
+  bulkSuspendCreators: (ids: string[], reason: string) =>
+    request<BulkResult>(`/api/admin/creators/bulk-suspend`, {
+      method: "POST",
+      body: JSON.stringify({ ids, reason }),
+    }),
+
+  bulkRestoreCreators: (ids: string[]) =>
+    request<BulkResult>(`/api/admin/creators/bulk-restore`, {
+      method: "POST",
+      body: JSON.stringify({ ids }),
+    }),
 
   overrideCreatorPricing: (
     id: string,
@@ -131,9 +162,17 @@ export const api = {
 
   /* ───────────── Admin: content ───────────── */
 
-  adminContent: (p: { cursor?: Cursor; limit?: number; state?: string } = {}) =>
+  adminContent: (
+    p: { cursor?: Cursor; limit?: number; state?: string; q?: string; visibility?: string } = {},
+  ) =>
     request<{ content: AdminContent[]; nextCursor: Cursor }>(
-      `/api/admin/content${qs({ cursor: p.cursor, limit: p.limit, state: p.state })}`,
+      `/api/admin/content${qs({
+        cursor: p.cursor,
+        limit: p.limit,
+        state: p.state,
+        q: p.q,
+        visibility: p.visibility,
+      })}`,
     ),
 
   takedownContent: (id: string, reason: string) =>
@@ -145,9 +184,24 @@ export const api = {
   restoreContent: (id: string) =>
     request<AdminContent>(`/api/admin/content/${id}/restore`, { method: "POST" }),
 
+  bulkTakedownContent: (ids: string[], reason: string) =>
+    request<BulkResult>(`/api/admin/content/bulk-takedown`, {
+      method: "POST",
+      body: JSON.stringify({ ids, reason }),
+    }),
+
+  bulkRestoreContent: (ids: string[]) =>
+    request<BulkResult>(`/api/admin/content/bulk-restore`, {
+      method: "POST",
+      body: JSON.stringify({ ids }),
+    }),
+
   /* ───────────── Admin: stats ───────────── */
 
   stats: () => request<PlatformStats>("/api/admin/stats"),
+
+  analytics: (range?: AnalyticsRange) =>
+    request<AnalyticsResponse>(`/api/admin/analytics${qs({ range })}`),
 
   /* ───────────── Admin: bypass numbers ───────────── */
 
