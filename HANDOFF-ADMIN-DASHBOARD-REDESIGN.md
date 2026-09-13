@@ -1,17 +1,20 @@
 # Handoff — admin-console redesign + time-sensitive pricing
 
 Last updated: 2026-09-13 (supersedes the prior version of this file — that task is done).
+This file is meant to be read cold, in a fresh session with no prior context.
 
 ## What shipped this session
 
 Three things, all implemented directly (no subagent dispatch, per the user's preference —
-see the `feedback-avoid-subagents` memory), tested, and committed on `main` as 22 commits
-between `024cc6b` and `a7713eb` (`git log --oneline 024cc6b..HEAD`):
+see the `feedback-avoid-subagents` memory), tested, and committed on `main` as 25 commits
+between `024cc6b` and `4e60750` (`git log --oneline 024cc6b..HEAD`).
 
 1. **Admin console visual revamp** — full pivot from the "Station" palette toward
    `.claude/DESIGN.md`'s dark-canvas-first voice, applied across every page, plus curated
-   Magic UI components (`number-ticker`, `magic-card`, `border-beam`, `animated-list`,
-   `blur-fade` scope narrowed — see below, `animated-theme-toggler`, `dot-pattern`).
+   Magic UI components: `number-ticker`, `magic-card`, `border-beam`, `animated-list`,
+   `animated-theme-toggler`, `dot-pattern`. (`blur-fade` was installed but never used — it
+   renders a `motion.div`, which can't validly wrap a `<tr>`, so table-row mount-in uses plain
+   `tw-animate-css` utility classes instead; the unused file was removed.)
 2. **Search, structured filters, bulk actions, and analytics** on the admin creators/content
    lists and dashboard — new backend endpoints plus the console UI wired to them.
 3. **Time-sensitive creator pricing** (a separate client request that came in mid-session) —
@@ -100,5 +103,17 @@ started inside vs. outside the slot window bills at the right rate.
 
 ## Current git state
 
-HEAD at the time of this handoff: `a7713eb`. Everything above is merged to `main` (this
-project's standing preference is to work directly on `main`, no worktree/PR).
+HEAD at the time of this handoff: `4e60750`. Everything above is merged to `main` (this
+project's standing preference is to work directly on `main`, no worktree/PR). Working tree is
+clean except three untracked files noted above under Housekeeping — leave those alone unless
+you've confirmed with the user what they are.
+
+## If you're starting fresh from here
+
+1. Read this file fully, then skim the specs/plans linked above if you need the "why", not
+   just the "what".
+2. Do the manual visual check under "Not verified" above first — it's the single highest-value
+   next step, since nothing in this handoff confirms the redesign actually looks right.
+3. Don't re-run `npm test` / `npm run build` expecting failures — everything was green as of
+   `4e60750`. If something fails now, that's new information (uncommitted local changes,
+   environment drift), not a known issue from this handoff.
