@@ -6,10 +6,15 @@ import { AppError } from "../utils/AppError.js";
 import {
   suspendCreator,
   restoreCreator,
+  bulkSuspendCreators,
+  bulkRestoreCreators,
   listContent,
   takedownContent,
   restoreContent,
+  bulkTakedownContent,
+  bulkRestoreContent,
   getPlatformStats,
+  getAnalytics,
 } from "../services/moderationService.js";
 import { listCreatorsEnriched, getCreatorDetail, getLiveStatus } from "../services/adminInsightsService.js";
 import {
@@ -189,6 +194,30 @@ export const postRestoreCreator = async (req, res) => {
   res.status(200).json(await restoreCreator(req.user.id, req.params.id));
 };
 
+export const postBulkSuspendCreators = async (req, res) => {
+  const { ids, reason } = req.body;
+  const result = await bulkSuspendCreators(req.user.id, ids, { reason });
+  await audit({
+    action: "admin_bulk_suspend_creator",
+    actorId: req.user.id,
+    meta: { ids, ...result, reason },
+    ip: clientIp(req),
+  });
+  res.status(200).json(result);
+};
+
+export const postBulkRestoreCreators = async (req, res) => {
+  const { ids } = req.body;
+  const result = await bulkRestoreCreators(req.user.id, ids);
+  await audit({
+    action: "admin_bulk_restore_creator",
+    actorId: req.user.id,
+    meta: { ids, ...result },
+    ip: clientIp(req),
+  });
+  res.status(200).json(result);
+};
+
 export const getContent = async (req, res) => {
   const { cursor, limit, state, q, visibility } = req.query;
   res.status(200).json(await listContent({ cursor, limit, state, q, visibility }));
@@ -202,8 +231,36 @@ export const postRestoreContent = async (req, res) => {
   res.status(200).json(await restoreContent(req.params.id));
 };
 
+export const postBulkTakedownContent = async (req, res) => {
+  const { ids, reason } = req.body;
+  const result = await bulkTakedownContent(ids, { reason });
+  await audit({
+    action: "admin_bulk_takedown_content",
+    actorId: req.user.id,
+    meta: { ids, ...result, reason },
+    ip: clientIp(req),
+  });
+  res.status(200).json(result);
+};
+
+export const postBulkRestoreContent = async (req, res) => {
+  const { ids } = req.body;
+  const result = await bulkRestoreContent(ids);
+  await audit({
+    action: "admin_bulk_restore_content",
+    actorId: req.user.id,
+    meta: { ids, ...result },
+    ip: clientIp(req),
+  });
+  res.status(200).json(result);
+};
+
 export const getStats = async (req, res) => {
   res.status(200).json(await getPlatformStats());
+};
+
+export const getAnalyticsHandler = async (req, res) => {
+  res.status(200).json(await getAnalytics({ range: req.query.range }));
 };
 
 const auditOverride = (req, section) =>

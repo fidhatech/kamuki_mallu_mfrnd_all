@@ -10,10 +10,15 @@ import {
   getCreatorLiveStatus,
   postSuspendCreator,
   postRestoreCreator,
+  postBulkSuspendCreators,
+  postBulkRestoreCreators,
   getContent,
   postTakedownContent,
   postRestoreContent,
+  postBulkTakedownContent,
+  postBulkRestoreContent,
   getStats,
+  getAnalyticsHandler,
   patchCreatorPricing,
   patchCreatorAccess,
   patchCreatorAvailability,
@@ -530,6 +535,62 @@ router.post("/creators/:id/restore", postRestoreCreator);
 
 /**
  * @swagger
+ * /api/admin/creators/bulk-suspend:
+ *   post:
+ *     summary: Suspend many creators in one call
+ *     description: >
+ *       Runs the same suspend path as `/creators/{id}/suspend` once per id. A bad id in the
+ *       batch does not fail the others — check `failed` in the response.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [ids, reason]
+ *             properties:
+ *               ids: { type: array, items: { type: string } }
+ *               reason: { type: string }
+ *     responses:
+ *       200:
+ *         description: "{ succeeded: string[], failed: { id, error }[] }"
+ *       400:
+ *         description: Missing/empty ids, or missing reason.
+ *       403:
+ *         description: Caller is not an admin.
+ */
+router.post("/creators/bulk-suspend", postBulkSuspendCreators);
+
+/**
+ * @swagger
+ * /api/admin/creators/bulk-restore:
+ *   post:
+ *     summary: Restore many creators in one call
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [ids]
+ *             properties:
+ *               ids: { type: array, items: { type: string } }
+ *     responses:
+ *       200:
+ *         description: "{ succeeded: string[], failed: { id, error }[] }"
+ *       400:
+ *         description: Missing/empty ids.
+ *       403:
+ *         description: Caller is not an admin.
+ */
+router.post("/creators/bulk-restore", postBulkRestoreCreators);
+
+/**
+ * @swagger
  * /api/admin/content:
  *   get:
  *     summary: Every post, for takedown review
@@ -635,6 +696,62 @@ router.post("/content/:id/restore", postRestoreContent);
 
 /**
  * @swagger
+ * /api/admin/content/bulk-takedown:
+ *   post:
+ *     summary: Take down many posts in one call
+ *     description: >
+ *       Runs the same takedown path as `/content/{id}/takedown` once per id. A bad id in the
+ *       batch does not fail the others — check `failed` in the response.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [ids, reason]
+ *             properties:
+ *               ids: { type: array, items: { type: string } }
+ *               reason: { type: string }
+ *     responses:
+ *       200:
+ *         description: "{ succeeded: string[], failed: { id, error }[] }"
+ *       400:
+ *         description: Missing/empty ids, or missing reason.
+ *       403:
+ *         description: Caller is not an admin.
+ */
+router.post("/content/bulk-takedown", postBulkTakedownContent);
+
+/**
+ * @swagger
+ * /api/admin/content/bulk-restore:
+ *   post:
+ *     summary: Restore many posts in one call
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [ids]
+ *             properties:
+ *               ids: { type: array, items: { type: string } }
+ *     responses:
+ *       200:
+ *         description: "{ succeeded: string[], failed: { id, error }[] }"
+ *       400:
+ *         description: Missing/empty ids.
+ *       403:
+ *         description: Caller is not an admin.
+ */
+router.post("/content/bulk-restore", postBulkRestoreContent);
+
+/**
+ * @swagger
  * /api/admin/stats:
  *   get:
  *     summary: Platform totals
@@ -653,5 +770,31 @@ router.post("/content/:id/restore", postRestoreContent);
  *         description: Caller is not an admin.
  */
 router.get("/stats", getStats);
+
+/**
+ * @swagger
+ * /api/admin/analytics:
+ *   get:
+ *     summary: Earnings and activity time-series for the dashboard's Trends section
+ *     description: >
+ *       One row per day over the requested range, zero-filled for days with no activity.
+ *       `earnings` sums the same four `*_credit` wallet-transaction types `GET /stats` already
+ *       totals platform-wide, bucketed by day. `activity` buckets call count, chat-session
+ *       count, and non-admin signups by day.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: query
+ *         name: range
+ *         schema: { type: string, enum: [7d, 30d, 90d], default: 30d }
+ *     responses:
+ *       200:
+ *         description: "{ range, earnings: [...], activity: [...] }"
+ *       400:
+ *         description: Unknown range.
+ *       403:
+ *         description: Caller is not an admin.
+ */
+router.get("/analytics", getAnalyticsHandler);
 
 export default router;

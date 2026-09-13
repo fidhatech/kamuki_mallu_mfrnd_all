@@ -147,6 +147,30 @@ export const suspendCreator = (adminId, creatorId, { reason } = {}) => {
 export const restoreCreator = (adminId, creatorId) =>
   setCreatorState(adminId, creatorId, "approved");
 
+/**
+ * Run one action per id via Promise.allSettled — a bad id in a batch must not fail the whole
+ * batch, and the caller needs to see exactly which ids succeeded.
+ */
+const runBulk = async (ids, action) => {
+  if (!Array.isArray(ids) || ids.length === 0) {
+    throw new AppError(400, "ids must be a non-empty array");
+  }
+  const results = await Promise.allSettled(ids.map((id) => action(id)));
+  const succeeded = [];
+  const failed = [];
+  results.forEach((r, i) => {
+    if (r.status === "fulfilled") succeeded.push(ids[i]);
+    else failed.push({ id: ids[i], error: r.reason?.message ?? "failed" });
+  });
+  return { succeeded, failed };
+};
+
+export const bulkSuspendCreators = (adminId, ids, { reason } = {}) =>
+  runBulk(ids, (id) => suspendCreator(adminId, id, { reason }));
+
+export const bulkRestoreCreators = (adminId, ids) =>
+  runBulk(ids, (id) => restoreCreator(adminId, id));
+
 const recountCreatorContent = async (creatorId) => {
   const contentCount = await Content.countDocuments({
     creatorId,
@@ -225,6 +249,84 @@ export const takedownContent = async (contentId, { reason } = {}) => {
 
 /** Put a post back. */
 export const restoreContent = (contentId) => setContentState(contentId, "approved");
+
+export const bulkTakedownContent = (ids, { reason } = {}) =>
+  runBulk(ids, (id) => takedownContent(id, { reason }));
+
+export const bulkRestoreContent = (ids) => runBulk(ids, (id) => restoreContent(id));
+
+const RANGE_DAYS = { "7d": 7, "30d": 30, "90d": 90 };
+const EARNING_TYPE_KEYS = {
+  call_credit: "calls",
+  chat_credit: "chat",
+  content_credit: "content",
+  subscription_credit: "subscriptions",
+};
+
+const dayKey = (d) => d.toISOString().slice(0, 10);
+
+const buildDateRange = (days) => {
+  const dates = [];
+  for (let i = days - 1; i >= 0; i -= 1) dates.push(dayKey(new Date(Date.now() - i * 86_400_000)));
+  return dates;
+};
+
+/** Daily earnings-by-stream and activity (calls/chat/signups) over the requested range, one
+ * row per day, zero-filled — a dashboard trend chart needs every day present, not sparse
+ * points. */
+export const getAnalytics = async ({ range } = {}) => {
+  if (range !== undefined && !RANGE_DAYS[range]) {
+    throw new AppError(400, `range must be one of: ${Object.keys(RANGE_DAYS).join(", ")}`);
+  }
+  const resolvedRange = range ?? "30d";
+  const days = RANGE_DAYS[resolvedRange];
+  const since = new Date(Date.now() - days * 86_400_000);
+  const dateExpr = { $dateToString: { format: "%Y-%m-%d", date: "$createdAt" } };
+
+  const [earningsRows, callRows, chatRows, signupRows] = await Promise.all([
+    WalletTransaction.aggregate([
+      { $match: { createdAt: { $gte: since }, type: { $in: Object.keys(EARNING_TYPE_KEYS) } } },
+      { $group: { _id: { date: dateExpr, type: "$type" }, total: { $sum: "$amount" } } },
+    ]),
+    Call.aggregate([
+      { $match: { createdAt: { $gte: since } } },
+      { $group: { _id: dateExpr, count: { $sum: 1 } } },
+    ]),
+    ChatSession.aggregate([
+      { $match: { createdAt: { $gte: since } } },
+      { $group: { _id: dateExpr, count: { $sum: 1 } } },
+    ]),
+    User.aggregate([
+      { $match: { createdAt: { $gte: since }, role: { $ne: "admin" } } },
+      { $group: { _id: dateExpr, count: { $sum: 1 } } },
+    ]),
+  ]);
+
+  const earningsByDate = new Map();
+  for (const row of earningsRows) {
+    const bucket = earningsByDate.get(row._id.date) ?? { calls: 0, chat: 0, content: 0, subscriptions: 0 };
+    bucket[EARNING_TYPE_KEYS[row._id.type]] = row.total;
+    earningsByDate.set(row._id.date, bucket);
+  }
+  const callsByDate = new Map(callRows.map((r) => [r._id, r.count]));
+  const chatsByDate = new Map(chatRows.map((r) => [r._id, r.count]));
+  const signupsByDate = new Map(signupRows.map((r) => [r._id, r.count]));
+
+  const dates = buildDateRange(days);
+  return {
+    range: resolvedRange,
+    earnings: dates.map((date) => ({
+      date,
+      ...(earningsByDate.get(date) ?? { calls: 0, chat: 0, content: 0, subscriptions: 0 }),
+    })),
+    activity: dates.map((date) => ({
+      date,
+      calls: callsByDate.get(date) ?? 0,
+      chatSessions: chatsByDate.get(date) ?? 0,
+      signups: signupsByDate.get(date) ?? 0,
+    })),
+  };
+};
 
 /** Platform totals for the admin dashboard. */
 export const getPlatformStats = async () => {
