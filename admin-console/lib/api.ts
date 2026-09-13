@@ -182,8 +182,10 @@ export const api = {
 
   /* ───────────── Admin: audit log ───────────── */
 
+  // Backend responds { logs: [...] }, not { auditLogs: [...] } — verified against
+  // admin.controller.js's listAuditLogs handler directly.
   auditLogs: (p: { action?: string; limit?: number } = {}) =>
-    request<{ auditLogs: AuditLogRow[] }>(
+    request<{ logs: AuditLogRow[] }>(
       `/api/admin/audit-logs${qs({ action: p.action, limit: p.limit })}`,
     ),
 };
