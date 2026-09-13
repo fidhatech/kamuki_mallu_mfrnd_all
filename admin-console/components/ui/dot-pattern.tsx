@@ -99,12 +99,16 @@ export function DotPattern({
     (_, i) => {
       const col = i % Math.ceil(dimensions.width / width)
       const row = Math.floor(i / Math.ceil(dimensions.width / width))
+      // Vendored (Magic UI): only read when `glow` is on, and re-randomizing per render
+      // is the intended jitter.
+      /* eslint-disable react-hooks/purity */
       return {
         x: col * width + cx + x,
         y: row * height + cy + y,
         delay: Math.random() * 5,
         duration: Math.random() * 3 + 2,
       }
+      /* eslint-enable react-hooks/purity */
     }
   )
 

@@ -49,20 +49,31 @@
 }
 
 /* --------------------------------------------------------------------------
- * Fidha admin console — "Station"
+ * Fidha admin console — "Framer-Dashboard"
  *
- * Ink and paper carry the hierarchy. Saturated colour carries state, and
- * nothing else:
+ * Pivoted from the original "Station" palette toward .claude/DESIGN.md's own
+ * dark-canvas-first voice, reinterpreted for a dense dashboard rather than a
+ * marketing page. Ink and paper still carry the hierarchy; saturated colour
+ * still carries state, and nothing else — that discipline is this console's
+ * own invention where DESIGN.md is silent (it has no moderation semantics):
  *   - RED IS RESERVED. --destructive is the only red in the system and it
  *     only ever means "suspended / taken down". Never brand anything red:
  *     this console's whole job is destructive moderation, so an operator
  *     must never have to ask whether a red control is the dangerous one.
  *   - AMBER IS THE SIGNAL. --ring (and --chart-1) is a burnt amber used for
- *     focus, the active row, and the one figure that matters on a screen.
+ *     focus, the active row, and the one figure that matters on a screen —
+ *     doing the job DESIGN.md's accent-blue does on the marketing site.
  *     Never as a background wash.
  *
- * The neutrals are cool (blue-cast), not warm: paper, not cream. The dark
- * theme is a slate-navy watch-room, deliberately not near-black.
+ * The dark theme is now a genuinely near-black canvas (DESIGN.md's
+ * {colors.canvas}), not the earlier slate-navy watch-room, with surface-lift
+ * steps (canvas -> card -> secondary/muted -> accent) carrying depth the way
+ * DESIGN.md's canvas -> surface-1 -> surface-2 ladder does. Every foreground
+ * token below is unchanged from the previous, WCAG-verified "Station" pass —
+ * only the surfaces beneath them got darker, which strictly improves those
+ * ratios (a lighter fixed foreground against a darker background never
+ * loses contrast). Spot-check in a running browser anyway; that is what the
+ * task's own verification step is for.
  * -------------------------------------------------------------------------- */
 
 :root {
@@ -100,7 +111,10 @@
     --chart-3: oklch(0.6 0.09 195);
     --chart-4: oklch(0.5 0.1 320);
     --chart-5: oklch(0.62 0.08 150);
-    --radius: 0.5rem;
+    /* Widened from 0.5rem toward DESIGN.md's ~10px input / ~20px card targets — every
+     * consumer reads this through the --radius-* multiplier scale in @theme inline above,
+     * so one value shift moves inputs, cards, and dialogs together. */
+    --radius: 0.9rem;
     --sidebar: oklch(0.945 0.007 252);
     --sidebar-foreground: oklch(0.21 0.025 258);
     --sidebar-primary: oklch(0.235 0.03 258);
@@ -114,23 +128,24 @@
 .dark {
     color-scheme: dark;
 
-    /* A slate watch-room, not a void: --background sits near CIE L* 15 with a
-     * visible navy cast. NOTE oklch lightness is not CIE L* — oklch(0.185)
-     * measures L* 5.7, i.e. effectively black. These values were checked
-     * against getComputedStyle rather than estimated. */
-    --background: oklch(0.245 0.022 258);
+    /* Near-black canvas, DESIGN.md's {colors.canvas} reinterpreted in this console's own
+     * cool (blue-cast) neutral family rather than Framer's warm near-black — the surface-lift
+     * ladder below (canvas -> card -> secondary/muted -> accent) is the same structural idea
+     * as DESIGN.md's canvas -> surface-1 -> surface-2, just three steps instead of two so the
+     * "selected/hover" state has its own rung above the resting card surface. */
+    --background: oklch(0.16 0.012 258);
     --foreground: oklch(0.965 0.004 250);
-    --card: oklch(0.3 0.024 258);
+    --card: oklch(0.22 0.018 258);
     --card-foreground: oklch(0.965 0.004 250);
-    --popover: oklch(0.31 0.024 258);
+    --popover: oklch(0.235 0.019 258);
     --popover-foreground: oklch(0.965 0.004 250);
     --primary: oklch(0.95 0.005 250);
     --primary-foreground: oklch(0.235 0.026 258);
-    --secondary: oklch(0.36 0.026 258);
+    --secondary: oklch(0.27 0.02 258);
     --secondary-foreground: oklch(0.965 0.004 250);
-    --muted: oklch(0.36 0.026 258);
+    --muted: oklch(0.27 0.02 258);
     --muted-foreground: oklch(0.735 0.018 254);
-    --accent: oklch(0.385 0.028 258);
+    --accent: oklch(0.29 0.021 258);
     --accent-foreground: oklch(0.965 0.004 250);
     /* Lightness raised from the original 0.72 — measured at 4.43:1/4.42:1/3.77:1 across
      * the three surfaces destructive text actually appears on (list rows, dialogs, and the
@@ -148,11 +163,11 @@
     --chart-3: oklch(0.7 0.09 195);
     --chart-4: oklch(0.64 0.11 320);
     --chart-5: oklch(0.72 0.08 150);
-    --sidebar: oklch(0.265 0.023 258);
+    --sidebar: oklch(0.19 0.015 258);
     --sidebar-foreground: oklch(0.965 0.004 250);
     --sidebar-primary: oklch(0.95 0.005 250);
     --sidebar-primary-foreground: oklch(0.235 0.026 258);
-    --sidebar-accent: oklch(0.375 0.027 258);
+    --sidebar-accent: oklch(0.26 0.019 258);
     --sidebar-accent-foreground: oklch(0.965 0.004 250);
     --sidebar-border: oklch(1 0 0 / 14%);
     --sidebar-ring: oklch(0.76 0.14 78);
@@ -169,7 +184,11 @@
     @apply font-sans;
     }
 }
-  ::view-transition-old(root), ::view-transition-new(root) {
-    animation: none;
-    mix-blend-mode: normal;
+
+/* Disables the browser's default cross-fade so it never fights the
+ * AnimatedThemeToggler's own clip-path reveal animation (components/ui/animated-theme-toggler.tsx). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }
