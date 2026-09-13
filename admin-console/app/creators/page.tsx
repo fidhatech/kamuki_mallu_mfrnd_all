@@ -4,8 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { AuthedShell } from "../../components/AuthedShell";
+import { BulkActionBar } from "../../components/BulkActionBar";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
+import { Checkbox } from "../../components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -13,6 +15,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../../components/ui/dialog";
+import { Input } from "../../components/ui/input";
+import { Textarea } from "../../components/ui/textarea";
 import {
   Table,
   TableBody,
@@ -21,11 +25,18 @@ import {
   TableHeader,
   TableRow,
 } from "../../components/ui/table";
-import { Textarea } from "../../components/ui/textarea";
 import { api } from "../../lib/api";
 import type { AdminCreator, Cursor } from "../../lib/types";
 
 type Filter = "all" | "live" | "suspended";
+
+interface AppliedFilters {
+  q: string;
+  category: string;
+  language: string;
+}
+
+const EMPTY_FILTERS: AppliedFilters = { q: "", category: "", language: "" };
 
 function CreatorsList() {
   const [creators, setCreators] = useState<AdminCreator[]>([]);
@@ -39,11 +50,29 @@ function CreatorsList() {
   const [suspendTarget, setSuspendTarget] = useState<AdminCreator | null>(null);
   const [reason, setReason] = useState("");
 
+  const [q, setQ] = useState("");
+  const [category, setCategory] = useState("");
+  const [language, setLanguage] = useState("");
+  const [applied, setApplied] = useState<AppliedFilters>(EMPTY_FILTERS);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+
+  // Debounce free-text filter input — a keystroke-per-request search is wasteful.
+  useEffect(() => {
+    const t = setTimeout(() => setApplied({ q, category, language }), 300);
+    return () => clearTimeout(t);
+  }, [q, category, language]);
+
   const stateFor = (f: Filter) =>
     f === "live" ? "approved" : f === "suspended" ? "rejected" : undefined;
 
   const loadFirstPage = useCallback(async () => {
-    const res = await api.adminCreators({ limit: 50, state: stateFor(filter) });
+    const res = await api.adminCreators({
+      limit: 50,
+      state: stateFor(filter),
+      q: applied.q || undefined,
+      category: applied.category || undefined,
+      language: applied.language || undefined,
+    });
     if (res.ok && res.data) {
       setCreators(res.data.creators);
       setNextCursor(res.data.nextCursor);
@@ -51,12 +80,19 @@ function CreatorsList() {
       toast.error(res.error ?? "Failed to load creators");
     }
     setLoading(false);
-  }, [filter]);
+  }, [filter, applied]);
 
   const loadMore = async () => {
     if (!nextCursor) return;
     setLoadingMore(true);
-    const res = await api.adminCreators({ limit: 50, state: stateFor(filter), cursor: nextCursor });
+    const res = await api.adminCreators({
+      limit: 50,
+      state: stateFor(filter),
+      cursor: nextCursor,
+      q: applied.q || undefined,
+      category: applied.category || undefined,
+      language: applied.language || undefined,
+    });
     setLoadingMore(false);
     if (res.ok && res.data) {
       setCreators((prev) => [...prev, ...res.data!.creators]);
@@ -71,6 +107,7 @@ function CreatorsList() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
     setPaged(false);
+    setSelected(new Set());
     loadFirstPage();
   }, [loadFirstPage]);
 
@@ -104,6 +141,17 @@ function CreatorsList() {
     loadFirstPage();
   };
 
+  const toggleAll = (checked: boolean) => {
+    setSelected(checked ? new Set(creators.map((c) => c.userId)) : new Set());
+  };
+
+  const toggleOne = (userId: string, checked: boolean) => {
+    const next = new Set(selected);
+    if (checked) next.add(userId);
+    else next.delete(userId);
+    setSelected(next);
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -122,10 +170,77 @@ function CreatorsList() {
         </Button>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          placeholder="Search by name…"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          className="max-w-xs"
+        />
+        <Input
+          placeholder="Category"
+          value={category}
+          onChange={(e) => setCategory(e.target.value)}
+          className="max-w-40"
+        />
+        <Input
+          placeholder="Language"
+          value={language}
+          onChange={(e) => setLanguage(e.target.value)}
+          className="max-w-32"
+        />
+      </div>
+
+      <BulkActionBar
+        count={selected.size}
+        onClear={() => setSelected(new Set())}
+        actions={[
+          {
+            label: "Suspend",
+            variant: "destructive",
+            needsReason: true,
+            onConfirm: async (reasonText) => {
+              const res = await api.bulkSuspendCreators([...selected], reasonText!);
+              toast(
+                res.ok
+                  ? `${res.data?.succeeded.length ?? 0} suspended${
+                      res.data?.failed.length ? `, ${res.data.failed.length} failed` : ""
+                    }`
+                  : (res.error ?? "Failed"),
+              );
+              setSelected(new Set());
+              loadFirstPage();
+            },
+          },
+          {
+            label: "Restore",
+            variant: "secondary",
+            onConfirm: async () => {
+              const res = await api.bulkRestoreCreators([...selected]);
+              toast(
+                res.ok
+                  ? `${res.data?.succeeded.length ?? 0} restored${
+                      res.data?.failed.length ? `, ${res.data.failed.length} failed` : ""
+                    }`
+                  : (res.error ?? "Failed"),
+              );
+              setSelected(new Set());
+              loadFirstPage();
+            },
+          },
+        ]}
+      />
+
       <div className="overflow-x-auto rounded-xl border border-border">
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead className="w-8">
+                <Checkbox
+                  checked={creators.length > 0 && selected.size === creators.length}
+                  onCheckedChange={(checked) => toggleAll(checked)}
+                />
+              </TableHead>
               <TableHead>Creator</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Pricing</TableHead>
@@ -138,13 +253,19 @@ function CreatorsList() {
           <TableBody>
             {!loading && creators.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
                   No creators.
                 </TableCell>
               </TableRow>
             )}
             {creators.map((c) => (
-              <TableRow key={c.userId}>
+              <TableRow key={c.userId} className="animate-in fade-in slide-in-from-bottom-1 duration-300">
+                <TableCell>
+                  <Checkbox
+                    checked={selected.has(c.userId)}
+                    onCheckedChange={(checked) => toggleOne(c.userId, checked)}
+                  />
+                </TableCell>
                 <TableCell>
                   <Link href={`/creators/${c.userId}`} className="font-medium hover:underline">
                     {c.displayName ?? c.name ?? c.userId}
