@@ -30,6 +30,22 @@ const serviceProviderProfileSchema = new mongoose.Schema(
       videoPerMinute: { type: Number, default: 0, min: 0 },
       chatPerMinute: { type: Number, default: 0, min: 0 },
       subscriptionWeekly: { type: Number, default: 0, min: 0 },
+      // Same schedule every day, UTC minute-of-day. Business-rule validation (no overlap,
+      // integer rates) lives in pricingScheduleService.validateTimeSlots — schema-level
+      // constraints alone can't express "no two slots overlap".
+      timeSlots: {
+        type: [
+          {
+            _id: false,
+            startMinute: { type: Number, required: true, min: 0, max: 1439 },
+            endMinute: { type: Number, required: true, min: 1, max: 1440 },
+            audioPerMinute: { type: Number, min: 0 },
+            videoPerMinute: { type: Number, min: 0 },
+            chatPerMinute: { type: Number, min: 0 },
+          },
+        ],
+        default: [],
+      },
     },
 
     access: {
