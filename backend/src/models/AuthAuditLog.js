@@ -1,0 +1,28 @@
+import mongoose from "mongoose";
+
+const authAuditLogSchema = new mongoose.Schema(
+  {
+    action: {
+      type: String,
+      enum: [
+        "bypass_login",
+        "bypass_created",
+        "bypass_updated",
+        "bypass_deleted",
+        "admin_login",
+        "admin_bootstrapped",
+      ],
+      required: true,
+    },
+    actorId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    phone: { type: String },
+    meta: { type: mongoose.Schema.Types.Mixed },
+    ip: { type: String },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } }
+);
+
+authAuditLogSchema.index({ createdAt: -1 });
+authAuditLogSchema.index({ action: 1, createdAt: -1 });
+
+export default mongoose.model("AuthAuditLog", authAuditLogSchema);

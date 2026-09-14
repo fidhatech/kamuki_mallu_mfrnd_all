@@ -1,0 +1,202 @@
+import Call from "../models/Call.js";
+import User from "../models/User.js";
+import { isOnline, getSocketId } from "./presence.js";
+import {
+  registerCall,
+  getCall,
+  removeCall,
+  setTimeoutHandle,
+  setStatus,
+  isUserBusy,
+  findCallByUser,
+} from "./callRegistry.js";
+import { canAccess } from "../services/accessService.js";
+import { startBilling, stopBilling } from "../services/sessionBillingService.js";
+
+const RING_TIMEOUT_MS = Number(process.env.RING_TIMEOUT_MS) || 30_000;
+
+const ACCESS_MESSAGES = {
+  creator_unavailable: "this creator is not available for calls right now",
+  blocked: "you cannot call this creator",
+  subscription_required: "a subscription is required to call this creator",
+  insufficient_balance: "wallet balance cannot cover one minute at this rate",
+};
+
+const emitError = (socket, code, message) => {
+  socket.emit("call:error", { code, message });
+};
+
+const endCall = async (io, callId, entry, reason) => {
+  clearTimeout(entry.timeoutHandle);
+  stopBilling(callId);
+  await Call.findByIdAndUpdate(callId, { status: "ended", endReason: reason, endedAt: new Date() });
+  io.to(getSocketId(entry.callerId)).emit("call:ended", { callId, reason });
+  io.to(getSocketId(entry.providerId)).emit("call:ended", { callId, reason });
+  removeCall(callId);
+};
+
+export const registerCallHandlers = (io, socket) => {
+  const userId = socket.data.user.id;
+
+  socket.on("call:initiate", async ({ providerId, callType }) => {
+    if (!providerId || !["audio", "video"].includes(callType)) {
+      return emitError(socket, "invalid_payload", "providerId and a valid callType are required");
+    }
+    if (providerId === userId) {
+      return emitError(socket, "invalid_payload", "cannot call yourself");
+    }
+
+    const provider = await User.findById(providerId);
+    if (!provider || provider.role !== "service_provider") {
+      return emitError(socket, "not_found", "provider not found");
+    }
+
+    if (!isOnline(providerId)) {
+      return emitError(socket, "provider_offline", "provider is not online");
+    }
+
+    if (isUserBusy(userId) || isUserBusy(providerId)) {
+      return emitError(socket, "busy", "a participant is already in a call");
+    }
+
+    // Phase 5: calls run the same access check as everything else — approval, blocking, the
+    // creator's own accepting-calls switch, a subscribers_only rule, and finally the wallet.
+    // The verdict's reason IS the error code, so the app can render the right call to action
+    // (subscribe / top up / unblock) instead of parsing a message.
+    const verdict = await canAccess({ userId, creatorId: providerId, feature: callType });
+    if (!verdict.allowed) {
+      return emitError(socket, verdict.reason, ACCESS_MESSAGES[verdict.reason]);
+    }
+
+    const ratePerMinuteSnapshot = verdict.rate;
+
+    const caller = await User.findById(userId);
+
+    const call = await Call.create({
+      callerId: userId,
+      providerId,
+      callType,
+      ratePerMinuteSnapshot,
+    });
+    const callId = call._id.toString();
+
+    registerCall(callId, { callerId: userId, providerId });
+
+    io.to(getSocketId(providerId)).emit("call:ring", {
+      callId,
+      callerId: userId,
+      callerName: caller ? caller.name : "Unknown",
+      callType,
+    });
+
+    const timeoutHandle = setTimeout(async () => {
+      const entry = getCall(callId);
+      if (!entry || entry.status !== "ringing") return;
+      await Call.findByIdAndUpdate(callId, { status: "missed" });
+      io.to(getSocketId(entry.callerId)).emit("call:missed", { callId });
+      removeCall(callId);
+    }, RING_TIMEOUT_MS);
+    setTimeoutHandle(callId, timeoutHandle);
+
+    socket.emit("call:initiated", { callId });
+  });
+
+  socket.on("call:accept", async ({ callId }) => {
+    const entry = getCall(callId);
+    if (!entry || entry.providerId !== userId) {
+      return emitError(socket, "forbidden", "not the provider for this call");
+    }
+
+    clearTimeout(entry.timeoutHandle);
+    setStatus(callId, "ongoing");
+    const call = await Call.findByIdAndUpdate(
+      callId,
+      { status: "ongoing", startedAt: new Date() },
+      { returnDocument: "after" }
+    );
+
+    io.to(getSocketId(entry.callerId)).emit("call:accepted", { callId });
+    io.to(getSocketId(entry.providerId)).emit("call:accepted", { callId });
+
+    startBilling({
+      sessionId: callId,
+      sessionType: "call",
+      payerId: entry.callerId,
+      payeeId: entry.providerId,
+      ratePerMinute: call.ratePerMinuteSnapshot,
+      onTick: async ({ payerBalance }) => {
+        const billed = await Call.findByIdAndUpdate(
+          callId,
+          { $inc: { minutesBilled: 1 } },
+          { returnDocument: "after" }
+        );
+        const payload = {
+          callId,
+          minutesBilled: billed.minutesBilled,
+          callerBalance: payerBalance,
+        };
+        io.to(getSocketId(entry.callerId)).emit("call:billing-tick", payload);
+        io.to(getSocketId(entry.providerId)).emit("call:billing-tick", payload);
+      },
+      onInsufficientBalance: () => endCall(io, callId, getCall(callId), "insufficient_balance"),
+    });
+  });
+
+  socket.on("call:reject", async ({ callId }) => {
+    const entry = getCall(callId);
+    if (!entry || entry.providerId !== userId) {
+      return emitError(socket, "forbidden", "not the provider for this call");
+    }
+
+    clearTimeout(entry.timeoutHandle);
+    await Call.findByIdAndUpdate(callId, { status: "rejected" });
+    io.to(getSocketId(entry.callerId)).emit("call:rejected", { callId });
+    removeCall(callId);
+  });
+
+  const relay = (eventName) => async ({ callId, payload }) => {
+    const entry = getCall(callId);
+    if (!entry) {
+      return emitError(socket, "not_found", "call not found");
+    }
+    if (entry.callerId !== userId && entry.providerId !== userId) {
+      return emitError(socket, "forbidden", "not a participant of this call");
+    }
+    const otherUserId = entry.callerId === userId ? entry.providerId : entry.callerId;
+    io.to(getSocketId(otherUserId)).emit(eventName, { callId, payload });
+  };
+
+  socket.on("call:offer", relay("call:offer"));
+  socket.on("call:answer", relay("call:answer"));
+  socket.on("call:ice-candidate", relay("call:ice-candidate"));
+
+  socket.on("call:end", async ({ callId }) => {
+    const entry = getCall(callId);
+    if (!entry) {
+      return emitError(socket, "not_found", "call not found");
+    }
+    if (entry.callerId !== userId && entry.providerId !== userId) {
+      return emitError(socket, "forbidden", "not a participant of this call");
+    }
+
+    await endCall(io, callId, entry, "ended_by_participant");
+  });
+
+  socket.on("disconnect", async () => {
+    const found = findCallByUser(userId);
+    if (!found) return;
+
+    const { callId, entry } = found;
+
+    if (entry.status === "ringing") {
+      clearTimeout(entry.timeoutHandle);
+      const isCaller = entry.callerId === userId;
+      const otherUserId = isCaller ? entry.providerId : entry.callerId;
+      await Call.findByIdAndUpdate(callId, { status: isCaller ? "cancelled" : "missed" });
+      io.to(getSocketId(otherUserId)).emit(isCaller ? "call:cancelled" : "call:missed", { callId });
+      removeCall(callId);
+    } else {
+      await endCall(io, callId, entry, "ended_by_participant");
+    }
+  });
+};

@@ -1,0 +1,67 @@
+import {
+  issueChallenge,
+  resendChallenge,
+  verifyChallenge,
+} from "../services/otp/otpService.js";
+import { availableChannels, DEFAULT_CHANNEL } from "../services/otp/channels/index.js";
+import {
+  resolveVerifiedPhone,
+  completeSignup,
+  loginAdmin,
+  sanitizeUser,
+} from "../services/authService.js";
+import { clientIp } from "../services/auditService.js";
+import { normalizePhone } from "../utils/phone.js";
+import User from "../models/User.js";
+import { AppError } from "../utils/AppError.js";
+
+export const getChannels = (req, res) => {
+  res.status(200).json({ channels: availableChannels(), default: DEFAULT_CHANNEL });
+};
+
+export const requestOtp = async (req, res) => {
+  const { phone, channel } = req.body;
+  const normalized = normalizePhone(phone);
+  const result = await issueChallenge({ phone: normalized, channel: channel || DEFAULT_CHANNEL });
+  res.status(200).json({ phone: normalized, ...result });
+};
+
+export const resendOtp = async (req, res) => {
+  const { challengeId, channel } = req.body;
+  if (!challengeId) {
+    throw new AppError(400, "challengeId is required");
+  }
+  const result = await resendChallenge({ challengeId, channel: channel || DEFAULT_CHANNEL });
+  res.status(200).json(result);
+};
+
+export const verifyOtp = async (req, res) => {
+  const { challengeId, code } = req.body;
+  if (!challengeId) {
+    throw new AppError(400, "challengeId is required");
+  }
+
+  const { phone, isBypass, bypass } = await verifyChallenge({ challengeId, code });
+  const result = await resolveVerifiedPhone({ phone, isBypass, bypass, ip: clientIp(req) });
+  res.status(200).json(result);
+};
+
+export const signupComplete = async (req, res) => {
+  const { signupToken, name, role, email } = req.body;
+  const result = await completeSignup({ signupToken, name, role, email });
+  res.status(201).json(result);
+};
+
+export const login = async (req, res) => {
+  const { email, password } = req.body;
+  const result = await loginAdmin({ email, password, ip: clientIp(req) });
+  res.status(200).json(result);
+};
+
+export const me = async (req, res) => {
+  const user = await User.findById(req.user.id);
+  if (!user) {
+    throw new AppError(404, "account not found");
+  }
+  res.status(200).json({ user: sanitizeUser(user) });
+};

@@ -1,0 +1,183 @@
+import mongoose from "mongoose";
+import ServiceProviderProfile from "../models/ServiceProviderProfile.js";
+import User from "../models/User.js";
+import Block from "../models/Block.js";
+import { isOnline, getOnlineUserIds } from "../realtime/presence.js";
+import { canAccess } from "./accessService.js";
+import { listCreatorContent } from "./contentService.js";
+import { getViewUrl } from "./storageService.js";
+import { ageFrom } from "./providerProfileService.js";
+import { AppError } from "../utils/AppError.js";
+import { paginate, parseLimit } from "../utils/cursor.js";
+import { requireObjectId } from "../utils/objectId.js";
+
+// Sorts are keyset-paginated, so each one needs a stable field ON the document.
+//
+// The spec also lists an "online" sort. Presence lives in this process's memory, not in
+// Mongo, so it cannot be a pagination key at all — `sort=online` is therefore treated as
+// "online creators only, most popular first", which is what the sort was for. `?online=true`
+// does the same thing on any sort.
+const SORTS = {
+  popular: { field: "stats.subscriberCount", direction: -1 },
+  new: { field: "_id", direction: -1 },
+  price: { field: "pricing.audioPerMinute", direction: 1 },
+  online: { field: "stats.subscriberCount", direction: -1, onlineOnly: true },
+};
+
+const PREVIEW_CONTENT_LIMIT = 6;
+
+const photoUrl = async (mediaId, viewerId) => {
+  if (!mediaId) return null;
+  try {
+    // Deliberately no entitlement bypass: storageService serves a profile or cover photo to
+    // a stranger only once a moderator has approved it.
+    const { url } = await getViewUrl(mediaId, { viewerId });
+    return url;
+  } catch {
+    // Unapproved, expired, or missing — the profile still renders, just without a photo.
+    return null;
+  }
+};
+
+const serializeCard = async (profile, user, viewerId) => ({
+  id: profile.userId.toString(),
+  name: user?.name ?? null,
+  displayName: profile.displayName ?? user?.name ?? null,
+  bio: profile.bio ?? null,
+  gender: profile.gender ?? null,
+  age: ageFrom(profile.dateOfBirth),
+  languages: profile.languages ?? [],
+  categories: profile.categories ?? [],
+  online: isOnline(profile.userId),
+  profilePhotoUrl: await photoUrl(profile.profilePhotoId, viewerId),
+  pricing: {
+    audioPerMinute: profile.pricing.audioPerMinute,
+    videoPerMinute: profile.pricing.videoPerMinute,
+    chatPerMinute: profile.pricing.chatPerMinute,
+    subscriptionWeekly: profile.pricing.subscriptionWeekly,
+  },
+  access: {
+    audio: profile.access.audio,
+    video: profile.access.video,
+    chat: profile.access.chat,
+  },
+  availability: {
+    acceptingCalls: profile.availability.acceptingCalls,
+    acceptingChats: profile.availability.acceptingChats,
+  },
+  stats: {
+    subscriberCount: profile.stats.subscriberCount,
+    contentCount: profile.stats.contentCount,
+  },
+});
+
+/** Everyone this viewer has blocked, plus everyone who has blocked them. */
+const blockedIds = async (viewerId) => {
+  const blocks = await Block.find({
+    $or: [{ blockerId: viewerId }, { blockedId: viewerId }],
+  });
+  return blocks.map((b) =>
+    b.blockerId.toString() === String(viewerId) ? b.blockedId : b.blockerId
+  );
+};
+
+export const listCreators = async (viewerId, query = {}) => {
+  const limit = parseLimit(query.limit);
+  const sortKey = query.sort ?? "popular";
+  const sort = SORTS[sortKey];
+  if (!sort) {
+    throw new AppError(400, `sort must be one of: ${Object.keys(SORTS).join(", ")}`);
+  }
+
+  // Only approved creators are discoverable — this is what stops a fresh signup appearing
+  // on the home screen and taking paid calls.
+  const filter = { "verification.state": "approved" };
+
+  const excluded = await blockedIds(viewerId);
+  // The viewer is never their own search result either.
+  excluded.push(new mongoose.Types.ObjectId(String(viewerId)));
+  filter.userId = { $nin: excluded };
+
+  if (sort.onlineOnly || query.online === "true") {
+    const online = getOnlineUserIds().filter((id) => mongoose.Types.ObjectId.isValid(id));
+    filter.userId = {
+      ...filter.userId,
+      $in: online.map((id) => new mongoose.Types.ObjectId(id)),
+    };
+  }
+
+  if (query.language) filter.languages = String(query.language).trim().toLowerCase();
+  if (query.category) filter.categories = String(query.category).trim().toLowerCase();
+
+  if (query.maxAudioRate !== undefined) {
+    const max = Number(query.maxAudioRate);
+    if (!Number.isFinite(max) || max < 0) {
+      throw new AppError(400, "maxAudioRate must be a non-negative number");
+    }
+    filter["pricing.audioPerMinute"] = { $lte: max };
+  }
+
+  if (query.hasContent === "true") filter["stats.contentCount"] = { $gt: 0 };
+
+  const page = await paginate(ServiceProviderProfile, filter, {
+    cursor: query.cursor,
+    limit,
+    sortField: sort.field,
+    direction: sort.direction,
+  });
+
+  const users = await User.find({ _id: { $in: page.rows.map((p) => p.userId) } });
+  const userById = new Map(users.map((u) => [u._id.toString(), u]));
+
+  const creators = await Promise.all(
+    page.rows.map((profile) =>
+      serializeCard(profile, userById.get(profile.userId.toString()), viewerId)
+    )
+  );
+
+  return { creators, nextCursor: page.nextCursor };
+};
+
+/**
+ * One creator's public profile, carrying the viewer's access verdict for every feature so
+ * the app can render "Call · 10/min", "Subscribe to chat" or "Top up" without a second
+ * round trip per button.
+ */
+export const getCreatorProfile = async (creatorId, viewerId) => {
+  requireObjectId(creatorId, "creator id");
+
+  const [creator, profile] = await Promise.all([
+    User.findById(creatorId),
+    ServiceProviderProfile.findOne({ userId: creatorId }),
+  ]);
+
+  if (!creator || creator.role !== "service_provider" || !profile) {
+    throw new AppError(404, "creator not found");
+  }
+
+  const features = ["audio", "video", "chat", "content"];
+  const verdicts = await Promise.all(
+    features.map((feature) => canAccess({ userId: viewerId, creatorId, feature }))
+  );
+  const access = Object.fromEntries(features.map((feature, i) => [feature, verdicts[i]]));
+
+  // Reachability first, and the reason is the status: a blocked viewer is told they are
+  // blocked, everyone else simply cannot find an unapproved creator.
+  if (!access.content.allowed) {
+    throw new AppError(access.content.reason === "blocked" ? 403 : 404, access.content.reason);
+  }
+
+  const card = await serializeCard(profile, creator, viewerId);
+  const { content } = await listCreatorContent(creatorId, {
+    viewerId,
+    limit: PREVIEW_CONTENT_LIMIT,
+  });
+
+  return {
+    ...card,
+    coverPhotoUrl: await photoUrl(profile.coverPhotoId, viewerId),
+    subscription: access.content.subscription,
+    access,
+    content,
+  };
+};

@@ -1,0 +1,271 @@
+import ServiceProviderProfile from "../models/ServiceProviderProfile.js";
+import Content from "../models/Content.js";
+import Media from "../models/Media.js";
+import User from "../models/User.js";
+import Subscription from "../models/Subscription.js";
+import Call from "../models/Call.js";
+import ChatSession from "../models/ChatSession.js";
+import Wallet from "../models/Wallet.js";
+import WalletTransaction from "../models/WalletTransaction.js";
+import { AppError } from "../utils/AppError.js";
+import { paginate, parseLimit } from "../utils/cursor.js";
+import { requireObjectId } from "../utils/objectId.js";
+
+/**
+ * Admin moderation is REACTIVE, not a gate.
+ *
+ * Everything a creator publishes is live the moment it is created — no review queue stands
+ * between a signup and a paying user. What an admin has is the ability to take something
+ * down after the fact, and to put it back.
+ *
+ * The `pending` states remain in every enum so a real pre-publication queue can be switched
+ * on later without a migration; nothing in this service writes them.
+ */
+
+const CREATOR_STATES = ["approved", "rejected", "pending", "unverified"];
+const CONTENT_STATES = ["approved", "rejected", "pending"];
+
+/**
+ * A takedown hides the media attached to what was taken down, and a restore brings it back.
+ * Media is created `approved`, so this only ever runs to undo or redo a takedown.
+ */
+const setMediaState = async (mediaIds, moderationState) => {
+  const ids = mediaIds.filter(Boolean);
+  if (ids.length === 0) return;
+  await Media.updateMany({ _id: { $in: ids } }, { moderationState });
+};
+
+const serializeCreator = (profile, user) => ({
+  userId: profile.userId.toString(),
+  name: user?.name ?? null,
+  phone: user?.phone ?? null,
+  displayName: profile.displayName ?? null,
+  bio: profile.bio ?? null,
+  gender: profile.gender ?? null,
+  languages: profile.languages ?? [],
+  categories: profile.categories ?? [],
+  pricing: {
+    audioPerMinute: profile.pricing.audioPerMinute,
+    videoPerMinute: profile.pricing.videoPerMinute,
+    chatPerMinute: profile.pricing.chatPerMinute,
+    subscriptionWeekly: profile.pricing.subscriptionWeekly,
+  },
+  // `live` is the field a console should render: it is the same condition accessService
+  // applies, so it answers "can anyone actually reach this creator right now".
+  live: profile.verification.state === "approved",
+  verification: {
+    state: profile.verification.state,
+    voiceSampleId: profile.verification.voiceSampleId
+      ? profile.verification.voiceSampleId.toString()
+      : null,
+    rejectionReason: profile.verification.rejectionReason ?? null,
+    reviewedAt: profile.verification.reviewedAt ?? null,
+  },
+  profilePhotoId: profile.profilePhotoId ? profile.profilePhotoId.toString() : null,
+  stats: {
+    subscriberCount: profile.stats.subscriberCount,
+    contentCount: profile.stats.contentCount,
+  },
+  updatedAt: profile.updatedAt ?? null,
+});
+
+/** Every creator, newest activity first. `state` narrows it — e.g. `rejected` for takedowns. */
+export const listCreators = async ({ cursor, limit, state } = {}) => {
+  if (state !== undefined && !CREATOR_STATES.includes(state)) {
+    throw new AppError(400, `state must be one of: ${CREATOR_STATES.join(", ")}`);
+  }
+
+  const page = await paginate(
+    ServiceProviderProfile,
+    state ? { "verification.state": state } : {},
+    { cursor, limit: parseLimit(limit), sortField: "updatedAt" }
+  );
+
+  const users = await User.find({ _id: { $in: page.rows.map((p) => p.userId) } });
+  const userById = new Map(users.map((u) => [u._id.toString(), u]));
+
+  return {
+    creators: page.rows.map((profile) =>
+      serializeCreator(profile, userById.get(profile.userId.toString()))
+    ),
+    nextCursor: page.nextCursor,
+  };
+};
+
+const setCreatorState = async (adminId, creatorId, state, rejectionReason) => {
+  requireObjectId(creatorId, "creator id");
+
+  const profile = await ServiceProviderProfile.findOne({ userId: creatorId });
+  if (!profile) throw new AppError(404, "creator not found");
+
+  const update = {
+    "verification.state": state,
+    "verification.reviewedBy": adminId,
+    "verification.reviewedAt": new Date(),
+  };
+  if (state === "rejected") update["verification.rejectionReason"] = rejectionReason;
+  else update.$unset = { "verification.rejectionReason": "" };
+
+  const updated = await ServiceProviderProfile.findOneAndUpdate({ userId: creatorId }, update, {
+    returnDocument: "after",
+  });
+
+  await setMediaState(
+    [profile.profilePhotoId, profile.coverPhotoId, profile.verification.voiceSampleId],
+    state === "approved" ? "approved" : "rejected"
+  );
+
+  return serializeCreator(updated, await User.findById(creatorId));
+};
+
+/**
+ * Suspend a creator. They vanish from discovery and every call and chat path immediately,
+ * because accessService reads the same state. Their subscriptions and wallet are untouched —
+ * this is a visibility action, not a refund.
+ */
+export const suspendCreator = (adminId, creatorId, { reason } = {}) => {
+  if (!reason || typeof reason !== "string" || reason.trim().length === 0) {
+    // The creator sees this. A suspension with no reason gives them nothing to fix.
+    throw new AppError(400, "a suspension needs a reason the creator can act on");
+  }
+  return setCreatorState(adminId, creatorId, "rejected", reason.trim());
+};
+
+/** Put a suspended creator back. Also un-hides the media the suspension hid. */
+export const restoreCreator = (adminId, creatorId) =>
+  setCreatorState(adminId, creatorId, "approved");
+
+const recountCreatorContent = async (creatorId) => {
+  const contentCount = await Content.countDocuments({
+    creatorId,
+    deletedAt: null,
+    moderationState: "approved",
+  });
+  await ServiceProviderProfile.updateOne(
+    { userId: creatorId },
+    { "stats.contentCount": contentCount }
+  );
+};
+
+const serializeContent = (content) => ({
+  id: content._id.toString(),
+  creatorId: content.creatorId.toString(),
+  caption: content.caption ?? null,
+  visibility: content.visibility,
+  priceCredits: content.priceCredits ?? null,
+  mediaIds: content.mediaIds.map((m) => m.toString()),
+  previewMediaId: content.previewMediaId ? content.previewMediaId.toString() : null,
+  moderationState: content.moderationState,
+  live: content.moderationState === "approved" && Boolean(content.publishedAt),
+  publishedAt: content.publishedAt ?? null,
+  createdAt: content.createdAt,
+});
+
+/** Every post, newest first. `state` narrows it — e.g. `rejected` to review takedowns. */
+export const listContent = async ({ cursor, limit, state } = {}) => {
+  if (state !== undefined && !CONTENT_STATES.includes(state)) {
+    throw new AppError(400, `state must be one of: ${CONTENT_STATES.join(", ")}`);
+  }
+
+  const page = await paginate(
+    Content,
+    { deletedAt: null, ...(state ? { moderationState: state } : {}) },
+    { cursor, limit: parseLimit(limit) }
+  );
+  return { content: page.rows.map(serializeContent), nextCursor: page.nextCursor };
+};
+
+const setContentState = async (contentId, state) => {
+  requireObjectId(contentId, "content id");
+
+  const content = await Content.findById(contentId);
+  if (!content || content.deletedAt) throw new AppError(404, "content not found");
+
+  content.moderationState = state;
+  // publishedAt is what makes a post visible. A takedown clears it; a restore issues a new
+  // timestamp, which puts the post back at the top of the feed rather than back in history.
+  content.publishedAt = state === "approved" ? new Date() : null;
+  await content.save();
+
+  await setMediaState(
+    [...content.mediaIds, content.previewMediaId],
+    state === "approved" ? "approved" : "rejected"
+  );
+  await recountCreatorContent(content.creatorId);
+
+  return serializeContent(content);
+};
+
+/** Take a post down. It disappears from every feed and 404s, and its media stops resolving. */
+export const takedownContent = async (contentId, { reason } = {}) => {
+  if (!reason || typeof reason !== "string" || reason.trim().length === 0) {
+    throw new AppError(400, "a takedown needs a reason");
+  }
+  return setContentState(contentId, "rejected");
+};
+
+/** Put a post back. */
+export const restoreContent = (contentId) => setContentState(contentId, "approved");
+
+/** Platform totals for the admin dashboard. */
+export const getPlatformStats = async () => {
+  const now = new Date();
+
+  const [
+    users,
+    creators,
+    liveCreators,
+    suspendedCreators,
+    contentTotal,
+    takenDownContent,
+    activeSubscriptions,
+    calls,
+    chatSessions,
+    balances,
+    earnings,
+  ] = await Promise.all([
+    User.countDocuments({ role: "user" }),
+    User.countDocuments({ role: "service_provider" }),
+    ServiceProviderProfile.countDocuments({ "verification.state": "approved" }),
+    ServiceProviderProfile.countDocuments({ "verification.state": "rejected" }),
+    Content.countDocuments({ deletedAt: null }),
+    Content.countDocuments({ moderationState: "rejected", deletedAt: null }),
+    Subscription.countDocuments({
+      status: { $in: ["active", "cancelled"] },
+      expiresAt: { $gt: now },
+    }),
+    Call.countDocuments(),
+    ChatSession.countDocuments(),
+    Wallet.aggregate([{ $group: { _id: null, total: { $sum: "$balance" } } }]),
+    WalletTransaction.aggregate([
+      {
+        $match: {
+          type: { $in: ["call_credit", "chat_credit", "content_credit", "subscription_credit"] },
+        },
+      },
+      { $group: { _id: "$type", total: { $sum: "$amount" } } },
+    ]),
+  ]);
+
+  const earnedByType = new Map(earnings.map((row) => [row._id, row.total]));
+
+  return {
+    users,
+    creators,
+    liveCreators,
+    suspendedCreators,
+    content: { total: contentTotal, takenDown: takenDownContent },
+    activeSubscriptions,
+    calls,
+    chatSessions,
+    creditsInCirculation: balances[0]?.total ?? 0,
+    // Gross credits paid to creators, by stream. This is spend, not revenue — there is no
+    // real money in the system yet.
+    creatorEarnings: {
+      calls: earnedByType.get("call_credit") ?? 0,
+      chat: earnedByType.get("chat_credit") ?? 0,
+      content: earnedByType.get("content_credit") ?? 0,
+      subscriptions: earnedByType.get("subscription_credit") ?? 0,
+    },
+  };
+};

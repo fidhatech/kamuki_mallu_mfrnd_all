@@ -1,0 +1,64 @@
+name: keep-alive
+
+# Pings the Render free-tier backend so it doesn't spin down on inactivity
+# (Render sleeps a free service after ~15 min with no traffic; the cold wake
+# then takes ~30-60s). A hit to the root URL both keeps it warm and, if it had
+# already slept, wakes it.
+#
+# ── Cost note (READ THIS if the repo is PRIVATE) ────────────────────────────
+# GitHub bills each scheduled run a 1-minute minimum. Free tier = 2000 min/mo
+# for private repos (public repos: unlimited — Actions minutes are free).
+#   every 10 min → ~4320 runs/mo  → ~4320 min  → OVER the 2000 free minutes
+#   every 20 min → ~2160 runs/mo  → ~2160 min  → just over
+#   every 30 min → ~1440 runs/mo  → ~1440 min  → under budget, BUT 30 > 15 min
+#                                                 spin-down, so it won't fully
+#                                                 prevent sleeping
+# So on a private repo you can't cheaply cover a 15-min spin-down all month.
+# Pick one:
+#   1. Make the repo public → unlimited Actions minutes → set cron to */10.
+#   2. Keep private + restrict to active hours (see the commented cron below).
+#   3. Use a free external pinger (cron-job.org, UptimeRobot) — doesn't burn
+#      any Actions minutes; better tool for this job.
+#
+# Default below restricts pings to 09:00–21:00 UTC every 14 min, which stays
+# comfortably under 2000 min/mo on a private repo while covering active hours.
+# Adjust the cron to your timezone / needs.
+
+on:
+  schedule:
+    # min 0-59 step 14, hours 9-21 UTC, every day. ~56 runs/day → ~1680/mo.
+    - cron: "*/14 9-21 * * *"
+    # Round-the-clock alternative (public repo, or if you accept the minutes):
+    # - cron: "*/10 * * * *"
+  workflow_dispatch: {} # allow manual "Run workflow" from the Actions tab
+
+concurrency:
+  group: keep-alive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping backend until it responds 200
+        env:
+          # Override the target without editing this file: set a repo variable
+          # named KEEPALIVE_URL (Settings → Secrets and variables → Actions →
+          # Variables). Falls back to the current Render URL.
+          KEEPALIVE_URL: ${{ vars.KEEPALIVE_URL }}
+        run: |
+          URL="${KEEPALIVE_URL:-https://fidha-dating-app.onrender.com/}"
+          echo "Pinging $URL"
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 90 "$URL" || echo "000")
+            echo "attempt $i → HTTP $code"
+            if [ "$code" = "200" ]; then
+              echo "backend is awake"
+              exit 0
+            fi
+            # A sleeping instance can take ~30-60s to cold-start; give it time.
+            sleep 25
+          done
+          echo "::error::backend did not return 200 after 6 attempts"
+          exit 1

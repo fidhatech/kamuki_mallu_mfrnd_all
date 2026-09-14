@@ -1,0 +1,416 @@
+import express from "express";
+import {
+  listBypassNumbers,
+  createBypassNumber,
+  updateBypassNumber,
+  deleteBypassNumber,
+  listAuditLogs,
+  getCreators,
+  postSuspendCreator,
+  postRestoreCreator,
+  getContent,
+  postTakedownContent,
+  postRestoreContent,
+  getStats,
+} from "../controllers/admin.controller.js";
+import { requireAuth, requireRole } from "../middlewares/auth.js";
+
+const router = express.Router();
+
+// Every route below is admin-only. Applied once at the router level so a new endpoint
+// cannot accidentally ship unprotected.
+router.use(requireAuth, requireRole("admin"));
+
+/**
+ * @swagger
+ * /api/admin/bypass-numbers:
+ *   get:
+ *     summary: List all bypass numbers
+ *     description: >
+ *       Bypass numbers accept a fixed OTP with no message sent — intended for app-store
+ *       review accounts and demos. Codes are returned in plaintext by design, since an admin
+ *       has to hand them to a reviewer. `bypassEnabled` reflects the global BYPASS_ENABLED
+ *       kill switch: when false, every entry is inert regardless of its own isActive flag.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200:
+ *         description: All bypass entries, newest first.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 bypassEnabled: { type: boolean }
+ *                 bypassNumbers:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       id: { type: string }
+ *                       phone: { type: string, example: "+917869088589" }
+ *                       code: { type: string, example: "123456" }
+ *                       role: { type: string, enum: [user, service_provider] }
+ *                       name: { type: string }
+ *                       note: { type: string, nullable: true }
+ *                       isActive: { type: boolean }
+ *                       expiresAt: { type: string, format: date-time, nullable: true }
+ *       401:
+ *         description: Not authenticated.
+ *       403:
+ *         description: Authenticated but not an admin.
+ */
+router.get("/bypass-numbers", listBypassNumbers);
+
+/**
+ * @swagger
+ * /api/admin/bypass-numbers:
+ *   post:
+ *     summary: Create a bypass number
+ *     description: >
+ *       `role` and `name` are used to auto-create the account the first time the number logs
+ *       in, so a reviewer lands directly in the right role without a signup form.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [phone, code, role, name]
+ *             properties:
+ *               phone: { type: string, example: "+917869088589" }
+ *               code: { type: string, description: 4-8 digits., example: "123456" }
+ *               role: { type: string, enum: [user, service_provider] }
+ *               name: { type: string, example: "Play Store Reviewer" }
+ *               note: { type: string, example: "Sept 2026 build review" }
+ *               isActive: { type: boolean, default: true }
+ *               expiresAt: { type: string, format: date-time, nullable: true }
+ *     responses:
+ *       201:
+ *         description: Created.
+ *       400:
+ *         description: Missing fields, bad role, or code is not 4-8 digits.
+ *       403:
+ *         description: Not an admin.
+ *       409:
+ *         description: A bypass entry already exists for this number.
+ */
+router.post("/bypass-numbers", createBypassNumber);
+
+/**
+ * @swagger
+ * /api/admin/bypass-numbers/{id}:
+ *   patch:
+ *     summary: Update a bypass number
+ *     description: >
+ *       The phone number itself is immutable — editing it would silently repoint an approved
+ *       reviewer account at a different number. Delete and recreate instead.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               code: { type: string }
+ *               role: { type: string, enum: [user, service_provider] }
+ *               name: { type: string }
+ *               note: { type: string }
+ *               isActive: { type: boolean }
+ *               expiresAt: { type: string, format: date-time, nullable: true }
+ *     responses:
+ *       200:
+ *         description: Updated.
+ *       400:
+ *         description: Invalid field value.
+ *       403:
+ *         description: Not an admin.
+ *       404:
+ *         description: No such entry.
+ */
+router.patch("/bypass-numbers/:id", updateBypassNumber);
+
+/**
+ * @swagger
+ * /api/admin/bypass-numbers/{id}:
+ *   delete:
+ *     summary: Delete a bypass number
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: Deleted.
+ *       403:
+ *         description: Not an admin.
+ *       404:
+ *         description: No such entry.
+ */
+router.delete("/bypass-numbers/:id", deleteBypassNumber);
+
+/**
+ * @swagger
+ * /api/admin/audit-logs:
+ *   get:
+ *     summary: Recent authentication audit events
+ *     description: Every bypass login and every admin mutation of the bypass registry.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: query
+ *         name: action
+ *         schema:
+ *           type: string
+ *           enum: [bypass_login, bypass_created, bypass_updated, bypass_deleted, admin_login, admin_bootstrapped]
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer, default: 50, maximum: 200 }
+ *     responses:
+ *       200:
+ *         description: Audit rows, newest first.
+ *       403:
+ *         description: Not an admin.
+ */
+router.get("/audit-logs", listAuditLogs);
+
+/**
+ * @swagger
+ * /api/admin/creators:
+ *   get:
+ *     summary: Every creator, for takedown review
+ *     description: >
+ *       Moderation here is **reactive**, not a gate — every creator is live from signup and
+ *       every post is published on creation. This lists them so an admin can find something
+ *       to act on. `state=rejected` shows who is currently suspended.
+ *
+ *
+ *       Each row carries `live`, which is the same condition accessService applies, so it
+ *       answers "can anyone actually reach this creator right now".
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: query
+ *         name: state
+ *         schema: { type: string, enum: [approved, rejected, pending, unverified] }
+ *       - in: query
+ *         name: cursor
+ *         schema: { type: string }
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+ *     responses:
+ *       200:
+ *         description: One page of creators and nextCursor.
+ *       400:
+ *         description: Unknown state, or a malformed cursor.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ */
+router.get("/creators", getCreators);
+
+/**
+ * @swagger
+ * /api/admin/creators/{id}/suspend:
+ *   post:
+ *     summary: Suspend a creator
+ *     description: >
+ *       Takes them out of discovery and off every call and chat path immediately, because
+ *       accessService reads the same state. Also hides their profile photo, cover photo and
+ *       voice sample. Subscriptions and wallets are untouched — this is a visibility
+ *       action, not a refund.
+ *
+ *
+ *       The reason is required and is shown to the creator; a suspension with no reason
+ *       gives them nothing to fix.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string, description: The creator's user id. }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [reason]
+ *             properties:
+ *               reason: { type: string }
+ *     responses:
+ *       200:
+ *         description: The suspended creator.
+ *       400:
+ *         description: Malformed id, or a missing reason.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ *       404:
+ *         description: No such creator.
+ */
+router.post("/creators/:id/suspend", postSuspendCreator);
+
+/**
+ * @swagger
+ * /api/admin/creators/{id}/restore:
+ *   post:
+ *     summary: Restore a suspended creator
+ *     description: Puts them back in discovery and un-hides the media the suspension hid.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: The restored creator.
+ *       400:
+ *         description: Malformed id.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ *       404:
+ *         description: No such creator.
+ */
+router.post("/creators/:id/restore", postRestoreCreator);
+
+/**
+ * @swagger
+ * /api/admin/content:
+ *   get:
+ *     summary: Every post, for takedown review
+ *     description: >
+ *       Posts are published on creation. `state=rejected` lists what has been taken down.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: query
+ *         name: state
+ *         schema: { type: string, enum: [approved, rejected, pending] }
+ *       - in: query
+ *         name: cursor
+ *         schema: { type: string }
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+ *     responses:
+ *       200:
+ *         description: One page of posts and nextCursor.
+ *       400:
+ *         description: Unknown state, or a malformed cursor.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ */
+router.get("/content", getContent);
+
+/**
+ * @swagger
+ * /api/admin/content/{id}/takedown:
+ *   post:
+ *     summary: Take a post down
+ *     description: >
+ *       It disappears from every feed, 404s for users, and its media stops resolving.
+ *       A reason is required.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [reason]
+ *             properties:
+ *               reason: { type: string }
+ *     responses:
+ *       200:
+ *         description: The post, now unpublished.
+ *       400:
+ *         description: Malformed id, or a missing reason.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ *       404:
+ *         description: No such post.
+ */
+router.post("/content/:id/takedown", postTakedownContent);
+
+/**
+ * @swagger
+ * /api/admin/content/{id}/restore:
+ *   post:
+ *     summary: Restore a post that was taken down
+ *     description: >
+ *       Issues a NEW publishedAt, so the post returns to the top of the feed rather than
+ *       back into history where nobody would see it again.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: The restored post.
+ *       400:
+ *         description: Malformed id.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ *       404:
+ *         description: No such post.
+ */
+router.post("/content/:id/restore", postRestoreContent);
+
+/**
+ * @swagger
+ * /api/admin/stats:
+ *   get:
+ *     summary: Platform totals
+ *     description: >
+ *       Counts plus credits in circulation and gross credits paid to creators by stream.
+ *       That is spend, not revenue — there is no real money in the system yet.
+ *       `suspendedCreators` and `content.takenDown` are the moderation counters.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200:
+ *         description: Platform statistics.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ */
+router.get("/stats", getStats);
+
+export default router;
