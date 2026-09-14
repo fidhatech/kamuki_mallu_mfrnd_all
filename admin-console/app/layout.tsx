@@ -1,35 +1,34 @@
 import type { Metadata } from "next";
-import { Geist, IBM_Plex_Mono, Inter } from "next/font/google";
+import { IBM_Plex_Mono, IBM_Plex_Sans, Source_Serif_4 } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "next-themes";
 import { Toaster } from "../components/ui/sonner";
 
-// Pivoted from the IBM Plex superfamily toward DESIGN.md's own voice — Geist is DESIGN.md's
-// own documented open-source substitute for GT Walsheim Medium (the marketing site's display
-// face), scaled down for dashboard sizes rather than 110px poster type. Inter Variable is
-// DESIGN.md's body face, ported unchanged (it's the one piece of DESIGN.md that's brand-
-// independent). Plex Mono stays: it was never a DESIGN.md concern, just this console's own
-// choice for machine values (hosts, IDs, credits, timestamps).
-// globals.css wires these onto --font-sans / --font-heading / --font-mono.
+// This console's own voice, not a marketing-site port: a ledger for a paid creator economy
+// (credits, per-minute rates, earnings, suspensions), read by an internal ops team for long
+// stretches. Source Serif 4 carries headings and the wordmark — a printed-ledger authority
+// that a geometric sans can't — while IBM Plex Sans (UI chrome) and IBM Plex Mono (every
+// number: credits, rates, IDs, timestamps) are a genuine superfamily, so data and its labels
+// read as one system. globals.css wires these onto --font-heading / --font-sans / --font-mono.
 
-const geist = Geist({
-  variable: "--font-geist",
+const sourceSerif = Source_Serif_4({
+  variable: "--font-source-serif",
   subsets: ["latin"],
-  weight: ["500", "600"],
+  weight: ["500", "600", "700"],
   display: "swap",
 });
 
-const inter = Inter({
-  variable: "--font-inter",
+const plexSans = IBM_Plex_Sans({
+  variable: "--font-plex-sans",
   subsets: ["latin"],
-  weight: ["400", "500"],
+  weight: ["400", "500", "600"],
   display: "swap",
 });
 
 const plexMono = IBM_Plex_Mono({
   variable: "--font-plex-mono",
   subsets: ["latin"],
-  weight: ["400", "500"],
+  weight: ["400", "500", "600"],
   display: "swap",
 });
 
@@ -45,7 +44,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${geist.variable} ${inter.variable} ${plexMono.variable} h-full`}
+      className={`${sourceSerif.variable} ${plexSans.variable} ${plexMono.variable} h-full`}
     >
       <body className="min-h-full">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>

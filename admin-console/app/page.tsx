@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import {
   Area,
   AreaChart,
+  CartesianGrid,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -14,33 +15,91 @@ import {
 } from "recharts";
 import { AuthedShell } from "../components/AuthedShell";
 import { AnimatedList } from "../components/ui/animated-list";
-import { BorderBeam } from "../components/ui/border-beam";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
-import { DotPattern } from "../components/ui/dot-pattern";
-import { MagicCard } from "../components/ui/magic-card";
 import { NumberTicker } from "../components/ui/number-ticker";
 import { Skeleton } from "../components/ui/skeleton";
 import { api } from "../lib/api";
 import type { AnalyticsResponse, AuditLogRow, PlatformStats } from "../lib/types";
 
-const STAT_TILES: { key: string; label: string; read: (s: PlatformStats) => number }[] = [
-  { key: "users", label: "Users", read: (s) => s.users },
-  { key: "creators", label: "Creators", read: (s) => s.creators },
-  { key: "live", label: "Live", read: (s) => s.liveCreators },
-  { key: "suspended", label: "Suspended", read: (s) => s.suspendedCreators },
-  { key: "posts", label: "Posts", read: (s) => s.content.total },
-  { key: "takenDown", label: "Taken down", read: (s) => s.content.takenDown },
-  { key: "activeSubs", label: "Active subscriptions", read: (s) => s.activeSubscriptions },
-  { key: "calls", label: "Calls", read: (s) => s.calls },
-  { key: "chatSessions", label: "Chat sessions", read: (s) => s.chatSessions },
-  { key: "credits", label: "Credits in circulation", read: (s) => s.creditsInCirculation },
-  { key: "earnCalls", label: "Earned · calls", read: (s) => s.creatorEarnings.calls },
-  { key: "earnChat", label: "Earned · chat", read: (s) => s.creatorEarnings.chat },
-  { key: "earnContent", label: "Earned · content", read: (s) => s.creatorEarnings.content },
-  { key: "earnSubs", label: "Earned · subscriptions", read: (s) => s.creatorEarnings.subscriptions },
+interface Row {
+  label: string;
+  read: (s: PlatformStats) => number;
+  /** Reuses this console's one reserved-red rule: a moderation count that isn't zero
+   *  is worth flagging the same way a suspended badge is, not a neutral figure. */
+  flagIfPositive?: boolean;
+}
+
+const GROUPS: { title: string; rows: Row[] }[] = [
+  {
+    title: "Population",
+    rows: [
+      { label: "Users", read: (s) => s.users },
+      { label: "Creators", read: (s) => s.creators },
+      { label: "Live", read: (s) => s.liveCreators },
+      { label: "Suspended", read: (s) => s.suspendedCreators, flagIfPositive: true },
+    ],
+  },
+  {
+    title: "Content & activity",
+    rows: [
+      { label: "Posts", read: (s) => s.content.total },
+      { label: "Taken down", read: (s) => s.content.takenDown, flagIfPositive: true },
+      { label: "Active subscriptions", read: (s) => s.activeSubscriptions },
+      { label: "Calls", read: (s) => s.calls },
+      { label: "Chat sessions", read: (s) => s.chatSessions },
+    ],
+  },
+  {
+    title: "Revenue",
+    rows: [
+      { label: "Credits in circulation", read: (s) => s.creditsInCirculation },
+      { label: "Earned · calls", read: (s) => s.creatorEarnings.calls },
+      { label: "Earned · chat", read: (s) => s.creatorEarnings.chat },
+      { label: "Earned · content", read: (s) => s.creatorEarnings.content },
+      { label: "Earned · subscriptions", read: (s) => s.creatorEarnings.subscriptions },
+    ],
+  },
 ];
 
 const dayLabel = (isoDate: string) => isoDate.slice(5); // "MM-DD"
+
+const tooltipStyle = {
+  background: "var(--popover)",
+  color: "var(--popover-foreground)",
+  border: "1px solid var(--border)",
+  borderRadius: "var(--radius-md)",
+  fontSize: 12,
+  fontFamily: "var(--font-mono)",
+  boxShadow: "none",
+};
+
+const axisTick = { fontSize: 11, fontFamily: "var(--font-mono)", fill: "var(--muted-foreground)" };
+
+function LedgerGroup({ title, rows, stats }: { title: string; rows: Row[]; stats: PlatformStats | null }) {
+  return (
+    <Card size="sm">
+      <CardHeader>
+        <CardTitle className="text-sm font-medium text-muted-foreground">{title}</CardTitle>
+      </CardHeader>
+      <CardContent className="divide-y divide-border/70">
+        {rows.map((row) => {
+          const value = stats ? row.read(stats) : null;
+          const flagged = row.flagIfPositive && value !== null && value > 0;
+          return (
+            <div key={row.label} className="flex items-baseline justify-between gap-4 py-2 first:pt-0 last:pb-0">
+              <span className="text-sm text-foreground">{row.label}</span>
+              <span
+                className={`font-mono text-sm tabular-nums ${flagged ? "font-semibold text-destructive" : "text-muted-foreground"}`}
+              >
+                {value !== null ? value.toLocaleString() : "···"}
+              </span>
+            </div>
+          );
+        })}
+      </CardContent>
+    </Card>
+  );
+}
 
 function Dashboard() {
   const [stats, setStats] = useState<PlatformStats | null>(null);
@@ -64,8 +123,7 @@ function Dashboard() {
   }, [load]);
 
   useEffect(() => {
-    // Trends and recent activity don't need the 8s poll the point-in-time tiles use — load
-    // once per mount.
+    // Trends and recent activity don't need the 8s poll the ledger rows use — load once.
     (async () => {
       const res = await api.analytics("30d");
       if (res.ok && res.data) setAnalytics(res.data);
@@ -84,49 +142,36 @@ function Dashboard() {
     : null;
 
   return (
-    <div className="space-y-6">
-      <section className="space-y-4">
-        <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-          Overview
-        </h2>
+    <div className="space-y-10">
+      <header className="border-b border-border pb-6">
+        <h1 className="font-heading text-2xl font-semibold tracking-tight">Platform ledger</h1>
+        <p className="mt-1 max-w-prose text-sm text-muted-foreground">
+          Creator population, moderation counts, and money moved across calls, chat, content,
+          and subscriptions.
+        </p>
+      </header>
 
-        {/* The one deliberate gradient surface in the whole console — DESIGN.md's signature
-         * move, used exactly once, for the single number that matters most on this screen. */}
-        <div className="relative overflow-hidden rounded-[1.875rem] bg-gradient-to-br from-violet-600 via-violet-500 to-fuchsia-500 p-8 text-white">
-          <DotPattern className="absolute inset-0 fill-white/10 [mask-image:radial-gradient(500px_circle_at_top_right,white,transparent)]" />
-          <BorderBeam className="opacity-60" colorFrom="#ffffff" colorTo="#c4b5fd" />
-          <p className="relative text-sm font-medium tracking-wide text-white/80 uppercase">
-            Total creator earnings
-          </p>
-          <p className="relative mt-2 font-heading text-4xl font-semibold tabular-nums">
-            {heroEarnings !== null ? (
-              <NumberTicker value={heroEarnings} className="text-white" />
-            ) : (
-              <Skeleton className="h-10 w-32 bg-white/20" />
-            )}
-          </p>
-        </div>
+      <section>
+        <p className="text-sm text-muted-foreground">Total creator earnings, all time</p>
+        <p className="mt-1 flex items-baseline gap-3 font-heading text-5xl font-semibold tracking-tight tabular-nums sm:text-6xl">
+          {heroEarnings !== null ? (
+            <NumberTicker value={heroEarnings} className="text-foreground tracking-tight" />
+          ) : (
+            <Skeleton className="h-12 w-48" />
+          )}
+          <span className="font-sans text-base font-normal text-muted-foreground">credits</span>
+        </p>
+        <div className="mt-4 h-px w-full bg-ring" />
+      </section>
 
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-          {STAT_TILES.map((tile) => (
-            <MagicCard key={tile.key} className="rounded-2xl">
-              <div className="p-4">
-                <p className="text-xs font-normal tracking-wide text-muted-foreground uppercase">
-                  {tile.label}
-                </p>
-                <p className="mt-2 font-mono text-2xl font-semibold tabular-nums">
-                  {stats ? <NumberTicker value={tile.read(stats)} /> : <Skeleton className="h-8 w-20" />}
-                </p>
-              </div>
-            </MagicCard>
-          ))}
-        </div>
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {GROUPS.map((group) => (
+          <LedgerGroup key={group.title} title={group.title} rows={group.rows} stats={stats} />
+        ))}
       </section>
 
       <section className="space-y-4">
-        <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-          Trends
-        </h2>
+        <h2 className="font-heading text-lg font-semibold tracking-tight">Trends</h2>
         <div className="grid gap-4 lg:grid-cols-2">
           <Card>
             <CardHeader>
@@ -136,16 +181,23 @@ function Dashboard() {
               {analytics ? (
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={analytics.earnings}>
-                    <XAxis dataKey="date" tick={{ fontSize: 11 }} tickFormatter={dayLabel} />
-                    <YAxis tick={{ fontSize: 11 }} />
-                    <Tooltip />
+                    <CartesianGrid vertical={false} stroke="var(--border)" />
+                    <XAxis
+                      dataKey="date"
+                      tick={axisTick}
+                      tickFormatter={dayLabel}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis tick={axisTick} axisLine={false} tickLine={false} width={32} />
+                    <Tooltip contentStyle={tooltipStyle} />
                     <Area
                       type="monotone"
                       dataKey="calls"
                       stackId="1"
                       stroke="var(--chart-1)"
                       fill="var(--chart-1)"
-                      fillOpacity={0.3}
+                      fillOpacity={0.35}
                     />
                     <Area
                       type="monotone"
@@ -153,7 +205,7 @@ function Dashboard() {
                       stackId="1"
                       stroke="var(--chart-2)"
                       fill="var(--chart-2)"
-                      fillOpacity={0.3}
+                      fillOpacity={0.35}
                     />
                     <Area
                       type="monotone"
@@ -161,7 +213,7 @@ function Dashboard() {
                       stackId="1"
                       stroke="var(--chart-3)"
                       fill="var(--chart-3)"
-                      fillOpacity={0.3}
+                      fillOpacity={0.35}
                     />
                     <Area
                       type="monotone"
@@ -169,7 +221,7 @@ function Dashboard() {
                       stackId="1"
                       stroke="var(--chart-4)"
                       fill="var(--chart-4)"
-                      fillOpacity={0.3}
+                      fillOpacity={0.35}
                     />
                   </AreaChart>
                 </ResponsiveContainer>
@@ -187,17 +239,37 @@ function Dashboard() {
               {analytics ? (
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={analytics.activity}>
-                    <XAxis dataKey="date" tick={{ fontSize: 11 }} tickFormatter={dayLabel} />
-                    <YAxis tick={{ fontSize: 11 }} />
-                    <Tooltip />
-                    <Line type="monotone" dataKey="calls" stroke="var(--chart-1)" dot={false} />
+                    <CartesianGrid vertical={false} stroke="var(--border)" />
+                    <XAxis
+                      dataKey="date"
+                      tick={axisTick}
+                      tickFormatter={dayLabel}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis tick={axisTick} axisLine={false} tickLine={false} width={32} />
+                    <Tooltip contentStyle={tooltipStyle} />
+                    <Line
+                      type="monotone"
+                      dataKey="calls"
+                      stroke="var(--chart-1)"
+                      strokeWidth={2}
+                      dot={false}
+                    />
                     <Line
                       type="monotone"
                       dataKey="chatSessions"
                       stroke="var(--chart-2)"
+                      strokeWidth={2}
                       dot={false}
                     />
-                    <Line type="monotone" dataKey="signups" stroke="var(--chart-3)" dot={false} />
+                    <Line
+                      type="monotone"
+                      dataKey="signups"
+                      stroke="var(--chart-3)"
+                      strokeWidth={2}
+                      dot={false}
+                    />
                   </LineChart>
                 </ResponsiveContainer>
               ) : (
@@ -221,8 +293,8 @@ function Dashboard() {
                     key={row.id}
                     className="flex w-full items-center justify-between gap-2 border-b border-border/50 py-2 text-sm last:border-0"
                   >
-                    <span className="font-mono text-xs text-muted-foreground">{row.action}</span>
-                    <span className="text-xs text-muted-foreground">
+                    <span className="font-mono text-xs text-foreground">{row.action}</span>
+                    <span className="font-mono text-xs text-muted-foreground">
                       {new Date(row.createdAt).toLocaleTimeString()}
                     </span>
                   </div>

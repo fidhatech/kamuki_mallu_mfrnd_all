@@ -231,7 +231,7 @@ function CreatorsList() {
         ]}
       />
 
-      <div className="overflow-x-auto rounded-xl border border-border">
+      <div className="overflow-x-auto rounded-lg border border-border">
         <Table>
           <TableHeader>
             <TableRow>
@@ -274,7 +274,7 @@ function CreatorsList() {
                 </TableCell>
                 <TableCell>
                   <div className="flex flex-wrap gap-1">
-                    <Badge variant={c.live ? "secondary" : "destructive"}>
+                    <Badge variant={c.live ? "success" : "destructive"}>
                       {c.live ? "live" : "suspended"}
                     </Badge>
                     {c.online && <Badge variant="outline">online</Badge>}

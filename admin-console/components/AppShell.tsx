@@ -101,7 +101,7 @@ export function AppShell({
       <Sidebar>
         <SidebarHeader>
           <div className="flex items-center gap-2 px-2 py-1.5">
-            <span className="font-heading text-base font-semibold tracking-tight">
+            <span className="font-heading text-lg font-semibold tracking-tight">
               Fidha Admin
             </span>
           </div>
@@ -156,7 +156,7 @@ export function AppShell({
         <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
           <SidebarTrigger />
           <Separator orientation="vertical" className="h-4" />
-          <span className="flex-1 font-heading text-sm font-medium tracking-tight">
+          <span className="flex-1 text-sm font-medium text-muted-foreground">
             {current?.label ?? ""}
           </span>
           {themeMounted && (

@@ -11,10 +11,10 @@ function Card({
       data-slot="card"
       data-size={size}
       className={cn(
-        // rounded-2xl (not -xl) and a quieter ring-foreground/5 (not /10) — surface-lift
-        // (bg-card sitting one step above --background) carries elevation now, so the edge
-        // reads as a quiet boundary rather than a visible outline.
-        "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-2xl bg-card py-(--card-spacing) text-sm text-card-foreground ring-1 ring-foreground/5 [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl",
+        // rounded-lg, not a SaaS-card 2xl bubble — a ledger page has square-cornered
+        // sections, not pricing tiles. Surface-lift (bg-card one step above --background)
+        // carries elevation, so the edge reads as a quiet boundary, not a visible outline.
+        "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-lg bg-card py-(--card-spacing) text-sm text-card-foreground ring-1 ring-foreground/5 [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-md *:[img:last-child]:rounded-b-md",
         className
       )}
       {...props}

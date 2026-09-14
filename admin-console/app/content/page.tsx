@@ -215,7 +215,7 @@ function ContentList() {
         ]}
       />
 
-      <div className="overflow-x-auto rounded-xl border border-border">
+      <div className="overflow-x-auto rounded-lg border border-border">
         <Table>
           <TableHeader>
             <TableRow>
@@ -256,7 +256,7 @@ function ContentList() {
                   <p className="font-mono text-xs text-muted-foreground">{item.creatorId}</p>
                 </TableCell>
                 <TableCell>
-                  <Badge variant={item.live ? "secondary" : "destructive"}>
+                  <Badge variant={item.live ? "success" : "destructive"}>
                     {item.live ? "live" : "down"}
                   </Badge>
                 </TableCell>

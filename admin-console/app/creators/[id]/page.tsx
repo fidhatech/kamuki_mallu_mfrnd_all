@@ -361,7 +361,7 @@ function CreatorDetailPage({ id }: { id: string }) {
             </CardTitle>
             <p className="mt-1 font-mono text-sm text-muted-foreground">{detail.phone}</p>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              <Badge variant={detail.live ? "secondary" : "destructive"}>
+              <Badge variant={detail.live ? "success" : "destructive"}>
                 {detail.live ? "live" : "suspended"}
               </Badge>
               <Badge variant="outline">verification: {detail.verification.state}</Badge>
@@ -402,7 +402,7 @@ function CreatorDetailPage({ id }: { id: string }) {
             <CardTitle className="text-sm">Live status</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-sm">
-            <Badge variant={live?.online ? "secondary" : "outline"}>
+            <Badge variant={live?.online ? "success" : "outline"}>
               {live?.online ? "online" : "offline"}
             </Badge>
             {live?.call && (
