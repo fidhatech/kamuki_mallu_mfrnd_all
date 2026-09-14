@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../../data/models/media_model.dart';
+import '../constants/api_constants.dart';
 import 'api_exception.dart';
 
 /// Performs the S3 half of an upload: the raw `PUT` and its retry policy.
@@ -80,30 +81,55 @@ class MediaUploader {
   }) async {
     var sent = 0;
     final stream = file.openRead().transform<List<int>>(
-          StreamTransformer.fromHandlers(
-            handleData: (chunk, sink) {
-              sent += chunk.length;
-              if (total > 0) onProgress?.call((sent / total).clamp(0, 1));
-              sink.add(chunk);
-            },
-          ),
-        );
+      StreamTransformer.fromHandlers(
+        handleData: (chunk, sink) {
+          sent += chunk.length;
+          if (total > 0) onProgress?.call((sent / total).clamp(0, 1));
+          sink.add(chunk);
+        },
+      ),
+    );
 
     final request = http.StreamedRequest('PUT', Uri.parse(url))
       ..headers.addAll(headers)
       ..contentLength = total;
 
     // Pump the file into the request body as it is read.
+    //
+    // This must be `sink.addStream`, not a manual `stream.listen(sink.add,
+    // onDone: sink.close, ...)`. `StreamedRequest.sink` is backed by a
+    // `StreamController(sync: true)` that has no listener yet at this point
+    // (the http client only subscribes once `send()` below reaches the
+    // point of writing the request body). A synchronous controller reliably
+    // buffers `add()`s made before it has a listener, but a `close()` made
+    // the same way is silently dropped — the buffered bytes still arrive
+    // once a listener attaches, but the done event never does. The request
+    // body then never formally ends, so the server holds the connection
+    // open forever waiting for more (even after it already has every byte
+    // and, for S3, has durably written the object) and `_http.send` below
+    // never resolves. `addStream` does not have this race.
     unawaited(
-      stream.listen(
-        request.sink.add,
-        onError: request.sink.addError,
-        onDone: request.sink.close,
-        cancelOnError: true,
-      ).asFuture<void>().catchError((_) {}),
+      request.sink
+          .addStream(stream)
+          .whenComplete(request.sink.close)
+          .catchError((_) {}),
     );
 
-    final response = await _http.send(request);
+    http.StreamedResponse response;
+    try {
+      response = await _http.send(request).timeout(ApiConstants.uploadTimeout);
+    } on TimeoutException {
+      // The bytes may well have already landed — S3 can finish writing the
+      // object and still lose the response on the way back over a bad
+      // connection. That is exactly what the retry-against-the-same-URL
+      // policy in `put` is for: S3 overwrites cleanly, so retrying (or the
+      // next attempt's `confirm`) resolves it either way. The one thing this
+      // must never do is wait forever with the caller stuck on "Uploading…"
+      // and nothing to show for it.
+      throw const ApiException(
+        'The upload is taking too long. Check your connection and try again.',
+      );
+    }
     final body = await response.stream.bytesToString();
 
     if (response.statusCode >= 200 && response.statusCode < 300) return;

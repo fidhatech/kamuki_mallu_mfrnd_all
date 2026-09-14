@@ -108,7 +108,9 @@ class SubscribeSheet extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      active ? 'Your subscription' : 'Subscribe to $creatorName',
+                      active
+                          ? 'Your subscription'
+                          : 'Subscribe to $creatorName',
                       style: AppTextStyles.body
                           .copyWith(fontWeight: FontWeight.w800, fontSize: 17),
                     ),
@@ -116,7 +118,7 @@ class SubscribeSheet extends StatelessWidget {
                     Text(
                       _isFree
                           ? 'Free · renews weekly'
-                          : '$weeklyPrice credits · one week',
+                          : '$weeklyPrice coins · one week',
                       style: AppTextStyles.subheading,
                     ),
                   ],
@@ -131,13 +133,15 @@ class SubscribeSheet extends StatelessWidget {
             if (!_canAfford)
               _Warning(
                 text:
-                    'You have $balance credits. This subscription costs $weeklyPrice.',
+                    'You have $balance coins. This subscription costs $weeklyPrice.',
               ),
             const SizedBox(height: 10),
             GradientButton(
               label: _canAfford
-                  ? (_isFree ? 'Subscribe · Free' : 'Subscribe · $weeklyPrice credits')
-                  : 'Top up credits',
+                  ? (_isFree
+                      ? 'Subscribe · Free'
+                      : 'Subscribe · $weeklyPrice coins')
+                  : 'Top up coins',
               onPressed: _canAfford ? onSubscribe : onTopUp,
             ),
           ] else ...[
@@ -177,8 +181,7 @@ class SubscribeSheet extends StatelessWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text('Cancel subscription?'),
         content: Text(
           'You\'ll keep access until $until. There is no refund, and nothing '
@@ -306,8 +309,8 @@ class _Warning extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Text(text,
-                  style: AppTextStyles.caption
-                      .copyWith(color: AppColors.error)),
+                  style:
+                      AppTextStyles.caption.copyWith(color: AppColors.error)),
             ),
           ],
         ),

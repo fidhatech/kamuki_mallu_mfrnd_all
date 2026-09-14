@@ -163,7 +163,14 @@ export const api = {
   /* ───────────── Admin: content ───────────── */
 
   adminContent: (
-    p: { cursor?: Cursor; limit?: number; state?: string; q?: string; visibility?: string } = {},
+    p: {
+      cursor?: Cursor;
+      limit?: number;
+      state?: string;
+      q?: string;
+      visibility?: string;
+      creatorId?: string;
+    } = {},
   ) =>
     request<{ content: AdminContent[]; nextCursor: Cursor }>(
       `/api/admin/content${qs({
@@ -172,8 +179,55 @@ export const api = {
         state: p.state,
         q: p.q,
         visibility: p.visibility,
+        creatorId: p.creatorId,
       })}`,
     ),
+
+  /** Presigns a content upload owned by the CREATOR, not the admin — required
+   * so `createContentForCreator` below (which checks media ownership) accepts it. */
+  adminCreatorMediaUploadUrl: (
+    creatorId: string,
+    body: {
+      kind: "content";
+      mimeType: string;
+      sizeBytes: number;
+      width?: number;
+      height?: number;
+      durationSec?: number;
+    },
+  ) =>
+    request<{
+      mediaId: string;
+      uploadUrl: string;
+      s3Key: string;
+      expiresIn: number;
+      headers: Record<string, string>;
+    }>(`/api/admin/creators/${creatorId}/media/upload-url`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  adminCreatorMediaConfirm: (creatorId: string, mediaId: string) =>
+    request<{ mediaId: string; kind: string; status: string; moderationState: string }>(
+      `/api/admin/creators/${creatorId}/media/${mediaId}/confirm`,
+      { method: "POST" },
+    ),
+
+  /** Publishes a post as the creator — same shape `POST /api/content` takes. */
+  createContentForCreator: (
+    creatorId: string,
+    body: {
+      caption?: string;
+      mediaIds: string[];
+      previewMediaId?: string;
+      visibility?: "public" | "subscribers" | "paid";
+      priceCredits?: number;
+    },
+  ) =>
+    request<AdminContent>(`/api/admin/creators/${creatorId}/content`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 
   takedownContent: (id: string, reason: string) =>
     request<AdminContent>(`/api/admin/content/${id}/takedown`, {

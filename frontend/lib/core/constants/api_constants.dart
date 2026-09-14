@@ -7,7 +7,11 @@ class ApiConstants {
   ApiConstants._();
 
   /// Root of the MalluFriend backend.
-  static const String baseUrl = 'https://fidha-dating-app.onrender.com';
+  // TEMP (manual local testing): pointed at the host's local dev backend via
+  // the Android emulator's loopback alias. Revert to the production URL
+  // below before committing.
+  // static const String baseUrl = 'https://fidha-dating-app.onrender.com';
+  static const String baseUrl = 'http://10.0.2.2:5000';
 
   // ── Auth — phone + one-time code ────────────────────────────────────
   // There is no register/login endpoint for mobile: `/api/auth/login` is
@@ -31,6 +35,8 @@ class ApiConstants {
   // it carries only a name, two rates and an online flag, and every screen
   // needs the access verdicts that only `/api/creators` returns.
   static const String turnCredentials = '/api/turn-credentials';
+  static const String calls = '/api/calls';
+  static String call(String id) => '/api/calls/$id';
 
   // ── Discovery / creator profiles ────────────────────────────────────
   static const String creators = '/api/creators';
@@ -40,8 +46,12 @@ class ApiConstants {
   // ── The creator's own console ───────────────────────────────────────
   static const String providerMe = '/api/provider/me';
   static const String providerPricing = '/api/provider/me/pricing';
+  static const String providerPricingSchedule =
+      '/api/provider/me/pricing-schedule';
   static const String providerAccess = '/api/provider/me/access';
   static const String providerAvailability = '/api/provider/me/availability';
+  static const String providerCompleteOnboarding =
+      '/api/provider/me/complete-onboarding';
   static const String providerVerification = '/api/provider/me/verification';
   static const String providerEarnings = '/api/provider/me/earnings';
   static const String providerSubscribers = '/api/provider/me/subscribers';
@@ -62,8 +72,7 @@ class ApiConstants {
   static const String chatThreads = '/api/chat/threads';
   static String chatMessages(String threadId) =>
       '/api/chat/threads/$threadId/messages';
-  static String chatRead(String threadId) =>
-      '/api/chat/threads/$threadId/read';
+  static String chatRead(String threadId) => '/api/chat/threads/$threadId/read';
   static String chatSession(String id) => '/api/chat/sessions/$id';
 
   // ── Media ───────────────────────────────────────────────────────────
@@ -83,4 +92,12 @@ class ApiConstants {
   /// Default seconds before an idle request is aborted. Render free-tier
   /// instances can cold-start, so we allow a generous window.
   static const Duration timeout = Duration(seconds: 40);
+
+  /// The raw S3 `PUT` gets its own, longer timeout rather than [timeout]:
+  /// it is carrying a file body, not a JSON call, and can legitimately take
+  /// longer on a slow connection. Without a timeout at all here, a response
+  /// that never arrives — even after the bytes have already landed in S3,
+  /// which does happen on a lossy link — hangs the upload forever with no
+  /// error and nothing to retry.
+  static const Duration uploadTimeout = Duration(seconds: 90);
 }

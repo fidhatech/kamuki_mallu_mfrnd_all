@@ -29,9 +29,13 @@ class AppConfig {
   /// Gap 4 — the AI companion. No endpoints.
   static const bool aiCompanionEnabled = false;
 
-  /// Gap 5 — call history. There is no `GET` for past `Call` records, so the
-  /// only calls the app can list are ones it saw live in this session.
-  static const bool callHistoryEndpointExists = false;
+  /// Gap 10 (resolved) — call history. `GET /api/calls` and
+  /// `GET /api/calls/{id}` now exist; [CallHistoryController] and
+  /// [CallHistoryView] are wired against them. Left as a flag, flipped to
+  /// `true`, rather than deleted outright — the pattern every other gap in
+  /// this file follows, and it keeps a single place to flip back if this
+  /// backend build is ever fronted by an older server.
+  static const bool callHistoryEndpointExists = true;
 
   /// Gap 6 — push notifications. A backgrounded socket is a dead socket, so
   /// an incoming call cannot ring a phone that is not in the foreground.

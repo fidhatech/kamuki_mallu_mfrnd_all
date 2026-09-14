@@ -82,7 +82,13 @@ const serializeThread = (thread, role, other, profile) => ({
         id: other._id.toString(),
         name: other.name,
         displayName: profile?.displayName ?? other.name,
-        profilePhotoId: profile?.profilePhotoId ? profile.profilePhotoId.toString() : null,
+        // The creator's own curated profile photo wins when they have one; a plain user
+        // (no ServiceProviderProfile at all) falls back to their account-level photo.
+        profilePhotoId: profile?.profilePhotoId
+          ? profile.profilePhotoId.toString()
+          : other.profilePhotoId
+            ? other.profilePhotoId.toString()
+            : null,
       }
     : null,
   lastMessageAt: thread.lastMessageAt,

@@ -1,11 +1,14 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:get/get.dart';
 
 import '../core/constants/auth_constants.dart';
+import '../core/media/upload_service.dart';
 import '../core/network/api_exception.dart';
 import '../core/storage/challenge_storage.dart';
 import '../core/utils/auth_errors.dart';
+import '../data/models/media_model.dart';
 import '../data/models/otp_models.dart';
 import '../data/repositories/auth_repository.dart';
 import '../data/repositories/provider_repository.dart';
@@ -28,10 +31,12 @@ class OtpController extends GetxController {
     required AuthController auth,
     required ChallengeStorage challenges,
     required ProviderRepository provider,
+    required UploadService uploads,
   })  : _repo = repository,
         _auth = auth,
         _challenges = challenges,
-        _provider = provider;
+        _provider = provider,
+        _uploads = uploads;
 
   final AuthRepository _repo;
   final AuthController _auth;
@@ -41,6 +46,10 @@ class OtpController extends GetxController {
   /// profile straight after signup. `/api/auth/signup/complete` has no gender
   /// field, and `PATCH /api/provider/me` is the documented place for it.
   final ProviderRepository _provider;
+
+  /// For the optional profile photo picked on the same screen — see
+  /// [completeSignup]'s `photo` parameter.
+  final UploadService _uploads;
 
   /// Observable state.
   final RxBool busy = false.obs;
@@ -184,7 +193,13 @@ class OtpController extends GetxController {
   /// place that mapping lives. The role is what the signup endpoint takes; the
   /// gender itself is written to the creator profile immediately afterwards,
   /// because `/api/auth/signup/complete` has nowhere to put it.
-  Future<void> completeSignup({
+  ///
+  /// Returns the account's role so the caller (the wizard) knows which steps
+  /// come next — a plain `user` needs date of birth and a photo; a
+  /// `service_provider` also needs pricing and availability. Nothing here
+  /// blocks reaching the app: the session is live the moment this returns,
+  /// and every step after this one is resumable from `profileComplete`.
+  Future<String> completeSignup({
     required String name,
     required String gender,
     String? email,
@@ -199,7 +214,7 @@ class OtpController extends GetxController {
 
     final role = AuthConstants.roleForGender(gender);
 
-    await _run(() async {
+    return _run(() async {
       try {
         final session = await _repo.completeSignup(
           signupToken: token,
@@ -213,15 +228,52 @@ class OtpController extends GetxController {
         throw AuthErrors.signup(e);
       }
 
-      // Best effort, and deliberately after the session is live: a creator
-      // whose gender did not save is still signed in and can set it in the
-      // profile editor, so failing the whole signup over it would be wrong.
+      // Best effort, and deliberately after the session is live: a gender
+      // that failed to save is still a signed-in account, and gender itself
+      // is editable from the console afterwards.
       if (role == AuthConstants.roleServiceProvider) {
         try {
           await _provider.updateProfile(gender: gender);
         } on ApiException catch (_) {
           // Nothing to show — the editor is one tap from the console.
         }
+      }
+
+      return role;
+    });
+  }
+
+  /// Wizard step: date of birth, plain `user` accounts only — a
+  /// `service_provider` sets theirs via [ProviderConsoleController.saveProfile]
+  /// instead, since it lives on their creator profile, not the account.
+  Future<void> setDateOfBirth(DateTime dateOfBirth) async {
+    await _run(() async {
+      try {
+        final account = await _repo.updateProfile(dateOfBirth: dateOfBirth);
+        await _auth.adoptUser(account);
+      } on ApiException catch (e) {
+        throw AuthErrors.profile(e);
+      }
+    });
+  }
+
+  /// Wizard step: the account-level photo — a plain `user`'s only photo. A
+  /// `service_provider` uploads theirs through
+  /// [ProviderConsoleController.uploadPhoto] instead, straight onto their
+  /// public creator profile; that field is what every peer look-up actually
+  /// resolves once a `ServiceProviderProfile` exists, so this one would be
+  /// dead weight for that role.
+  Future<void> setPhoto(File photo) async {
+    await _run(() async {
+      try {
+        final mediaId =
+            await _uploads.upload(file: photo, kind: MediaKind.profilePhoto);
+        final account = await _repo.updateProfile(profilePhotoId: mediaId);
+        await _auth.adoptUser(account);
+      } on ApiException catch (e) {
+        throw AuthErrors.profile(e);
+      } catch (_) {
+        throw const AuthFlowException('Upload failed. Please try again.');
       }
     });
   }

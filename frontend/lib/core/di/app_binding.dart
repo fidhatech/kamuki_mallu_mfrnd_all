@@ -2,6 +2,7 @@ import 'package:get/get.dart';
 
 import '../../controllers/auth_controller.dart';
 import '../../controllers/call_controller.dart';
+import '../../controllers/call_history_controller.dart';
 import '../../controllers/chat_inbox_controller.dart';
 import '../../controllers/creator_profile_controller.dart';
 import '../../controllers/discovery_controller.dart';
@@ -83,8 +84,8 @@ class AppBinding extends Bindings {
     // These must exist before the socket connects: CallController registers
     // the `call:*` handlers in its own onInit, and an incoming ring that
     // arrives before anyone has opened a screen must still be handled.
-    final wallet =
-        Get.put<WalletController>(WalletController(walletRepo), permanent: true);
+    final wallet = Get.put<WalletController>(WalletController(walletRepo),
+        permanent: true);
     Get.put<CallController>(
       CallController(socket: socket, repository: callRepo, wallet: wallet),
       permanent: true,
@@ -114,6 +115,7 @@ class AppBinding extends Bindings {
         auth: auth,
         challenges: challenges,
         provider: providerRepo,
+        uploads: uploads,
       ),
       permanent: true,
     );
@@ -136,6 +138,10 @@ class AppBinding extends Bindings {
     );
     Get.lazyPut<TopupController>(
       () => TopupController(repository: walletRepo, wallet: wallet),
+      fenix: true,
+    );
+    Get.lazyPut<CallHistoryController>(
+      () => CallHistoryController(repository: callRepo, media: mediaRepo),
       fenix: true,
     );
 

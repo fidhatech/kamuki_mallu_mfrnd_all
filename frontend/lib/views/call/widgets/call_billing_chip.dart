@@ -69,8 +69,8 @@ class CallBillingChip extends StatelessWidget {
                       'left',
                     )
                   else
-                    _metric(
-                        Icons.timer_outlined, '${c.minutesBilled.value}', 'min'),
+                    _metric(Icons.timer_outlined, '${c.minutesBilled.value}',
+                        'min'),
                   _sep(),
                   _metric(
                     c.isCaller.value
@@ -154,7 +154,7 @@ class _RunningLine extends StatelessWidget {
             Text(
               low
                   ? (c.isCaller.value
-                      ? 'Low balance — call ends when credits run out'
+                      ? 'Low balance — call ends when coins run out'
                       : 'Caller is running low')
                   : '≈ ${projected.toStringAsFixed(1)} · next charge in '
                       '${c.secondsToNextCharge}s',

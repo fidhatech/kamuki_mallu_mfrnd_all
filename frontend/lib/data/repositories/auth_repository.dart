@@ -104,4 +104,25 @@ class AuthRepository {
       user is Map<String, dynamic> ? user : json,
     );
   }
+
+  /// `PATCH /api/auth/me` — the account-level avatar and, for a plain `user`
+  /// (a `service_provider` sets theirs on `PATCH /api/provider/me` instead),
+  /// date of birth. Both feed `profileComplete` — see [UserModel].
+  Future<UserModel> updateProfile({
+    String? profilePhotoId,
+    DateTime? dateOfBirth,
+  }) async {
+    final json = await _api.patch(
+      ApiConstants.me,
+      body: {
+        if (profilePhotoId != null) 'profilePhotoId': profilePhotoId,
+        if (dateOfBirth != null)
+          'dateOfBirth': dateOfBirth.toUtc().toIso8601String(),
+      },
+    );
+    final user = json['user'];
+    return UserModel.fromJson(
+      user is Map<String, dynamic> ? user : json,
+    );
+  }
 }

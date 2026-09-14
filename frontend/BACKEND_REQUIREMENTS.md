@@ -334,28 +334,34 @@ silent failure would read as a broken product.
 
 ---
 
-## Gap 10 — Call history
+## Gap 10 — Call history ✅ resolved
 
-**Today:** *"There's still no `GET` for past or in-progress `Call` records. The
+**Was:** *"There's still no `GET` for past or in-progress `Call` records. The
 only way a client learns about a call is by being a live socket participant
 while it happens."* `GET /api/wallet` is capped at 20 ledger entries.
 
-**Impact:** no "recent calls" screen, no per-call receipt, no earnings detail
-beyond a truncated ledger. A creator cannot answer "what did I earn on Tuesday".
-
-**Flag:** `AppConfig.callHistoryEndpointExists`
+**Now:** both endpoints exist and the client is wired against them —
+`CallRepository.history()`/`.call(id)`, `CallHistoryController`,
+`CallHistoryView` (reachable from Profile → Call history, either role).
+`AppConfig.callHistoryEndpointExists` is `true`.
 
 ```
-GET /api/calls?role=caller|provider&cursor=&limit=
-  → { calls:[{ id, peer:{id,name,profilePhotoId}, callType, status,
-               ratePerMinuteSnapshot, minutesBilled, creditsBilled,
-               startedAt, endedAt, endReason }], nextCursor }
+GET /api/calls?cursor=&limit=
+  → { calls:[{ id, role: "caller"|"provider",
+               peer:{id,name,displayName,profilePhotoId}, callType, status,
+               ratePerMinute, minutesBilled, creditsSpent, endReason,
+               startedAt, endedAt, createdAt }], nextCursor }
 
-GET /api/calls/{id}   → the same, one record (a receipt screen)
+GET /api/calls/{id}   → the same, one record (a receipt)
 ```
 
-Chat already has this shape via `GET /api/chat/sessions/{id}` — calls should
-match it.
+Shipped shape differs from what we'd guessed above in two small ways worth
+noting for anyone cross-referencing an older client: no `role` query param —
+an account is unambiguously the caller or the provider on any given call, so
+the server just checks both sides — and the field names follow
+`chatService.serializeSession`'s own convention (`ratePerMinute`, not
+`ratePerMinuteSnapshot`; `creditsSpent`, not `creditsBilled`, derived
+server-side as `minutesBilled × ratePerMinute` rather than stored).
 
 ---
 

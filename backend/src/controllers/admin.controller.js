@@ -23,6 +23,9 @@ import {
   overrideCreatorAvailability,
   overrideCreatorProfile,
 } from "../services/adminOverrideService.js";
+import { createContent } from "../services/contentService.js";
+import { createUploadUrl, confirmUpload } from "../services/storageService.js";
+import { requireObjectId } from "../utils/objectId.js";
 
 const ROLES = ["user", "service_provider"];
 
@@ -219,8 +222,55 @@ export const postBulkRestoreCreators = async (req, res) => {
 };
 
 export const getContent = async (req, res) => {
-  const { cursor, limit, state, q, visibility } = req.query;
-  res.status(200).json(await listContent({ cursor, limit, state, q, visibility }));
+  const { cursor, limit, state, q, visibility, creatorId } = req.query;
+  res.status(200).json(await listContent({ cursor, limit, state, q, visibility, creatorId }));
+};
+
+/**
+ * Presign a content upload attributed to the CREATOR, not the admin — `createContent` below
+ * checks the media's owner matches the post's creator, so an admin-owned upload could never
+ * be attached to someone else's post. This is the same presign `storageService` gives a
+ * creator's own console; only `ownerId` differs.
+ */
+export const postAdminCreatorMediaUploadUrl = async (req, res) => {
+  const creatorId = requireObjectId(req.params.id, "creator id");
+  const { kind, mimeType, sizeBytes, width, height, durationSec } = req.body;
+  const result = await createUploadUrl({
+    ownerId: creatorId,
+    kind,
+    mimeType,
+    sizeBytes,
+    width,
+    height,
+    durationSec,
+  });
+  res.status(201).json(result);
+};
+
+export const postAdminCreatorMediaConfirm = async (req, res) => {
+  const creatorId = requireObjectId(req.params.id, "creator id");
+  const mediaId = requireObjectId(req.params.mediaId, "media id");
+  const media = await confirmUpload(mediaId, creatorId);
+  res.status(200).json({
+    mediaId: media._id.toString(),
+    kind: media.kind,
+    status: media.status,
+    moderationState: media.moderationState,
+    expiresAt: media.expiresAt ?? null,
+  });
+};
+
+/** An admin publishing on a creator's behalf — same rules as the creator's own console. */
+export const postAdminCreateContent = async (req, res) => {
+  const creatorId = requireObjectId(req.params.id, "creator id");
+  const content = await createContent(creatorId, req.body);
+  await audit({
+    action: "admin_create_content_for_creator",
+    actorId: req.user.id,
+    meta: { creatorId, contentId: content.id },
+    ip: clientIp(req),
+  });
+  res.status(201).json(content);
 };
 
 export const postTakedownContent = async (req, res) => {

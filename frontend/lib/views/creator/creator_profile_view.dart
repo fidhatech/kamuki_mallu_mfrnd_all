@@ -229,8 +229,7 @@ class _CreatorProfileViewState extends State<CreatorProfileView>
     );
   }
 
-  void _runAction(
-      AccessAction action, CreatorProfile profile, String feature) {
+  void _runAction(AccessAction action, CreatorProfile profile, String feature) {
     switch (action.kind) {
       case AccessActionKind.proceed:
         if (feature == 'chat') {
@@ -335,7 +334,7 @@ class _CreatorProfileViewState extends State<CreatorProfileView>
                               : 'Exclusive posts unlocked')
                           : profile.pricing.subscriptionWeekly <= 0
                               ? 'Free · weekly'
-                              : '${profile.pricing.subscriptionWeekly} credits / week',
+                              : '${profile.pricing.subscriptionWeekly} coins / week',
                       style: TextStyle(
                         color: active
                             ? AppColors.textSecondary
@@ -370,8 +369,7 @@ class _CreatorProfileViewState extends State<CreatorProfileView>
         if (error != null) {
           AppSnackbar.error(context, error);
         } else {
-          AppSnackbar.success(
-              context, 'Subscribed to ${profile.displayName}');
+          AppSnackbar.success(context, 'Subscribed to ${profile.displayName}');
         }
       },
       onCancel: () async {

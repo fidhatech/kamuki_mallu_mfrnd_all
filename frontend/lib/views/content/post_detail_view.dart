@@ -68,7 +68,7 @@ class _PostDetailViewState extends State<PostDetailView> {
     Navigator.of(context).pop(); // close the sheet
     setState(() => _post = outcome.post!);
     if (outcome.charged) {
-      AppSnackbar.success(context, 'Unlocked · ${_post.priceCredits} credits');
+      AppSnackbar.success(context, 'Unlocked · ${_post.priceCredits} coins');
     }
   }
 

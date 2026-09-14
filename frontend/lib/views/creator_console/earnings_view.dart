@@ -81,7 +81,7 @@ class _EarningsViewState extends State<EarningsView> {
                             color: Colors.white.withOpacity(0.9),
                             fontSize: 13)),
                     const SizedBox(height: 6),
-                    Text('${earnings.balance} credits',
+                    Text('${earnings.balance} coins',
                         style: AppTextStyles.wordmark.copyWith(fontSize: 34)),
                     const SizedBox(height: 6),
                     Text(
@@ -150,8 +150,7 @@ class _EarningsViewState extends State<EarningsView> {
                 const EmptyState(
                   icon: Icons.receipt_long_rounded,
                   title: 'Nothing yet',
-                  message:
-                      'Calls, chat sessions, post sales and subscriptions '
+                  message: 'Calls, chat sessions, post sales and subscriptions '
                       'will appear here as they happen.',
                 )
               else
@@ -191,7 +190,7 @@ class _PayoutsPending extends StatelessWidget {
                           .copyWith(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 3),
                   Text(
-                    'Your credits are safe and keep accumulating. Cashing out '
+                    'Your coins are safe and keep accumulating. Cashing out '
                     'is not available yet.',
                     style: AppTextStyles.caption,
                   ),

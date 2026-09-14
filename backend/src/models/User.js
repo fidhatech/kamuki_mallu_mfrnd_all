@@ -33,6 +33,18 @@ const userSchema = new mongoose.Schema(
     },
     name: { type: String, required: true, trim: true },
     role: { type: String, enum: ["admin", "user", "service_provider"], required: true },
+    // Plain `user` accounts have no `ServiceProviderProfile` to carry this on, so it lives
+    // here instead — a `service_provider` keeps using `ServiceProviderProfile.dateOfBirth`
+    // (already wired to `/api/provider/me`), so this field is only ever set for `user`.
+    // Also doubles as one of the two signals `authService`'s `profileComplete` check reads
+    // for the onboarding-wizard gate — see there for the other (`profilePhotoId`).
+    dateOfBirth: { type: Date },
+    // Account-level avatar, available to either phone role. A service_provider ALSO has
+    // ServiceProviderProfile.profilePhotoId for their public creator-profile photo — that
+    // one stays authoritative for anything discovery/public-facing shows, so a peer look-up
+    // (chat, call history) tries it first and only falls back to this field, which exists
+    // to give a plain `user` account (no ServiceProviderProfile at all) a photo of its own.
+    profilePhotoId: { type: mongoose.Schema.Types.ObjectId, ref: "Media", default: null },
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );

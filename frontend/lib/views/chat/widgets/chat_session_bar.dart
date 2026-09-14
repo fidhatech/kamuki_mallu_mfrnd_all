@@ -54,11 +54,11 @@ class ChatSessionBar extends StatelessWidget {
         return _Bar(
           tone: _Tone.warning,
           icon: Icons.account_balance_wallet_rounded,
-          title: 'Out of credits',
+          title: 'Out of coins',
           subtitle: controller.minutesBilled.value > 0
               ? 'Session ended after ${controller.minutesBilled.value} min · '
-                  '${controller.spentThisSession} credits'
-              : 'Add credits to start a session.',
+                  '${controller.spentThisSession} coins'
+              : 'Add coins to start a session.',
           actionLabel: 'Top up',
           onAction: onTopUp,
         );
@@ -90,7 +90,7 @@ class ChatSessionBar extends StatelessWidget {
             title: _endedTitle(controller.lastEndReason.value),
             subtitle: controller.minutesBilled.value > 0
                 ? '${controller.minutesBilled.value} min · '
-                    '${controller.spentThisSession} credits'
+                    '${controller.spentThisSession} coins'
                 : 'Nothing was charged.',
             actionLabel: 'Resume',
             onAction: onStart,
@@ -100,7 +100,8 @@ class ChatSessionBar extends StatelessWidget {
             tone: _Tone.brand,
             icon: Icons.play_circle_outline_rounded,
             title: 'Start chatting · ${controller.chatRatePerMinute}/min',
-            subtitle: 'Reading is free. You\'re only billed while a session runs.',
+            subtitle:
+                'Reading is free. You\'re only billed while a session runs.',
             actionLabel: 'Start',
             onAction: onStart,
           );
@@ -113,7 +114,7 @@ class ChatSessionBar extends StatelessWidget {
       case ChatEndReason.idleTimeout:
         return 'Session ended after a quiet stretch';
       case ChatEndReason.insufficientBalance:
-        return 'Session ended — out of credits';
+        return 'Session ended — out of coins';
       case ChatEndReason.serverRestart:
         return 'Session ended';
       case ChatEndReason.endedByParticipant:
@@ -152,7 +153,7 @@ class _LiveBar extends StatelessWidget {
                 child: Obx(
                   () => Text(
                     '${controller.minutesBilled.value} min billed · '
-                    '${controller.spentThisSession} credits',
+                    '${controller.spentThisSession} coins',
                     style: AppTextStyles.body
                         .copyWith(fontWeight: FontWeight.w700, fontSize: 13.5),
                   ),
@@ -163,8 +164,7 @@ class _LiveBar extends StatelessWidget {
                 if (balance == null) return const SizedBox.shrink();
                 return Padding(
                   padding: const EdgeInsets.only(right: 6),
-                  child: Text('$balance left',
-                      style: AppTextStyles.caption),
+                  child: Text('$balance left', style: AppTextStyles.caption),
                 );
               }),
               TextButton(
@@ -245,8 +245,8 @@ class _Bar extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title,
-                    style: AppTextStyles.body.copyWith(
-                        fontWeight: FontWeight.w700, fontSize: 13.5)),
+                    style: AppTextStyles.body
+                        .copyWith(fontWeight: FontWeight.w700, fontSize: 13.5)),
                 const SizedBox(height: 2),
                 Text(subtitle, style: AppTextStyles.caption),
               ],

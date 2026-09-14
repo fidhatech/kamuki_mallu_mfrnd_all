@@ -5,6 +5,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { AuthedShell } from "../../components/AuthedShell";
 import { BulkActionBar } from "../../components/BulkActionBar";
+import { CreatorAvatar } from "../../components/CreatorAvatar";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Checkbox } from "../../components/ui/checkbox";
@@ -267,10 +268,22 @@ function CreatorsList() {
                   />
                 </TableCell>
                 <TableCell>
-                  <Link href={`/creators/${c.userId}`} className="font-medium hover:underline">
-                    {c.displayName ?? c.name ?? c.userId}
-                  </Link>
-                  <div className="font-mono text-xs text-muted-foreground">{c.phone}</div>
+                  <div className="flex items-center gap-2.5">
+                    <CreatorAvatar
+                      profilePhotoId={c.profilePhotoId}
+                      label={c.displayName ?? c.name ?? c.userId}
+                      size="sm"
+                    />
+                    <div>
+                      <Link
+                        href={`/creators/${c.userId}`}
+                        className="font-medium hover:underline"
+                      >
+                        {c.displayName ?? c.name ?? c.userId}
+                      </Link>
+                      <div className="font-mono text-xs text-muted-foreground">{c.phone}</div>
+                    </div>
+                  </div>
                 </TableCell>
                 <TableCell>
                   <div className="flex flex-wrap gap-1">

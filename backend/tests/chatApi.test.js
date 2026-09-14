@@ -24,6 +24,7 @@ const { default: Block } = await import("../src/models/Block.js");
 const { default: ServiceProviderProfile } = await import(
   "../src/models/ServiceProviderProfile.js"
 );
+const { default: User } = await import("../src/models/User.js");
 const { provisionUser, signToken } = await import("../src/services/authService.js");
 
 const app = createApp();
@@ -166,6 +167,23 @@ describe("GET /api/chat/threads", () => {
       request(app).get(`${BASE}/threads?limit=1&cursor=${page1.body.nextCursor}`)
     );
     expect(page2.body.threads[0].id).toBe(second.id);
+  });
+
+  it("falls back to the account-level photo for a peer with no ServiceProviderProfile", async () => {
+    const media = await Media.create({
+      ownerId: user._id,
+      kind: "profile_photo",
+      s3Key: `profile/${user._id}/a.jpg`,
+      mimeType: "image/jpeg",
+      sizeBytes: 10,
+      status: "uploaded",
+      moderationState: "not_required",
+    });
+    await User.findByIdAndUpdate(user._id, { profilePhotoId: media._id });
+    await openThread();
+
+    const creatorInbox = await asCreator(request(app).get(`${BASE}/threads`));
+    expect(creatorInbox.body.threads[0].peer.profilePhotoId).toBe(media._id.toString());
   });
 
   it("never shows a thread the caller is not in", async () => {

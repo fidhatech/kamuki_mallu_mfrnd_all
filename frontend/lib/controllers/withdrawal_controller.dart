@@ -48,7 +48,8 @@ class WithdrawalController extends GetxController {
   /// A pending request already holds its credits, so they must not be
   /// offered again.
   int get held => history
-      .where((w) => w.status == WithdrawalStatus.pending ||
+      .where((w) =>
+          w.status == WithdrawalStatus.pending ||
           w.status == WithdrawalStatus.approved)
       .fold<int>(0, (sum, w) => sum + w.credits);
 
@@ -60,10 +61,10 @@ class WithdrawalController extends GetxController {
     final amount = amountCredits.value;
     if (amount <= 0) return null; // nothing typed yet: no error, just disabled
     if (amount > withdrawable) {
-      return 'You can withdraw up to $withdrawable credits right now.';
+      return 'You can withdraw up to $withdrawable coins right now.';
     }
     if (amount < policy.value.minimumCredits) {
-      return 'The minimum withdrawal is ${policy.value.minimumCredits} credits.';
+      return 'The minimum withdrawal is ${policy.value.minimumCredits} coins.';
     }
     if (selectedMethodId.value == null) {
       return 'Choose where the money should go.';
@@ -97,9 +98,8 @@ class WithdrawalController extends GetxController {
     try {
       policy.value = await _repo.policy();
       methods.assignAll(await _repo.methods());
-      selectedMethodId.value ??= methods
-          .firstWhereOrNull((m) => m.isDefault && m.verified)
-          ?.id;
+      selectedMethodId.value ??=
+          methods.firstWhereOrNull((m) => m.isDefault && m.verified)?.id;
       final page = await _repo.history();
       history.assignAll(page.items);
     } on ApiException catch (e) {

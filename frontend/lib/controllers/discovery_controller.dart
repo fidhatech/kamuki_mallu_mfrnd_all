@@ -164,7 +164,7 @@ class DiscoveryController extends GetxController {
             kind: CardCallKind.topUp,
             name: profile.displayName,
             rate: verdict.rate,
-            message: 'You need at least ${verdict.rate ?? 0} credits for one '
+            message: 'You need at least ${verdict.rate ?? 0} coins for one '
                 'minute.',
           );
         case AccessReason.blocked:

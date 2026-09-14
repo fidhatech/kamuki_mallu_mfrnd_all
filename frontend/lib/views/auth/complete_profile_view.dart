@@ -10,15 +10,20 @@ import '../../core/utils/validators.dart';
 import '../../core/widgets/app_snackbar.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/gradient_button.dart';
-import '../home/home_shell.dart';
+import 'onboarding_dob_view.dart';
 import 'phone_view.dart';
 import 'widgets/auth_backdrop.dart';
 import 'widgets/auth_header.dart';
 import 'widgets/auth_sheet.dart';
+import 'widgets/onboarding_progress.dart';
 
-/// The last step, reached **only** when `/otp/verify` reported the number as
-/// new. A returning user — and every store reviewer signing in on a bypass
-/// number — never sees this screen.
+/// The wizard's first step, reached **only** when `/otp/verify` reported the
+/// number as new. A returning user — and every store reviewer signing in on
+/// a bypass number — never sees this screen. Name and gender are the only two
+/// things an account actually needs to exist; everything after this creates
+/// the account and continues into the rest of the onboarding wizard (date of
+/// birth, photo, and for a creator, pricing + availability) before either
+/// role reaches the home shell.
 class CompleteProfileView extends StatefulWidget {
   const CompleteProfileView({super.key});
 
@@ -50,17 +55,28 @@ class _CompleteProfileViewState extends State<CompleteProfileView> {
 
     final gender = _gender;
     if (gender == null) {
-      AppSnackbar.error(context, 'Please choose whether you are a woman or a man');
+      AppSnackbar.error(
+          context, 'Please choose whether you are a woman or a man');
       return;
     }
 
     try {
-      await _otp.completeSignup(
+      final role = await _otp.completeSignup(
         name: _name.text.trim(),
         gender: gender,
         email: _email.text.trim(),
       );
-      Get.offAll(() => const HomeShell());
+      // Pushed, not offAll: the wizard lets you step back to fix an earlier
+      // answer. Coming back here and tapping Continue again is harmless —
+      // the account already exists, so the backend answers 409 and
+      // AuthErrors.signup sends the flow back to sign-in rather than
+      // double-creating anything.
+      Get.to(
+        () => OnboardingDobView(role: role),
+        transition: Transition.rightToLeftWithFade,
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeOutCubic,
+      );
     } on AuthFlowException catch (e) {
       if (!mounted) return;
       AppSnackbar.error(context, e.message);
@@ -100,13 +116,23 @@ class _CompleteProfileViewState extends State<CompleteProfileView> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text('Create your profile', style: AppTextStyles.heading),
+                    OnboardingProgress(
+                      step: 1,
+                      total: onboardingStepCountForRole(
+                        _gender == AuthConstants.genderFemale
+                            ? AuthConstants.roleServiceProvider
+                            : AuthConstants.roleUser,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    const Text('Create your profile',
+                        style: AppTextStyles.heading),
                     const SizedBox(height: 6),
                     const Text(
-                      'Your number is verified — this is the last step.',
+                      'Your number is verified — a few quick steps and you\'re in.',
                       style: AppTextStyles.subheading,
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 22),
                     AppTextField(
                       label: 'Full name',
                       hint: 'Your name',
@@ -169,7 +195,8 @@ class _CompleteProfileViewState extends State<CompleteProfileView> {
                     const SizedBox(height: 28),
                     Obx(
                       () => GradientButton(
-                        label: 'Finish',
+                        label: 'Continue',
+                        trailingIcon: Icons.arrow_forward_rounded,
                         loading: _otp.busy.value,
                         onPressed: _otp.busy.value ? null : _submit,
                       ),

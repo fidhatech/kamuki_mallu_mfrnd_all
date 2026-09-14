@@ -72,7 +72,7 @@ let phoneSeq = 0;
 const uniquePhone = () => `+9198${String(70000000 + (phoneSeq += 1)).slice(0, 8)}`;
 
 const makeUser = async (role, { ratePerMinute, balance } = {}) => {
-  const user = sanitizeUser(
+  const user = await sanitizeUser(
     await provisionUser({
       phone: uniquePhone(),
       name: role,

@@ -8,9 +8,9 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/constants/app_branding.dart';
 import '../../core/widgets/brand_logo.dart';
+import '../auth/onboarding_router.dart';
 import '../auth/otp_view.dart';
 import '../auth/phone_view.dart';
-import '../home/home_shell.dart';
 
 /// Branded launch screen. Restores any saved session, plays a short intro
 /// animation, then routes to the home shell or the login screen.
@@ -47,7 +47,13 @@ class _SplashViewState extends State<SplashView>
     if (!mounted) return;
 
     if (results.first) {
-      _go(const HomeShell());
+      // A session restored fine, but that says nothing about whether the
+      // onboarding wizard was ever finished — an app killed mid-wizard
+      // resumes it here rather than dropping the user into a half-set-up
+      // home shell.
+      final destination = await OnboardingRouter.resume(auth.user.value!);
+      if (!mounted) return;
+      _go(destination);
       return;
     }
 

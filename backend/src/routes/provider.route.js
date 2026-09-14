@@ -7,6 +7,7 @@ import {
   patchPricingSchedule,
   patchAccess,
   patchAvailability,
+  postCompleteOnboarding,
   postVerification,
   getMyEarnings,
   getMySubscribers,
@@ -224,6 +225,28 @@ router.patch("/me/access", patchAccess);
  *         description: Caller is not a service provider.
  */
 router.patch("/me/availability", patchAvailability);
+
+/**
+ * @swagger
+ * /api/provider/me/complete-onboarding:
+ *   post:
+ *     summary: Mark the signup wizard's pricing + availability steps done
+ *     description: >
+ *       One-way and idempotent. This is the only thing `authService`'s `profileComplete`
+ *       check reads for a service_provider — pricing defaults to all-zero and availability
+ *       defaults to accepting everything, so neither value alone distinguishes "deliberately
+ *       configured" from "never touched". Call once, at the end of the wizard.
+ *     tags: [Creator profile]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200:
+ *         description: The updated profile, with `onboarded: true`.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not a service provider.
+ */
+router.post("/me/complete-onboarding", postCompleteOnboarding);
 
 /**
  * @swagger

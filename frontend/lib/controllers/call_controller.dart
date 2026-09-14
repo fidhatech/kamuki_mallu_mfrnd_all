@@ -448,7 +448,8 @@ class CallController extends GetxController {
 
   void _onBillingTick(dynamic data) {
     final map = _asMap(data);
-    minutesBilled.value = (map['minutesBilled'] as num?)?.toInt() ?? minutesBilled.value;
+    minutesBilled.value =
+        (map['minutesBilled'] as num?)?.toInt() ?? minutesBilled.value;
     final balance = (map['callerBalance'] as num?)?.toInt();
     if (balance != null) {
       _balanceFromTick = true;
@@ -646,7 +647,7 @@ class CallController extends GetxController {
   String _errorCopy(String code, String message) {
     switch (code) {
       case 'insufficient_balance':
-        return 'You don\'t have enough credits to start this call.';
+        return 'You don\'t have enough coins to start this call.';
       case 'provider_offline':
         return 'This person is offline right now.';
       case 'busy':

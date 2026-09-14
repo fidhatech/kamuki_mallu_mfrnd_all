@@ -93,7 +93,7 @@ void main() {
         }),
       );
       expect(plan.kind, CardCallKind.topUp);
-      expect(plan.message, contains('20 credits'));
+      expect(plan.message, contains('20 coins'));
     });
 
     test('creator_unavailable refuses and offers no remedy', () async {

@@ -54,7 +54,7 @@ class _WalletViewState extends State<WalletView> {
                 Expanded(
                   child: _QuickAction(
                     icon: Icons.add_rounded,
-                    label: 'Add credits',
+                    label: 'Add coins',
                     primary: true,
                     onTap: () => Get.to(() => const TopupView())
                         ?.then((_) => _wallet.load()),
@@ -146,7 +146,7 @@ class _BalanceCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
-                  child: Text('credits',
+                  child: Text('coins',
                       style: TextStyle(
                           color: Colors.white.withOpacity(0.9),
                           fontWeight: FontWeight.w600,
@@ -232,9 +232,8 @@ class _Ledger extends StatelessWidget {
         );
       }
       return Column(
-        children: wallet.transactions
-            .map((t) => _LedgerRow(transaction: t))
-            .toList(),
+        children:
+            wallet.transactions.map((t) => _LedgerRow(transaction: t)).toList(),
       );
     });
   }
@@ -305,8 +304,7 @@ class _LedgerRow extends StatelessWidget {
                 style: TextStyle(
                     color: color, fontWeight: FontWeight.w800, fontSize: 16),
               ),
-              Text('${transaction.balanceAfter}',
-                  style: AppTextStyles.caption),
+              Text('${transaction.balanceAfter}', style: AppTextStyles.caption),
             ],
           ),
         ],

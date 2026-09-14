@@ -45,7 +45,7 @@ void main() {
       });
       expect(action.kind, AccessActionKind.topUp);
       expect(action.label, 'Top up · 20/min');
-      expect(action.helper, contains('20 credits'));
+      expect(action.helper, contains('20 coins'));
     });
 
     test('creator_unavailable disables and offers no remedy', () {
@@ -104,10 +104,10 @@ void main() {
       expect(post.lockReason, LockReason.unlockRequired);
       expect(post.preview, isNotNull);
       // A timed price says what the money buys, not just a number.
-      expect(post.priceLabel, '50 credits · 48h access');
+      expect(post.priceLabel, '50 coins · 48h access');
     });
 
-    test('a free post says Free, never 0 credits', () {
+    test('a free post says Free, never 0 coins', () {
       final post = ContentPost.fromJson({
         'id': 'p2',
         'creatorId': 'c1',

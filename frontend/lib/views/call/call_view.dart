@@ -105,7 +105,7 @@ class _RingingBody extends StatelessWidget {
             if (c.isCaller.value && c.ratePerMinute.value > 0) ...[
               const SizedBox(height: 8),
               Text(
-                '${c.ratePerMinute.value} credits / min',
+                '${c.ratePerMinute.value} coins / min',
                 style: TextStyle(
                     color: Colors.white.withOpacity(0.7), fontSize: 13),
               ),
@@ -118,7 +118,7 @@ class _RingingBody extends StatelessWidget {
                 return Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
-                    '$balance credits in your wallet',
+                    '$balance coins in your wallet',
                     style: TextStyle(
                         color: Colors.white.withOpacity(0.7), fontSize: 12.5),
                   ),
@@ -204,7 +204,8 @@ class _OngoingBody extends StatelessWidget {
               );
             }
             return Container(
-              decoration: const BoxDecoration(gradient: AppColors.auroraGradient),
+              decoration:
+                  const BoxDecoration(gradient: AppColors.auroraGradient),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -332,8 +333,7 @@ class _EndedBody extends StatelessWidget {
           if (c.minutesBilled.value > 0) ...[
             const SizedBox(height: 16),
             Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               decoration: BoxDecoration(
                 color: Colors.white.withOpacity(0.08),
                 borderRadius: BorderRadius.circular(14),
@@ -342,8 +342,8 @@ class _EndedBody extends StatelessWidget {
                 // Only completed minutes were charged; the trailing seconds
                 // were free, so this is the whole receipt.
                 c.isCaller.value
-                    ? 'Billed ${c.minutesBilled.value} min · ${c.costSoFar} credits'
-                    : 'Earned ${c.costSoFar} credits · ${c.minutesBilled.value} min',
+                    ? 'Billed ${c.minutesBilled.value} min · ${c.costSoFar} coins'
+                    : 'Earned ${c.costSoFar} coins · ${c.minutesBilled.value} min',
                 style: const TextStyle(
                     color: Colors.white, fontWeight: FontWeight.w600),
               ),
@@ -364,11 +364,11 @@ class _EndedBody extends StatelessWidget {
               children: [
                 // A refusal the user can act on gets the action that fixes it —
                 // and only that one. The server's ordering guarantees at most
-                // one applies, so we never offer credits to someone who needs a
+                // one applies, so we never offer coins to someone who needs a
                 // subscription (or who has been blocked).
                 if (c.needsTopUp.value)
                   _EndAction(
-                    label: 'Add credits',
+                    label: 'Add coins',
                     onTap: () {
                       c.dismiss();
                       Get.to(() => const TopupView());
@@ -386,14 +386,14 @@ class _EndedBody extends StatelessWidget {
                   child: TextButton(
                     onPressed: c.dismiss,
                     style: TextButton.styleFrom(
-                      backgroundColor: c.needsTopUp.value ||
-                              c.needsSubscription.value
-                          ? Colors.white24
-                          : Colors.white,
-                      foregroundColor: c.needsTopUp.value ||
-                              c.needsSubscription.value
-                          ? Colors.white
-                          : AppColors.textPrimary,
+                      backgroundColor:
+                          c.needsTopUp.value || c.needsSubscription.value
+                              ? Colors.white24
+                              : Colors.white,
+                      foregroundColor:
+                          c.needsTopUp.value || c.needsSubscription.value
+                              ? Colors.white
+                              : AppColors.textPrimary,
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16)),
@@ -433,8 +433,8 @@ class _EndAction extends StatelessWidget {
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           ),
           child: Text(label,
-              style: const TextStyle(
-                  fontWeight: FontWeight.w700, fontSize: 16)),
+              style:
+                  const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
         ),
       );
 }

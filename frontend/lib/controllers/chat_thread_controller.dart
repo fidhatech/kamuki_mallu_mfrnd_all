@@ -151,7 +151,8 @@ class ChatThreadController extends GetxController {
     // Leaving the screen must stop the meter. The server would end the
     // session on disconnect anyway, but the app does not disconnect when a
     // route pops — without this the user pays for a screen they closed.
-    if (sessionState.value == ChatSessionState.live && sessionId.value != null) {
+    if (sessionState.value == ChatSessionState.live &&
+        sessionId.value != null) {
       _socket.emit('chat:session:end', {'sessionId': sessionId.value});
     }
     _socket
@@ -235,8 +236,8 @@ class ChatThreadController extends GetxController {
       // Do not resurrect a row we are still holding optimistically.
       final pendingIndex = message.clientMessageId == null
           ? -1
-          : messages.indexWhere(
-              (m) => m.clientMessageId == message.clientMessageId);
+          : messages
+              .indexWhere((m) => m.clientMessageId == message.clientMessageId);
       if (pendingIndex >= 0) {
         messages[pendingIndex] = message;
         continue;
@@ -584,7 +585,8 @@ class ChatThreadController extends GetxController {
         break;
       case 'blocked':
         // Leave the thread. Don't explain.
-        composerBlockedReason.value = 'This conversation is no longer available.';
+        composerBlockedReason.value =
+            'This conversation is no longer available.';
         sessionState.value = ChatSessionState.none;
         break;
       case 'subscription_required':
@@ -596,7 +598,7 @@ class ChatThreadController extends GetxController {
       case 'insufficient_balance':
         needsTopUp.value = true;
         sessionState.value = ChatSessionState.none;
-        error.value = 'Not enough credits to start a chat session.';
+        error.value = 'Not enough coins to start a chat session.';
         break;
       case 'session_inactive':
         // Sending into a paid thread with no live session. Roll the pending

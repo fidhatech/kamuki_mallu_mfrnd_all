@@ -185,7 +185,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                               ? 'typing…'
                               : (widget.chatRatePerMinute <= 0
                                   ? 'Free chat'
-                                  : '${widget.chatRatePerMinute} credits / min'),
+                                  : '${widget.chatRatePerMinute} coins / min'),
                           style: AppTextStyles.caption,
                         )),
                   ],

@@ -50,8 +50,7 @@ class VerificationInfo {
 
   bool get isLive => state == VerificationState.approved;
   bool get isSuspended => state == VerificationState.rejected;
-  bool get hasVoiceSample =>
-      voiceSampleId != null && voiceSampleId!.isNotEmpty;
+  bool get hasVoiceSample => voiceSampleId != null && voiceSampleId!.isNotEmpty;
 
   factory VerificationInfo.fromJson(Map<String, dynamic>? json) {
     if (json == null) {
@@ -89,6 +88,7 @@ class ProviderProfile {
       state: VerificationState.approved,
     ),
     this.stats = const CreatorStats(),
+    this.onboarded = false,
   });
 
   final String userId;
@@ -110,6 +110,11 @@ class ProviderProfile {
   final CreatorAvailability availability;
   final VerificationInfo verification;
   final CreatorStats stats;
+
+  /// Set once, by `POST /api/provider/me/complete-onboarding`, when the
+  /// signup wizard's pricing + availability steps are done. Drives whether a
+  /// returning creator lands in the wizard or the Studio.
+  final bool onboarded;
 
   bool subscribersOnly(String feature) =>
       accessRules[feature] == 'subscribers_only';
@@ -166,6 +171,7 @@ class ProviderProfile {
       availability: CreatorAvailability.fromJson(sub('availability')),
       verification: VerificationInfo.fromJson(sub('verification')),
       stats: CreatorStats.fromJson(sub('stats')),
+      onboarded: json['onboarded'] as bool? ?? false,
     );
   }
 }

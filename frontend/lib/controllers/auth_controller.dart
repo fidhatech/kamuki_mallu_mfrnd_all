@@ -88,6 +88,14 @@ class AuthController extends GetxController {
     _beginSession(session.token, session.user);
   }
 
+  /// Adopts a freshly fetched account without touching the session token —
+  /// used after a self-service profile edit (the post-signup photo upload,
+  /// today) so the cached user stays in sync with what the server now has.
+  Future<void> adoptUser(UserModel account) async {
+    user.value = account;
+    await _storage.saveUser(account);
+  }
+
   /// User-initiated sign-out.
   Future<void> logout() async {
     status.value = AuthStatus.unauthenticated;

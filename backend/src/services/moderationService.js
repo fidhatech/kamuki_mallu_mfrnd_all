@@ -213,18 +213,20 @@ const CONTENT_VISIBILITIES = ["public", "subscribers", "paid"];
 
 /** Every post, newest first. `state` narrows by moderation state; `q` matches caption;
  * `visibility` matches the post's visibility tier exactly. */
-export const listContent = async ({ cursor, limit, state, q, visibility } = {}) => {
+export const listContent = async ({ cursor, limit, state, q, visibility, creatorId } = {}) => {
   if (state !== undefined && !CONTENT_STATES.includes(state)) {
     throw new AppError(400, `state must be one of: ${CONTENT_STATES.join(", ")}`);
   }
   if (visibility !== undefined && !CONTENT_VISIBILITIES.includes(visibility)) {
     throw new AppError(400, `visibility must be one of: ${CONTENT_VISIBILITIES.join(", ")}`);
   }
+  if (creatorId !== undefined) requireObjectId(creatorId, "creatorId");
 
   const filter = { deletedAt: null };
   if (state) filter.moderationState = state;
   if (q) filter.caption = { $regex: escapeRegex(q), $options: "i" };
   if (visibility) filter.visibility = visibility;
+  if (creatorId) filter.creatorId = creatorId;
 
   const page = await paginate(Content, filter, { cursor, limit: parseLimit(limit) });
   return { content: page.rows.map(serializeContent), nextCursor: page.nextCursor };

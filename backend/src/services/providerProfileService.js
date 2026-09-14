@@ -98,6 +98,7 @@ export const serializeOwnProfile = (profile, user) => ({
     contentCount: profile.stats.contentCount,
     totalEarnedCredits: profile.stats.totalEarnedCredits,
   },
+  onboarded: profile.onboarded,
   updatedAt: profile.updatedAt ?? null,
 });
 
@@ -271,6 +272,21 @@ export const updateAvailability = async (userId, body) => {
     runValidators: true,
   });
 
+  return serializeOwnProfile(profile, await User.findById(userId));
+};
+
+/**
+ * Marks the signup wizard's pricing + availability steps done. One-way and idempotent — a
+ * creator revisiting Rates & Access later never un-sets this, since nothing about the
+ * onboarding gate should re-trigger just because they changed a rate.
+ */
+export const completeOnboarding = async (userId) => {
+  await getOrCreateProfile(userId);
+  const profile = await ServiceProviderProfile.findOneAndUpdate(
+    { userId },
+    { onboarded: true },
+    { returnDocument: "after" }
+  );
   return serializeOwnProfile(profile, await User.findById(userId));
 };
 

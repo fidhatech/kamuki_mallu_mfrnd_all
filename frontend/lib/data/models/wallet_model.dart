@@ -34,7 +34,7 @@ class WalletTransaction {
       case 'topup':
         return 'Top up';
       case 'seed':
-        return 'Bonus credits';
+        return 'Bonus coins';
       case 'call_debit':
         return 'Call charge';
       case 'call_credit':

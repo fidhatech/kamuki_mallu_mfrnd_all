@@ -61,13 +61,14 @@ void main() {
     expect(find.textContaining('studio'), findsOneWidget);
   });
 
-  testWidgets('finishing without choosing asks for the answer rather than '
+  testWidgets(
+      'finishing without choosing asks for the answer rather than '
       'guessing a side of the product', (tester) async {
     await pump(tester);
 
     await tester.enterText(find.byType(TextFormField).first, 'Rahul');
     await tester.pump();
-    await tester.tap(find.text('Finish'));
+    await tester.tap(find.text('Continue'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 

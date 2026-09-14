@@ -11,6 +11,9 @@ class UserModel {
     required this.name,
     required this.role,
     this.email,
+    this.profilePhotoId,
+    this.dateOfBirth,
+    this.profileComplete = true,
   });
 
   final String id;
@@ -18,6 +21,26 @@ class UserModel {
   final String name;
   final String role;
   final String? email;
+
+  /// Account-level avatar (`PATCH /api/auth/me`) — an id, not a URL, same
+  /// resolve-and-cache-by-id convention as every other photo in the app. A
+  /// `service_provider` also has a separate, public-facing photo on their
+  /// creator profile (`ProviderProfile.profilePhotoId`); this is the fallback
+  /// other people's clients use when that one is unset, and the only photo a
+  /// plain `user` has at all.
+  final String? profilePhotoId;
+
+  /// `YYYY-MM-DD`, plain `user` accounts only — a `service_provider`'s date of
+  /// birth lives on their creator profile instead (`ProviderProfile`), fetched
+  /// separately, since only a derived age is ever shown publicly for that role.
+  final String? dateOfBirth;
+
+  /// Whether the onboarding wizard is done. A `user` is complete once
+  /// [dateOfBirth] and [profilePhotoId] are both set; a `service_provider`
+  /// also needs pricing + availability confirmed, which this already reflects
+  /// server-side — see `authService.sanitizeUser`. Drives whether the app
+  /// gates into the wizard or the home shell.
+  final bool profileComplete;
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
     final email = json['email'];
@@ -27,8 +50,27 @@ class UserModel {
       name: (json['name'] ?? '').toString(),
       role: (json['role'] ?? 'user').toString(),
       email: email is String && email.trim().isNotEmpty ? email.trim() : null,
+      profilePhotoId: json['profilePhotoId']?.toString(),
+      dateOfBirth: json['dateOfBirth']?.toString(),
+      profileComplete: json['profileComplete'] as bool? ?? true,
     );
   }
+
+  UserModel copyWith({
+    String? profilePhotoId,
+    String? dateOfBirth,
+    bool? profileComplete,
+  }) =>
+      UserModel(
+        id: id,
+        phone: phone,
+        name: name,
+        role: role,
+        email: email,
+        profilePhotoId: profilePhotoId ?? this.profilePhotoId,
+        dateOfBirth: dateOfBirth ?? this.dateOfBirth,
+        profileComplete: profileComplete ?? this.profileComplete,
+      );
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -36,6 +78,9 @@ class UserModel {
         'name': name,
         'role': role,
         if (email != null) 'email': email,
+        if (profilePhotoId != null) 'profilePhotoId': profilePhotoId,
+        if (dateOfBirth != null) 'dateOfBirth': dateOfBirth,
+        'profileComplete': profileComplete,
       };
 
   bool get isServiceProvider => role == 'service_provider';

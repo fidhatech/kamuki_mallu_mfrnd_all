@@ -4,6 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { toast } from "sonner";
 import { AuthedShell } from "../../../components/AuthedShell";
+import { ResolvedMedia } from "../../../components/ContentThumb";
+import { CreatorAvatar } from "../../../components/CreatorAvatar";
+import { CreatorContentPanel } from "../../../components/CreatorContentPanel";
 import { Badge } from "../../../components/ui/badge";
 import { BorderBeam } from "../../../components/ui/border-beam";
 import { Button } from "../../../components/ui/button";
@@ -185,6 +188,41 @@ function AvailabilityForm({ detail, onSaved }: { detail: CreatorDetail; onSaved:
   );
 }
 
+/** Read-only facts the edit form below doesn't surface: the cover photo, and
+ * date of birth / age (the form only ever writes the former — a birth date
+ * is set once at signup and never re-collected here). */
+function ProfileSummary({ detail }: { detail: CreatorDetail }) {
+  return (
+    <Card className="overflow-hidden">
+      {detail.coverPhotoId && (
+        <ResolvedMedia mediaId={detail.coverPhotoId} className="h-40 w-full rounded-none" />
+      )}
+      <CardContent className="grid grid-cols-2 gap-y-2 pt-6 text-sm sm:grid-cols-4">
+        <span className="text-muted-foreground">Date of birth</span>
+        <span className="col-span-3">
+          {detail.dateOfBirth
+            ? new Date(detail.dateOfBirth).toLocaleDateString(undefined, {
+                year: "numeric",
+                month: "long",
+                day: "numeric",
+              })
+            : "Not set"}
+        </span>
+        <span className="text-muted-foreground">Age</span>
+        <span className="col-span-3">{detail.age ?? "—"}</span>
+        <span className="text-muted-foreground">Languages</span>
+        <span className="col-span-3">
+          {detail.languages.length ? detail.languages.join(", ") : "—"}
+        </span>
+        <span className="text-muted-foreground">Categories</span>
+        <span className="col-span-3">
+          {detail.categories.length ? detail.categories.join(", ") : "—"}
+        </span>
+      </CardContent>
+    </Card>
+  );
+}
+
 const GENDERS = ["female", "male", "other"] as const;
 
 function ProfileForm({ detail, onSaved }: { detail: CreatorDetail; onSaved: () => void }) {
@@ -355,22 +393,29 @@ function CreatorDetailPage({ id }: { id: string }) {
     <div className="space-y-4">
       <Card>
         <CardHeader className="flex flex-row items-start justify-between gap-4">
-          <div>
-            <CardTitle className="text-xl">
-              {detail.displayName ?? detail.name ?? detail.userId}
-            </CardTitle>
-            <p className="mt-1 font-mono text-sm text-muted-foreground">{detail.phone}</p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              <Badge variant={detail.live ? "success" : "destructive"}>
-                {detail.live ? "live" : "suspended"}
-              </Badge>
-              <Badge variant="outline">verification: {detail.verification.state}</Badge>
+          <div className="flex items-start gap-4">
+            <CreatorAvatar
+              profilePhotoId={detail.profilePhotoId}
+              label={detail.displayName ?? detail.name ?? detail.userId}
+              size="lg"
+            />
+            <div>
+              <CardTitle className="text-xl">
+                {detail.displayName ?? detail.name ?? detail.userId}
+              </CardTitle>
+              <p className="mt-1 font-mono text-sm text-muted-foreground">{detail.phone}</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <Badge variant={detail.live ? "success" : "destructive"}>
+                  {detail.live ? "live" : "suspended"}
+                </Badge>
+                <Badge variant="outline">verification: {detail.verification.state}</Badge>
+              </div>
+              {!detail.live && detail.verification.rejectionReason && (
+                <p className="mt-2 text-sm text-destructive">
+                  Reason: {detail.verification.rejectionReason}
+                </p>
+              )}
             </div>
-            {!detail.live && detail.verification.rejectionReason && (
-              <p className="mt-2 text-sm text-destructive">
-                Reason: {detail.verification.rejectionReason}
-              </p>
-            )}
           </div>
           {detail.live ? (
             <Button variant="destructive" onClick={() => setSuspendOpen(true)}>
@@ -464,8 +509,10 @@ function CreatorDetailPage({ id }: { id: string }) {
         <TabsContent value="availability">
           <AvailabilityForm detail={detail} onSaved={loadDetail} />
         </TabsContent>
-        <TabsContent value="profile">
+        <TabsContent value="profile" className="space-y-4">
+          <ProfileSummary detail={detail} />
           <ProfileForm detail={detail} onSaved={loadDetail} />
+          <CreatorContentPanel creatorId={detail.userId} />
         </TabsContent>
       </Tabs>
 

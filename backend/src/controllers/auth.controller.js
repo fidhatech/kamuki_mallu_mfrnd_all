@@ -9,6 +9,7 @@ import {
   completeSignup,
   loginAdmin,
   sanitizeUser,
+  updateOwnProfile,
 } from "../services/authService.js";
 import { clientIp } from "../services/auditService.js";
 import { normalizePhone } from "../utils/phone.js";
@@ -63,5 +64,10 @@ export const me = async (req, res) => {
   if (!user) {
     throw new AppError(404, "account not found");
   }
-  res.status(200).json({ user: sanitizeUser(user) });
+  res.status(200).json({ user: await sanitizeUser(user) });
+};
+
+export const patchMe = async (req, res) => {
+  const { profilePhotoId, dateOfBirth } = req.body;
+  res.status(200).json({ user: await updateOwnProfile(req.user.id, { profilePhotoId, dateOfBirth }) });
 };

@@ -12,6 +12,7 @@ import contentRouter from "./content.route.js";
 import creatorsRouter from "./creators.route.js";
 import blockRouter from "./block.route.js";
 import chatRouter from "./chat.route.js";
+import callsRouter from "./calls.route.js";
 
 const router = express.Router();
 
@@ -28,5 +29,6 @@ router.use("/content", contentRouter);
 router.use("/creators", creatorsRouter);
 router.use("/blocks", blockRouter);
 router.use("/chat", chatRouter);
+router.use("/calls", callsRouter);
 
 export default router;

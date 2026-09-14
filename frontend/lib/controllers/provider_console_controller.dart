@@ -223,8 +223,27 @@ class ProviderConsoleController extends GetxController {
     }
   }
 
+  /// Replaces the whole time-of-day schedule in one call — the endpoint
+  /// itself is whole-schedule-replace, not a diff, so there is nothing
+  /// partial to send. `[]` clears it back to flat pricing only.
+  Future<String?> savePricingSchedule(List<PricingTimeSlot> slots) async {
+    if (!canEditPricing) {
+      return 'Rates are set by the admin team and cannot be changed here.';
+    }
+    saving.value = true;
+    try {
+      _adopt(await _repo.updatePricingSchedule(slots));
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } finally {
+      saving.value = false;
+    }
+  }
+
   /// Per-feature rule: `open` or `subscribers_only`.
-  Future<String?> saveAccess({String? audio, String? video, String? chat}) async {
+  Future<String?> saveAccess(
+      {String? audio, String? video, String? chat}) async {
     saving.value = true;
     try {
       _adopt(await _repo.updateAccess(audio: audio, video: video, chat: chat));
@@ -243,7 +262,8 @@ class ProviderConsoleController extends GetxController {
   /// not a video one turns [video] off and keeps [audio] on, and the user app
   /// then offers only the audio button. The combined `acceptingCalls` the
   /// backend owns is derived from the two rather than set by hand.
-  Future<String?> setAvailability({bool? audio, bool? video, bool? chats}) async {
+  Future<String?> setAvailability(
+      {bool? audio, bool? video, bool? chats}) async {
     final current = profile.value;
     if (current == null) return null;
 
@@ -324,6 +344,17 @@ class ProviderConsoleController extends GetxController {
       return e.message;
     } catch (e) {
       return 'Upload failed. Please try again.';
+    }
+  }
+
+  /// Wizard step: marks pricing + availability done. One-way — see
+  /// `ProviderRepository.completeOnboarding`.
+  Future<String?> completeOnboarding() async {
+    try {
+      _adopt(await _repo.completeOnboarding());
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
     }
   }
 

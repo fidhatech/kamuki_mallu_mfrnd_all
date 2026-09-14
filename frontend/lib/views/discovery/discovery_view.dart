@@ -63,8 +63,7 @@ class _DiscoveryViewState extends State<DiscoveryView>
   }
 
   void _onScroll() {
-    if (_scroll.position.pixels >=
-        _scroll.position.maxScrollExtent - 400) {
+    if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 400) {
       _controller.loadMore();
     }
   }
@@ -101,7 +100,7 @@ class _DiscoveryViewState extends State<DiscoveryView>
         _openProfile(creator.id);
         break;
       case CardCallKind.topUp:
-        AppSnackbar.error(context, plan.message ?? 'Not enough credits.');
+        AppSnackbar.error(context, plan.message ?? 'Not enough coins.');
         Get.to(() => const TopupView())?.then((_) => _wallet.load());
         break;
       case CardCallKind.unavailable:
@@ -188,8 +187,7 @@ class _DiscoveryViewState extends State<DiscoveryView>
               return SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                 sliver: SliverGrid(
-                  gridDelegate:
-                      const SliverGridDelegateWithFixedCrossAxisCount(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 2,
                     mainAxisSpacing: 14,
                     crossAxisSpacing: 14,
@@ -206,8 +204,7 @@ class _DiscoveryViewState extends State<DiscoveryView>
                       return Obx(
                         () => CreatorCard(
                           creator: creator,
-                          preparing:
-                              _controller.preparingTypeFor(creator.id),
+                          preparing: _controller.preparingTypeFor(creator.id),
                           onCall: (type) => _startCall(creator, type),
                           onTap: () => _openProfile(creator.id),
                         ),
@@ -316,8 +313,7 @@ class _FilterBar extends StatelessWidget {
             const SizedBox(width: 8),
             GestureDetector(
               onTap: () async {
-                final next =
-                    await CreatorFilterSheet.show(context, filters);
+                final next = await CreatorFilterSheet.show(context, filters);
                 if (next != null) controller.applyFilters(next);
               },
               child: Badge(

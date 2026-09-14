@@ -9,6 +9,8 @@ jest.unstable_mockModule("../src/services/otp/providers/msg91.js", () => ({ send
 const { createApp } = await import("../src/app.js");
 const { default: BypassNumber } = await import("../src/models/BypassNumber.js");
 const { default: User } = await import("../src/models/User.js");
+const { default: Media } = await import("../src/models/Media.js");
+const { provisionUser, signToken } = await import("../src/services/authService.js");
 
 const app = createApp();
 const PHONE = "+917869088589";
@@ -173,6 +175,40 @@ describe("the full signup journey", () => {
     const { body: challenge } = await requestOtp({ phone: PHONE });
     const res = await verifyOtp({ challengeId: challenge.challengeId, code: "000000" }).expect(401);
     expect(res.body.error.message).toMatch(/attempts remaining/);
+  });
+});
+
+describe("PATCH /api/auth/me", () => {
+  it("sets the account-level photo end to end", async () => {
+    const user = await provisionUser({ phone: PHONE, name: "A", role: "user" });
+    const token = signToken({ id: user._id, role: "user" });
+    const media = await Media.create({
+      ownerId: user._id,
+      kind: "profile_photo",
+      s3Key: `profile/${user._id}/a.jpg`,
+      mimeType: "image/jpeg",
+      sizeBytes: 10,
+      status: "uploaded",
+    });
+
+    const res = await request(app)
+      .patch("/api/auth/me")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ profilePhotoId: media._id.toString() });
+
+    expect(res.status).toBe(200);
+    expect(res.body.user.profilePhotoId).toBe(media._id.toString());
+  });
+
+  it("400s without a profilePhotoId", async () => {
+    const user = await provisionUser({ phone: PHONE, name: "A", role: "user" });
+    const token = signToken({ id: user._id, role: "user" });
+
+    await request(app)
+      .patch("/api/auth/me")
+      .set("Authorization", `Bearer ${token}`)
+      .send({})
+      .expect(400);
   });
 });
 

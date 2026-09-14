@@ -138,7 +138,7 @@ class _ConsoleViewState extends State<ConsoleView> {
                 icon: Icons.payments_rounded,
                 title: 'Withdraw earnings',
                 subtitle: AppConfig.withdrawalsEnabled
-                    ? 'Cash out your credits'
+                    ? 'Cash out your coins'
                     : 'Not available yet',
                 onTap: () => Get.to(() => const WithdrawView()),
               ),
@@ -223,7 +223,7 @@ class _EarningsCard extends StatelessWidget {
                   style: TextStyle(
                       color: Colors.white.withOpacity(0.9), fontSize: 13)),
               const SizedBox(height: 8),
-              Text('${earnings.balance} credits',
+              Text('${earnings.balance} coins',
                   style: AppTextStyles.wordmark.copyWith(fontSize: 34)),
               const SizedBox(height: 16),
               Row(
@@ -309,7 +309,7 @@ class _AvailabilityCard extends StatelessWidget {
               subtitle: Text(
                 profile.pricing.audioPerMinute <= 0
                     ? 'Voice only · free'
-                    : 'Voice only · ${profile.pricing.audioPerMinute} credits a minute',
+                    : 'Voice only · ${profile.pricing.audioPerMinute} coins a minute',
                 style: AppTextStyles.caption,
               ),
             ),
@@ -324,7 +324,7 @@ class _AvailabilityCard extends StatelessWidget {
               subtitle: Text(
                 profile.pricing.videoPerMinute <= 0
                     ? 'Camera on · free'
-                    : 'Camera on · ${profile.pricing.videoPerMinute} credits a minute',
+                    : 'Camera on · ${profile.pricing.videoPerMinute} coins a minute',
                 style: AppTextStyles.caption,
               ),
             ),

@@ -156,6 +156,17 @@ class AuthErrors {
     }
   }
 
+  /// The onboarding wizard's own profile steps — `PATCH /api/auth/me` (date
+  /// of birth, photo). Unlike the other mappers, a `400` here is shown
+  /// verbatim: the backend's own message ("must be at least 18 years old")
+  /// is already the right sentence for a user to read.
+  static AuthFlowException profile(ApiException e) {
+    if (e.isNetwork) return const AuthFlowException(_network);
+    if (e.statusCode == 400 && e.message.isNotEmpty) {
+      return AuthFlowException(e.message);
+    }
+    return const AuthFlowException(_unknown);
+  }
 
   static bool _isChannelProblem(String message) {
     final m = message.toLowerCase();
@@ -173,9 +184,8 @@ class AuthErrors {
     final ahead = RegExp(r'(\d+)\s*(?:more\s+)?attempts?', caseSensitive: false)
         .firstMatch(message);
     if (ahead != null) return int.tryParse(ahead.group(1)!);
-    final behind =
-        RegExp(r'attempts?\D{0,16}?(\d+)', caseSensitive: false)
-            .firstMatch(message);
+    final behind = RegExp(r'attempts?\D{0,16}?(\d+)', caseSensitive: false)
+        .firstMatch(message);
     if (behind != null) return int.tryParse(behind.group(1)!);
     return null;
   }

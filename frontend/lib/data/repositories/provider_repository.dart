@@ -62,6 +62,22 @@ class ProviderRepository {
     return ProviderProfile.fromJson(json);
   }
 
+  /// `PATCH /api/provider/me/pricing-schedule` — the full schedule, replaced
+  /// wholesale each save (not a diff against the previous one, unlike the
+  /// other four `PATCH` endpoints). An empty list clears it back to flat
+  /// pricing only. The server re-sorts and validates non-overlap; the
+  /// returned profile's `pricing.timeSlots` is the normalized copy to adopt,
+  /// not necessarily byte-identical to what was sent.
+  Future<ProviderProfile> updatePricingSchedule(
+    List<PricingTimeSlot> slots,
+  ) async {
+    final json = await _api.patch(
+      ApiConstants.providerPricingSchedule,
+      body: {'timeSlots': slots.map((s) => s.toJson()).toList()},
+    );
+    return ProviderProfile.fromJson(json);
+  }
+
   /// Each feature is `open` or `subscribers_only`.
   Future<ProviderProfile> updateAccess({
     String? audio,
@@ -92,10 +108,10 @@ class ProviderRepository {
     bool? acceptingAudioCalls,
     bool? acceptingVideoCalls,
   }) async {
-    final acceptingCalls = (acceptingAudioCalls == null &&
-            acceptingVideoCalls == null)
-        ? null
-        : (acceptingAudioCalls ?? false) || (acceptingVideoCalls ?? false);
+    final acceptingCalls =
+        (acceptingAudioCalls == null && acceptingVideoCalls == null)
+            ? null
+            : (acceptingAudioCalls ?? false) || (acceptingVideoCalls ?? false);
 
     final known = <String, dynamic>{
       if (acceptingCalls != null) 'acceptingCalls': acceptingCalls,
@@ -121,6 +137,15 @@ class ProviderRepository {
           await _api.patch(ApiConstants.providerAvailability, body: known);
       return ProviderProfile.fromJson(json);
     }
+  }
+
+  /// `POST /api/provider/me/complete-onboarding` — the wizard's last step.
+  /// One-way: pricing defaults to all-zero and availability defaults to
+  /// accepting everything, so neither tells the server the creator actually
+  /// visited those steps rather than sitting on defaults. This does.
+  Future<ProviderProfile> completeOnboarding() async {
+    final json = await _api.post(ApiConstants.providerCompleteOnboarding);
+    return ProviderProfile.fromJson(json);
   }
 
   /// `POST /api/provider/me/verification` records a voice sample and

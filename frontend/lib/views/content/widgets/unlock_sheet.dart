@@ -86,8 +86,7 @@ class UnlockSheet extends StatelessWidget {
             _Note(
               icon: Icons.timer_outlined,
               title: 'Time-limited access',
-              body:
-                  'You get ${post.unlockDurationHours} hours. After that it '
+              body: 'You get ${post.unlockDurationHours} hours. After that it '
                   'locks again and can be bought once more — it is not a '
                   'permanent purchase.',
             )
@@ -95,8 +94,7 @@ class UnlockSheet extends StatelessWidget {
             const _Note(
               icon: Icons.lock_open_rounded,
               title: 'Yours to keep',
-              body:
-                  'This unlock does not expire. If the creator raises the '
+              body: 'This unlock does not expire. If the creator raises the '
                   'price later, what you paid today does not change.',
             ),
           const SizedBox(height: 14),
@@ -112,7 +110,7 @@ class UnlockSheet extends StatelessWidget {
                     size: 18, color: AppColors.textSecondary),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text('Balance: $balance credits',
+                  child: Text('Balance: $balance coins',
                       style: AppTextStyles.body),
                 ),
                 Text(
@@ -127,7 +125,7 @@ class UnlockSheet extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           GradientButton(
-            label: _canAfford ? 'Unlock · $_price credits' : 'Top up credits',
+            label: _canAfford ? 'Unlock · $_price coins' : 'Top up coins',
             loading: busy,
             onPressed: _canAfford ? onUnlock : onTopUp,
           ),

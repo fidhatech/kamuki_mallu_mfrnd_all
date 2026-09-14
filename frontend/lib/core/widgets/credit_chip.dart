@@ -5,7 +5,7 @@ import '../theme/app_colors.dart';
 /// A price or balance pill.
 ///
 /// `0` is a legitimate price in this product and it means **free** — showing
-/// "0 credits" reads like a bug, so this widget refuses to render it and says
+/// "0 coins" reads like a bug, so this widget refuses to render it and says
 /// "Free" instead. Everywhere.
 class CreditChip extends StatelessWidget {
   const CreditChip({
@@ -37,7 +37,7 @@ class CreditChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = _palette(tone);
-    final label = isFree ? 'Free' : '$credits${suffix ?? ' credits'}';
+    final label = isFree ? 'Free' : '$credits${suffix ?? ' coins'}';
 
     return Container(
       padding: EdgeInsets.symmetric(

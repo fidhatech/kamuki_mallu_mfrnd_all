@@ -7,6 +7,7 @@ import {
   signupComplete,
   login,
   me,
+  patchMe,
 } from "../controllers/auth.controller.js";
 import { requireAuth } from "../middlewares/auth.js";
 
@@ -247,5 +248,44 @@ router.post("/login", login);
  *         description: Missing, invalid, or non-session token.
  */
 router.get("/me", requireAuth, me);
+
+/**
+ * @swagger
+ * /api/auth/me:
+ *   patch:
+ *     summary: Set the account-level profile photo and/or date of birth
+ *     description: >
+ *       For a `user` account, who has no `ServiceProviderProfile` to carry these on — this
+ *       is their only avatar and their only place to record a birth date, and both are part
+ *       of what `profileComplete` (returned on this account everywhere it appears) checks
+ *       for that role. A `service_provider` may also set the photo here (their public
+ *       creator-profile photo is the separate `PATCH /api/provider/me` field; this one is
+ *       only the fallback other people's clients use when that one is unset), but keeps
+ *       setting their date of birth on that same endpoint instead — sending it here for a
+ *       service_provider is accepted but has no effect on `profileComplete` for that role.
+ *     tags: [Auth]
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               profilePhotoId: { type: string }
+ *               dateOfBirth: { type: string, format: date }
+ *     responses:
+ *       200:
+ *         description: The updated account.
+ *       400:
+ *         description: >
+ *           Neither field given, an invalid date, under the minimum age, wrong media kind,
+ *           or an unconfirmed upload.
+ *       401:
+ *         description: Missing, invalid, or non-session token.
+ *       403:
+ *         description: Caller does not own the referenced media.
+ */
+router.patch("/me", requireAuth, patchMe);
 
 export default router;

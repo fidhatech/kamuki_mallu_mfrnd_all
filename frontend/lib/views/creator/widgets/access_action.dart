@@ -49,7 +49,7 @@ class AccessAction {
         return AccessAction(
           label: 'Top up · $rate/min',
           kind: AccessActionKind.topUp,
-          helper: 'You need at least $rate credits for one minute.',
+          helper: 'You need at least $rate coins for one minute.',
         );
       case AccessReason.creatorUnavailable:
         return const AccessAction(

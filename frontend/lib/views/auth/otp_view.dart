@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../../controllers/auth_controller.dart';
 import '../../controllers/otp_controller.dart';
 import '../../core/constants/auth_constants.dart';
 import '../../core/theme/app_colors.dart';
@@ -9,8 +10,8 @@ import '../../core/utils/auth_errors.dart';
 import '../../core/widgets/app_snackbar.dart';
 import '../../core/widgets/gradient_button.dart';
 import '../../core/widgets/otp_code_field.dart';
-import '../home/home_shell.dart';
 import 'complete_profile_view.dart';
+import 'onboarding_router.dart';
 import 'phone_view.dart';
 import 'widgets/auth_backdrop.dart';
 import 'widgets/auth_header.dart';
@@ -74,7 +75,13 @@ class _OtpViewState extends State<OtpView> {
       final outcome = await _otp.verify(code);
       if (!mounted) return;
       if (outcome == OtpOutcome.signedIn) {
-        Get.offAll(() => const HomeShell());
+        // A returning account may have signed up before the onboarding
+        // wizard existed, or been interrupted partway through it — resume
+        // at whatever it's still missing rather than assuming it's done.
+        final user = Get.find<AuthController>().user.value!;
+        final destination = await OnboardingRouter.resume(user);
+        if (!mounted) return;
+        Get.offAll(() => destination);
       } else {
         // Replaces this screen, so backing out of the profile step lands on
         // the phone screen rather than a code that has already been spent.

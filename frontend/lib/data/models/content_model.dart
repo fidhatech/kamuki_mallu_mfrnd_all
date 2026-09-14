@@ -179,15 +179,15 @@ class ContentPost {
     return left.isNegative ? Duration.zero : left;
   }
 
-  /// The price label. "Free" beats "0 credits" everywhere in this product,
+  /// The price label. "Free" beats "0 coins" everywhere in this product,
   /// and a timed post says what the money buys rather than a bare number.
   String get priceLabel {
     final price = priceCredits ?? 0;
     if (price <= 0) return 'Free';
     if (isTimed && unlockDurationHours != null) {
-      return '$price credits · ${unlockDurationHours}h access';
+      return '$price coins · ${unlockDurationHours}h access';
     }
-    return '$price credits';
+    return '$price coins';
   }
 
   ContentPost copyWith({
@@ -245,8 +245,8 @@ class ContentPost {
               MediaRef.fromJson(e.map((k, v) => MapEntry(k.toString(), v))))
           .toList(),
       preview: json['preview'] is Map
-          ? MediaRef.fromJson((json['preview'] as Map)
-              .map((k, v) => MapEntry(k.toString(), v)))
+          ? MediaRef.fromJson(
+              (json['preview'] as Map).map((k, v) => MapEntry(k.toString(), v)))
           : null,
       viewCount: _stat(json, 'viewCount'),
       unlockCount: _stat(json, 'unlockCount'),

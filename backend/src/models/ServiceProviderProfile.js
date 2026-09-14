@@ -82,6 +82,13 @@ const serviceProviderProfileSchema = new mongoose.Schema(
       contentCount: { type: Number, default: 0 },
       totalEarnedCredits: { type: Number, default: 0 },
     },
+
+    // Set once, by `POST /api/provider/me/complete-onboarding`, when the signup wizard's
+    // pricing + availability steps are done. `pricing` defaults to all-zero and `availability`
+    // defaults to accepting everything, so neither on its own tells you whether a creator ever
+    // deliberately visited those steps or is just sitting on defaults — this flag is the only
+    // source of truth for that, and `authService`'s `profileComplete` check reads it directly.
+    onboarded: { type: Boolean, default: false },
   },
   { timestamps: { createdAt: false, updatedAt: true } }
 );

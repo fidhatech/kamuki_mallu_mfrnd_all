@@ -6,6 +6,8 @@ import Wallet from "../models/Wallet.js";
 import { AppError } from "../utils/AppError.js";
 import appLogger from "../utils/appLogger.js";
 import { audit } from "./auditService.js";
+import { requireUsableMedia } from "./storageService.js";
+import { requireObjectId } from "../utils/objectId.js";
 
 const SALT_ROUNDS = 10;
 const TOKEN_EXPIRY = "30d";
@@ -54,14 +56,33 @@ export const verifySignupToken = (token) => {
   return payload;
 };
 
-export const sanitizeUser = (user) => ({
-  id: user._id.toString(),
-  phone: user.phone ?? null,
-  email: user.email ?? null,
-  name: user.name,
-  role: user.role,
-  createdAt: user.createdAt,
-});
+/**
+ * `profileComplete` is what the mobile app gates the onboarding wizard on. A plain `user`
+ * has no side collection, so it's derived straight off `User`; a `service_provider`'s
+ * wizard also covers pricing + availability, which live on `ServiceProviderProfile` and
+ * default to usable-but-unconfigured values (0 rates, everything open) that can't be told
+ * apart from "the creator deliberately chose this" — so that role instead reads the
+ * explicit `onboarded` flag set by `POST /api/provider/me/complete-onboarding`.
+ */
+export const sanitizeUser = async (user) => {
+  let profileComplete = Boolean(user.dateOfBirth) && Boolean(user.profilePhotoId);
+  if (user.role === "service_provider") {
+    const profile = await ServiceProviderProfile.findOne({ userId: user._id }).select("onboarded");
+    profileComplete = Boolean(profile?.onboarded);
+  }
+
+  return {
+    id: user._id.toString(),
+    phone: user.phone ?? null,
+    email: user.email ?? null,
+    name: user.name,
+    role: user.role,
+    profilePhotoId: user.profilePhotoId ? user.profilePhotoId.toString() : null,
+    dateOfBirth: user.dateOfBirth ? user.dateOfBirth.toISOString().slice(0, 10) : null,
+    createdAt: user.createdAt,
+    profileComplete,
+  };
+};
 
 /**
  * Create an account plus the side collections its role requires. Single place that knows a
@@ -103,7 +124,11 @@ export const resolveVerifiedPhone = async ({ phone, isBypass, bypass, ip }) => {
     if (isBypass) {
       await audit({ action: "bypass_login", phone, meta: { userId: user._id.toString() }, ip });
     }
-    return { isNewUser: false, token: signToken({ id: user._id, role: user.role }), user: sanitizeUser(user) };
+    return {
+      isNewUser: false,
+      token: signToken({ id: user._id, role: user.role }),
+      user: await sanitizeUser(user),
+    };
   }
 
   return { isNewUser: true, signupToken: signSignupToken(phone), phone };
@@ -127,7 +152,7 @@ export const completeSignup = async ({ signupToken, name, role, email }) => {
 
   try {
     const user = await provisionUser({ phone, name: name.trim(), role, email });
-    return { token: signToken({ id: user._id, role: user.role }), user: sanitizeUser(user) };
+    return { token: signToken({ id: user._id, role: user.role }), user: await sanitizeUser(user) };
   } catch (err) {
     // Two concurrent completions race on the partial unique index; the loser gets a clean 409.
     if (err?.code === 11000) {
@@ -135,6 +160,45 @@ export const completeSignup = async ({ signupToken, name, role, email }) => {
     }
     throw err;
   }
+};
+
+const MIN_AGE_YEARS = 18;
+
+const parseDateOfBirth = (value) => {
+  const dob = new Date(value);
+  if (Number.isNaN(dob.getTime())) throw new AppError(400, "dateOfBirth is invalid");
+
+  const cutoff = new Date();
+  cutoff.setFullYear(cutoff.getFullYear() - MIN_AGE_YEARS);
+  if (dob > cutoff) throw new AppError(400, `must be at least ${MIN_AGE_YEARS} years old`);
+
+  return dob;
+};
+
+/**
+ * Account-level profile fields any phone-role account can set on itself: the avatar (see
+ * `chatService`/`callHistoryService`'s peer photo resolution for why this exists separately
+ * from `ServiceProviderProfile.profilePhotoId`) and, for a plain `user`, date of birth — a
+ * `service_provider` keeps setting theirs via `PATCH /api/provider/me` instead, so this
+ * never writes `dateOfBirth` for that role.
+ */
+export const updateOwnProfile = async (userId, { profilePhotoId, dateOfBirth } = {}) => {
+  const update = {};
+
+  if (profilePhotoId !== undefined) {
+    requireObjectId(profilePhotoId, "profilePhotoId");
+    await requireUsableMedia(profilePhotoId, userId, "profile_photo");
+    update.profilePhotoId = profilePhotoId;
+  }
+  if (dateOfBirth !== undefined) {
+    update.dateOfBirth = parseDateOfBirth(dateOfBirth);
+  }
+  if (Object.keys(update).length === 0) {
+    throw new AppError(400, "profilePhotoId or dateOfBirth is required");
+  }
+
+  const updated = await User.findByIdAndUpdate(userId, update, { returnDocument: "after" });
+  return await sanitizeUser(updated);
 };
 
 /**
@@ -156,7 +220,7 @@ export const loginAdmin = async ({ email, password, ip }) => {
   }
 
   await audit({ action: "admin_login", actorId: user._id, meta: { email: user.email }, ip });
-  return { token: signToken({ id: user._id, role: user.role }), user: sanitizeUser(user) };
+  return { token: signToken({ id: user._id, role: user.role }), user: await sanitizeUser(user) };
 };
 
 /**

@@ -44,7 +44,7 @@ class _TopupViewState extends State<TopupView> {
         backgroundColor: AppColors.background,
         elevation: 0,
         foregroundColor: AppColors.textPrimary,
-        title: const Text('Add credits',
+        title: const Text('Add coins',
             style: TextStyle(fontWeight: FontWeight.w800)),
       ),
       body: Obx(() {
@@ -119,7 +119,7 @@ class _Packages extends StatelessWidget {
                               color: Colors.white.withOpacity(0.9),
                               fontSize: 13)),
                       const SizedBox(height: 6),
-                      Text('${wallet.balance.value} credits',
+                      Text('${wallet.balance.value} coins',
                           style: AppTextStyles.wordmark.copyWith(fontSize: 28)),
                     ],
                   ),
@@ -130,7 +130,7 @@ class _Packages extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            'Credits pay for calls by the minute, chat sessions, subscriptions '
+            'Coins pay for calls by the minute, chat sessions, subscriptions '
             'and individual posts.',
             style: AppTextStyles.caption,
           ),
@@ -149,7 +149,7 @@ class _Packages extends StatelessWidget {
             const EmptyState(
               icon: Icons.sell_outlined,
               title: 'No packages available',
-              message: 'Credit bundles aren\'t configured on this server yet.',
+              message: 'Coin bundles aren\'t configured on this server yet.',
             ),
         ],
       );
@@ -233,7 +233,7 @@ class _PackageTile extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Text('${package.credits} credits',
+                      Text('${package.credits} coins',
                           style: AppTextStyles.body
                               .copyWith(fontWeight: FontWeight.w800)),
                       if (isBest) ...[
@@ -293,7 +293,7 @@ class _Settling extends StatelessWidget {
                       .copyWith(fontWeight: FontWeight.w700, fontSize: 17)),
               const SizedBox(height: 8),
               Text(
-                'Credits are added by our payment provider, so this can take a '
+                'Coins are added by our payment provider, so this can take a '
                 'few seconds.',
                 textAlign: TextAlign.center,
                 style: AppTextStyles.subheading,
@@ -319,9 +319,9 @@ class _Credited extends StatelessWidget {
             const Icon(Icons.check_circle_rounded,
                 color: AppColors.success, size: 72),
             const SizedBox(height: 20),
-            Text('Credits added', style: AppTextStyles.heading),
+            Text('Coins added', style: AppTextStyles.heading),
             const SizedBox(height: 8),
-            Text('Your balance is now $balance credits.',
+            Text('Your balance is now $balance coins.',
                 style: AppTextStyles.subheading),
             const SizedBox(height: 28),
             GradientButton(label: 'Done', onPressed: onDone),
@@ -346,7 +346,7 @@ class _Slow extends StatelessWidget {
             Text('This is taking a while', style: AppTextStyles.heading),
             const SizedBox(height: 8),
             Text(
-              'Your payment may still be settling. Credits appear as soon as '
+              'Your payment may still be settling. Coins appear as soon as '
               'our provider confirms it — you don\'t need to pay again.',
               textAlign: TextAlign.center,
               style: AppTextStyles.subheading,

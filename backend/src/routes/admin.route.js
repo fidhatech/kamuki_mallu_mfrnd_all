@@ -17,6 +17,9 @@ import {
   postRestoreContent,
   postBulkTakedownContent,
   postBulkRestoreContent,
+  postAdminCreatorMediaUploadUrl,
+  postAdminCreatorMediaConfirm,
+  postAdminCreateContent,
   getStats,
   getAnalyticsHandler,
   patchCreatorPricing,
@@ -610,6 +613,10 @@ router.post("/creators/bulk-restore", postBulkRestoreCreators);
  *         name: visibility
  *         schema: { type: string, enum: [public, subscribers, paid] }
  *       - in: query
+ *         name: creatorId
+ *         schema: { type: string }
+ *         description: Restrict to one creator's posts — what the creator detail page's Profile tab shows.
+ *       - in: query
  *         name: cursor
  *         schema: { type: string }
  *       - in: query
@@ -626,6 +633,115 @@ router.post("/creators/bulk-restore", postBulkRestoreCreators);
  *         description: Caller is not an admin.
  */
 router.get("/content", getContent);
+
+/**
+ * @swagger
+ * /api/admin/creators/{id}/media/upload-url:
+ *   post:
+ *     summary: Presign a content upload attributed to this creator
+ *     description: >
+ *       Same presign a creator's own console gets, but the resulting Media row is owned by
+ *       `{id}`, not the admin — required because `POST /api/admin/creators/{id}/content`
+ *       only accepts media the creator owns. Part of "post on this creator's behalf".
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [kind, mimeType, sizeBytes]
+ *             properties:
+ *               kind: { type: string, enum: [content] }
+ *               mimeType: { type: string }
+ *               sizeBytes: { type: integer }
+ *               width: { type: integer }
+ *               height: { type: integer }
+ *               durationSec: { type: integer }
+ *     responses:
+ *       201:
+ *         description: mediaId, uploadUrl, s3Key, headers, expiresIn — PUT the bytes, then confirm.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ */
+router.post("/creators/:id/media/upload-url", postAdminCreatorMediaUploadUrl);
+
+/**
+ * @swagger
+ * /api/admin/creators/{id}/media/{mediaId}/confirm:
+ *   post:
+ *     summary: Confirm a content upload made on this creator's behalf
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *       - in: path
+ *         name: mediaId
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: The confirmed media row.
+ *       400:
+ *         description: Not pending, or the object never landed in S3.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin, or the media does not belong to this creator.
+ */
+router.post("/creators/:id/media/:mediaId/confirm", postAdminCreatorMediaConfirm);
+
+/**
+ * @swagger
+ * /api/admin/creators/{id}/content:
+ *   post:
+ *     summary: Publish a post on this creator's behalf
+ *     description: >
+ *       Same rules as the creator's own `POST /api/content` — media must already be
+ *       confirmed and owned by this creator (see the two endpoints above). Live immediately,
+ *       same as any other post; audit-logged since an admin is posting as someone else.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [mediaIds]
+ *             properties:
+ *               caption: { type: string }
+ *               mediaIds: { type: array, items: { type: string } }
+ *               previewMediaId: { type: string }
+ *               visibility: { type: string, enum: [public, subscribers, paid] }
+ *               priceCredits: { type: integer }
+ *     responses:
+ *       201:
+ *         description: The published post.
+ *       400:
+ *         description: Invalid body, or a media id not owned by this creator.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ */
+router.post("/creators/:id/content", postAdminCreateContent);
 
 /**
  * @swagger

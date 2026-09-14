@@ -740,7 +740,7 @@ class _PriceRow extends StatelessWidget {
                   Text('Price',
                       style: AppTextStyles.body
                           .copyWith(fontWeight: FontWeight.w700)),
-                  Text('Whole credits only', style: AppTextStyles.caption),
+                  Text('Whole coins only', style: AppTextStyles.caption),
                 ],
               ),
             ),

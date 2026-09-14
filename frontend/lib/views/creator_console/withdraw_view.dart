@@ -53,9 +53,7 @@ class _WithdrawViewState extends State<WithdrawView> {
         title: const Text('Withdraw',
             style: TextStyle(fontWeight: FontWeight.w800)),
       ),
-      body: AppConfig.withdrawalsEnabled
-          ? _form()
-          : const _NotAvailableYet(),
+      body: AppConfig.withdrawalsEnabled ? _form() : const _NotAvailableYet(),
     );
   }
 
@@ -78,12 +76,12 @@ class _WithdrawViewState extends State<WithdrawView> {
                       style: TextStyle(
                           color: Colors.white.withOpacity(0.9), fontSize: 13)),
                   const SizedBox(height: 6),
-                  Text('${_controller.withdrawable} credits',
+                  Text('${_controller.withdrawable} coins',
                       style: AppTextStyles.wordmark.copyWith(fontSize: 30)),
                   if (_controller.held > 0) ...[
                     const SizedBox(height: 6),
                     Text(
-                      '${_controller.held} credits are held against a pending '
+                      '${_controller.held} coins are held against a pending '
                       'request.',
                       style: TextStyle(
                           color: Colors.white.withOpacity(0.85), fontSize: 12),
@@ -104,7 +102,7 @@ class _WithdrawViewState extends State<WithdrawView> {
                 filled: true,
                 fillColor: AppColors.surface,
                 hintText: 'Minimum ${_controller.policy.value.minimumCredits}',
-                suffixText: 'credits',
+                suffixText: 'coins',
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
                   borderSide: BorderSide.none,
@@ -114,8 +112,8 @@ class _WithdrawViewState extends State<WithdrawView> {
             if (_controller.validationError != null) ...[
               const SizedBox(height: 8),
               Text(_controller.validationError!,
-                  style: AppTextStyles.caption
-                      .copyWith(color: AppColors.error)),
+                  style:
+                      AppTextStyles.caption.copyWith(color: AppColors.error)),
             ],
             if (_controller.amountCredits.value > 0 &&
                 _controller.validationError == null) ...[
@@ -169,7 +167,7 @@ class _WithdrawViewState extends State<WithdrawView> {
             ),
             const SizedBox(height: 12),
             Text(
-              'The credits are held as soon as you request, so they can\'t be '
+              'The coins are held as soon as you request, so they can\'t be '
               'spent twice. If a request is rejected they go back to your '
               'balance.',
               style: AppTextStyles.caption,
@@ -347,7 +345,7 @@ class _HistoryRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('${request.credits} credits · ${request.amountLabel}',
+                Text('${request.credits} coins · ${request.amountLabel}',
                     style: AppTextStyles.body
                         .copyWith(fontWeight: FontWeight.w700)),
                 if (request.requestedAt != null)
@@ -371,9 +369,7 @@ class _HistoryRow extends StatelessWidget {
             ),
             child: Text(label,
                 style: TextStyle(
-                    color: color,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12)),
+                    color: color, fontWeight: FontWeight.w700, fontSize: 12)),
           ),
         ],
       ),

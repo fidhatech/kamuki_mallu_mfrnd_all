@@ -5,6 +5,7 @@ import {
   updatePricingSchedule,
   updateAccess,
   updateAvailability,
+  completeOnboarding,
   submitVerification,
   getEarnings,
   setLegacyRates,
@@ -33,6 +34,10 @@ export const patchAccess = async (req, res) => {
 
 export const patchAvailability = async (req, res) => {
   res.status(200).json(await updateAvailability(req.user.id, req.body));
+};
+
+export const postCompleteOnboarding = async (req, res) => {
+  res.status(200).json(await completeOnboarding(req.user.id));
 };
 
 export const postVerification = async (req, res) => {

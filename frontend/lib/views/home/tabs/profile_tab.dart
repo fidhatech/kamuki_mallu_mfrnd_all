@@ -5,7 +5,11 @@ import '../../../controllers/auth_controller.dart';
 import '../../../core/constants/app_branding.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/widgets/remote_image.dart';
+import '../../../data/models/user_model.dart';
+import '../../../data/repositories/media_repository.dart';
 import '../../auth/phone_view.dart';
+import '../../call/call_history_view.dart';
 import '../../creator_console/edit_profile_view.dart';
 
 /// Account screen — shows the signed-in user (real data from the login
@@ -56,20 +60,7 @@ class ProfileTab extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Container(
-                  height: 72,
-                  width: 72,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.25),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    user?.initials ?? '?',
-                    style: AppTextStyles.wordmark.copyWith(fontSize: 26),
-                  ),
-                ),
+                _ProfileAvatar(user: user),
                 const SizedBox(width: 16),
                 Expanded(
                   child: Column(
@@ -110,6 +101,11 @@ class ProfileTab extends StatelessWidget {
                     ? () => Get.to(() => const EditProfileView())
                     : null,
               ),
+              _Row(
+                icon: Icons.call_outlined,
+                label: 'Call history',
+                onTap: () => Get.to(() => const CallHistoryView()),
+              ),
               _Row(icon: Icons.favorite_border_rounded, label: 'My likes'),
               _Row(icon: Icons.tune_rounded, label: 'Discovery settings'),
             ],
@@ -117,7 +113,9 @@ class ProfileTab extends StatelessWidget {
           const SizedBox(height: 16),
           _SectionCard(
             children: [
-              _Row(icon: Icons.notifications_none_rounded, label: 'Notifications'),
+              _Row(
+                  icon: Icons.notifications_none_rounded,
+                  label: 'Notifications'),
               _Row(icon: Icons.lock_outline_rounded, label: 'Privacy & safety'),
               _Row(icon: Icons.help_outline_rounded, label: 'Help & support'),
             ],
@@ -296,6 +294,72 @@ class _LogoutSheet extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Resolves the signed-in account's `profilePhotoId` to a presigned URL and
+/// renders it inside the same white ring the hero card always had — same
+/// resolve-by-id, cache-by-id convention as every other avatar in the app.
+/// Falls back to [RemoteImage]'s own monogram while there is no photo, or
+/// while one is still resolving.
+class _ProfileAvatar extends StatefulWidget {
+  const _ProfileAvatar({required this.user});
+
+  final UserModel? user;
+
+  @override
+  State<_ProfileAvatar> createState() => _ProfileAvatarState();
+}
+
+class _ProfileAvatarState extends State<_ProfileAvatar> {
+  String? _url;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ProfileAvatar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.user?.profilePhotoId != widget.user?.profilePhotoId) {
+      _url = null;
+      _resolve();
+    }
+  }
+
+  Future<void> _resolve() async {
+    final id = widget.user?.profilePhotoId;
+    if (id == null || id.isEmpty) return;
+    try {
+      final ref = await Get.find<MediaRepository>().viewUrl(id);
+      if (mounted) setState(() => _url = ref.url.isEmpty ? null : ref.url);
+    } catch (_) {
+      // No photo set, or it's gone — the monogram fallback is enough.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 72,
+      width: 72,
+      padding: const EdgeInsets.all(2),
+      decoration: const BoxDecoration(
+        shape: BoxShape.circle,
+        border:
+            Border.fromBorderSide(BorderSide(color: Colors.white, width: 2)),
+      ),
+      child: RemoteImage(
+        url: _url,
+        cacheKey: widget.user?.profilePhotoId,
+        width: 68,
+        height: 68,
+        borderRadius: BorderRadius.circular(34),
+        fallbackInitials: widget.user?.initials,
       ),
     );
   }

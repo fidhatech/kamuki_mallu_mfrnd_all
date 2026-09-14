@@ -4,6 +4,7 @@ import User from "../src/models/User.js";
 import ServiceProviderProfile from "../src/models/ServiceProviderProfile.js";
 import Wallet from "../src/models/Wallet.js";
 import AuthAuditLog from "../src/models/AuthAuditLog.js";
+import Media from "../src/models/Media.js";
 import {
   hashPassword,
   comparePassword,
@@ -16,6 +17,7 @@ import {
   completeSignup,
   loginAdmin,
   bootstrapAdmin,
+  updateOwnProfile,
 } from "../src/services/authService.js";
 import { AppError } from "../src/utils/AppError.js";
 
@@ -165,6 +167,95 @@ describe("completeSignup", () => {
     await expect(
       completeSignup({ signupToken: signToken({ id: "x", role: "user" }), name: "A", role: "user" })
     ).rejects.toMatchObject({ status: 401 });
+  });
+});
+
+describe("updateOwnProfile", () => {
+  const makeMedia = (ownerId, overrides = {}) =>
+    Media.create({
+      ownerId,
+      kind: "profile_photo",
+      s3Key: `profile/${ownerId}/${Date.now()}.jpg`,
+      mimeType: "image/jpeg",
+      sizeBytes: 1000,
+      status: "uploaded",
+      ...overrides,
+    });
+
+  // The whole point: a plain `user` has no ServiceProviderProfile at all, so this
+  // account-level field is the only place they can have a photo.
+  it("sets the photo on a plain user account", async () => {
+    const user = await provisionUser({ phone: PHONE, name: "A", role: "user" });
+    const media = await makeMedia(user._id);
+
+    const updated = await updateOwnProfile(user._id, { profilePhotoId: media._id.toString() });
+    expect(updated.profilePhotoId).toBe(media._id.toString());
+    expect((await User.findById(user._id)).profilePhotoId.toString()).toBe(media._id.toString());
+  });
+
+  it("404s on an unknown media id", async () => {
+    const user = await provisionUser({ phone: PHONE, name: "A", role: "user" });
+    await expect(
+      updateOwnProfile(user._id, { profilePhotoId: "6aa7c5ae3fabf3d339cc4eb2" })
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("403s media owned by someone else", async () => {
+    const owner = await provisionUser({ phone: PHONE, name: "A", role: "user" });
+    const stranger = await provisionUser({ phone: "+919000000101", name: "B", role: "user" });
+    const media = await makeMedia(owner._id);
+
+    await expect(
+      updateOwnProfile(stranger._id, { profilePhotoId: media._id.toString() })
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("rejects a media row of the wrong kind", async () => {
+    const user = await provisionUser({ phone: PHONE, name: "A", role: "user" });
+    const media = await makeMedia(user._id, { kind: "voice_sample", s3Key: `voice/${user._id}/a.mp3` });
+
+    await expect(
+      updateOwnProfile(user._id, { profilePhotoId: media._id.toString() })
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("rejects an unconfirmed upload", async () => {
+    const user = await provisionUser({ phone: PHONE, name: "A", role: "user" });
+    const media = await makeMedia(user._id, { status: "pending" });
+
+    await expect(
+      updateOwnProfile(user._id, { profilePhotoId: media._id.toString() })
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("sets a plain user's date of birth", async () => {
+    const user = await provisionUser({ phone: PHONE, name: "A", role: "user" });
+    const updated = await updateOwnProfile(user._id, { dateOfBirth: "2000-01-01" });
+    expect(updated.dateOfBirth).toBe("2000-01-01");
+    expect(updated.profileComplete).toBe(false); // still no photo
+  });
+
+  it("reports profileComplete once a user has both a DOB and a photo", async () => {
+    const user = await provisionUser({ phone: PHONE, name: "A", role: "user" });
+    const media = await makeMedia(user._id);
+    await updateOwnProfile(user._id, { dateOfBirth: "2000-01-01" });
+    const updated = await updateOwnProfile(user._id, { profilePhotoId: media._id.toString() });
+    expect(updated.profileComplete).toBe(true);
+  });
+
+  it("rejects a date of birth under the minimum age", async () => {
+    const user = await provisionUser({ phone: PHONE, name: "A", role: "user" });
+    const tooYoung = new Date();
+    tooYoung.setFullYear(tooYoung.getFullYear() - 10);
+
+    await expect(
+      updateOwnProfile(user._id, { dateOfBirth: tooYoung.toISOString() })
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("rejects when neither field is given", async () => {
+    const user = await provisionUser({ phone: PHONE, name: "A", role: "user" });
+    await expect(updateOwnProfile(user._id, {})).rejects.toMatchObject({ status: 400 });
   });
 });
 
