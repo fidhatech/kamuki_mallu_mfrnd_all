@@ -1,0 +1,302 @@
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+
+import '../../../controllers/auth_controller.dart';
+import '../../../core/constants/app_branding.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text_styles.dart';
+import '../../auth/phone_view.dart';
+import '../../creator_console/edit_profile_view.dart';
+
+/// Account screen — shows the signed-in user (real data from the login
+/// response) and account actions including sign out.
+class ProfileTab extends StatelessWidget {
+  const ProfileTab({super.key});
+
+  Future<void> _logout(BuildContext context) async {
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const _LogoutSheet(),
+    );
+    if (confirmed != true) return;
+
+    await Get.find<AuthController>().logout();
+    Get.offAll(() => const PhoneView());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = Get.find<AuthController>().user.value;
+    // A creator's profile is editable (`PATCH /api/provider/me`); a member's
+    // name and number come from sign-in and there is no endpoint to change
+    // them, so the row stays inert for them rather than opening a screen that
+    // could not save.
+    final isCreator = user?.isServiceProvider ?? false;
+
+    return SafeArea(
+      bottom: false,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 120),
+        children: [
+          Text('Profile', style: AppTextStyles.heading),
+          const SizedBox(height: 20),
+          Container(
+            padding: const EdgeInsets.all(22),
+            decoration: BoxDecoration(
+              gradient: AppColors.auroraGradient,
+              borderRadius: BorderRadius.circular(28),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.rose.withOpacity(0.3),
+                  blurRadius: 26,
+                  offset: const Offset(0, 14),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                Container(
+                  height: 72,
+                  width: 72,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.25),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 2),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    user?.initials ?? '?',
+                    style: AppTextStyles.wordmark.copyWith(fontSize: 26),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        user?.name ?? '${AppBranding.appName} member',
+                        style: AppTextStyles.wordmark.copyWith(fontSize: 22),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        // Phone is the identifier for a mobile account;
+                        // email is optional and often null.
+                        user?.handle ?? '',
+                        style: TextStyle(
+                          color: Colors.white.withOpacity(0.9),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 28),
+          _SectionCard(
+            children: [
+              _Row(
+                icon: Icons.person_outline_rounded,
+                label: 'Edit profile',
+                onTap: isCreator
+                    ? () => Get.to(() => const EditProfileView())
+                    : null,
+              ),
+              _Row(icon: Icons.favorite_border_rounded, label: 'My likes'),
+              _Row(icon: Icons.tune_rounded, label: 'Discovery settings'),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _SectionCard(
+            children: [
+              _Row(icon: Icons.notifications_none_rounded, label: 'Notifications'),
+              _Row(icon: Icons.lock_outline_rounded, label: 'Privacy & safety'),
+              _Row(icon: Icons.help_outline_rounded, label: 'Help & support'),
+            ],
+          ),
+          const SizedBox(height: 24),
+          _LogoutButton(onTap: () => _logout(context)),
+          const SizedBox(height: 16),
+          Center(
+            child: Text('${AppBranding.appName} · v1.0.0',
+                style: AppTextStyles.subheading.copyWith(fontSize: 12)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionCard extends StatelessWidget {
+  const _SectionCard({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(children: children),
+    );
+  }
+}
+
+class _Row extends StatelessWidget {
+  const _Row({required this.icon, required this.label, this.onTap});
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(22),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        child: Row(
+          children: [
+            Container(
+              height: 40,
+              width: 40,
+              decoration: BoxDecoration(
+                color: AppColors.field,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, size: 20, color: AppColors.rose),
+            ),
+            const SizedBox(width: 14),
+            Expanded(child: Text(label, style: AppTextStyles.body)),
+            const Icon(Icons.chevron_right_rounded,
+                color: AppColors.textSecondary),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LogoutButton extends StatelessWidget {
+  const _LogoutButton({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 18),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: AppColors.error.withOpacity(0.4)),
+          ),
+          child: const Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.logout_rounded, color: AppColors.error, size: 20),
+              SizedBox(width: 10),
+              Text('Log out',
+                  style: TextStyle(
+                      color: AppColors.error,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LogoutSheet extends StatelessWidget {
+  const _LogoutSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            height: 4,
+            width: 44,
+            decoration: BoxDecoration(
+              color: AppColors.divider,
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+          const SizedBox(height: 22),
+          Text('Log out?', style: AppTextStyles.heading),
+          const SizedBox(height: 8),
+          Text(
+            'You\'ll need to sign in again to continue.',
+            textAlign: TextAlign.center,
+            style: AppTextStyles.subheading,
+          ),
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    side: const BorderSide(color: AppColors.divider),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16)),
+                  ),
+                  child: const Text('Cancel',
+                      style: TextStyle(
+                          color: AppColors.textPrimary,
+                          fontWeight: FontWeight.w700)),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.error,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16)),
+                  ),
+                  child: const Text('Log out',
+                      style: TextStyle(
+                          color: Colors.white, fontWeight: FontWeight.w700)),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

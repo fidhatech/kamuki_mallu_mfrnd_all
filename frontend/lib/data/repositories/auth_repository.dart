@@ -1,0 +1,107 @@
+import '../../core/constants/api_constants.dart';
+import '../../core/network/api_client.dart';
+import '../models/otp_models.dart';
+import '../models/user_model.dart';
+
+/// Every auth network call lives here. Controllers talk to this, never to
+/// [ApiClient] directly.
+///
+/// There is no register/login pair: the app always starts at
+/// `/otp/request`, and the *server* decides after verification whether the
+/// number belongs to an account. `/api/auth/login` is admin-only and is
+/// deliberately absent from this client.
+class AuthRepository {
+  AuthRepository(this._api);
+
+  final ApiClient _api;
+
+  /// Delivery channels that are actually configured server-side. Fetched once
+  /// when the auth flow opens; render the fallback buttons from the result
+  /// rather than hardcoding WhatsApp, which is currently disabled and would
+  /// return `400`.
+  Future<OtpChannels> channels() async {
+    final json = await _api.get(ApiConstants.otpChannels);
+    return OtpChannels.fromJson(json);
+  }
+
+  /// Starts a sign-in attempt. The response is identical for registered,
+  /// unregistered and bypass numbers by design, so it says nothing about
+  /// whether an account exists.
+  Future<OtpChallenge> requestCode({
+    required String phone,
+    String? channel,
+  }) async {
+    final json = await _api.post(
+      ApiConstants.otpRequest,
+      body: {
+        'phone': phone,
+        if (channel != null) 'channel': channel,
+      },
+    );
+    return OtpChallenge.fromJson(json, phone: phone);
+  }
+
+  /// Re-delivers the **same** code, optionally over another channel. It does
+  /// not issue a new one, so a late SMS and a WhatsApp message always carry
+  /// the same digits.
+  Future<OtpChallenge> resendCode({
+    required OtpChallenge challenge,
+    String? channel,
+  }) async {
+    final json = await _api.post(
+      ApiConstants.otpResend,
+      body: {
+        'challengeId': challenge.challengeId,
+        if (channel != null) 'channel': channel,
+      },
+    );
+    return OtpChallenge.fromJson(json, previous: challenge);
+  }
+
+  Future<OtpVerifyResult> verifyCode({
+    required String challengeId,
+    required String code,
+  }) async {
+    final json = await _api.post(
+      ApiConstants.otpVerify,
+      body: {'challengeId': challengeId, 'code': code},
+    );
+    return OtpVerifyResult.fromJson(json);
+  }
+
+  /// Finishes signing up a number that verified as new. [signupToken] proves
+  /// control of the phone number; it is passed in the body, never as a bearer
+  /// token.
+  Future<AuthSession> completeSignup({
+    required String signupToken,
+    required String name,
+    required String role,
+    String? email,
+  }) async {
+    final json = await _api.post(
+      ApiConstants.signupComplete,
+      body: {
+        'signupToken': signupToken,
+        'name': name,
+        'role': role,
+        if (email != null && email.isNotEmpty) 'email': email,
+      },
+    );
+    return AuthSession(
+      token: (json['token'] ?? '').toString(),
+      user: UserModel.fromJson(
+        (json['user'] as Map<String, dynamic>?) ?? const {},
+      ),
+    );
+  }
+
+  /// The account behind the currently set bearer token. Used on cold start to
+  /// find out whether a stored token is still good — a `401` means wipe it.
+  Future<UserModel> me() async {
+    final json = await _api.get(ApiConstants.me);
+    final user = json['user'];
+    return UserModel.fromJson(
+      user is Map<String, dynamic> ? user : json,
+    );
+  }
+}

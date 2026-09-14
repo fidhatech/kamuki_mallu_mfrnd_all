@@ -1,0 +1,86 @@
+/// Central place for backend endpoints. Change [baseUrl] to point the whole
+/// app at a different environment.
+///
+/// Paths that take an id are exposed as functions so no caller ever
+/// string-concatenates a route by hand.
+class ApiConstants {
+  ApiConstants._();
+
+  /// Root of the MalluFriend backend.
+  static const String baseUrl = 'https://fidha-dating-app.onrender.com';
+
+  // ── Auth — phone + one-time code ────────────────────────────────────
+  // There is no register/login endpoint for mobile: `/api/auth/login` is
+  // admin-only (email + password) and the app must never call it or any
+  // `/api/admin/*` route.
+  static const String otpRequest = '/api/auth/otp/request';
+  static const String otpVerify = '/api/auth/otp/verify';
+  static const String otpResend = '/api/auth/otp/resend';
+  static const String otpChannels = '/api/auth/otp/channels';
+  static const String signupComplete = '/api/auth/signup/complete';
+  static const String me = '/api/auth/me';
+
+  // ── Wallet ──────────────────────────────────────────────────────────
+  static const String wallet = '/api/wallet';
+  static const String topupPackages = '/api/wallet/topup/packages';
+  static const String topupOrder = '/api/wallet/topup/order';
+  static const String topupOrders = '/api/wallet/topup/orders';
+
+  // ── Calling ─────────────────────────────────────────────────────────
+  // `/api/providers` still exists server-side but the app no longer uses it:
+  // it carries only a name, two rates and an online flag, and every screen
+  // needs the access verdicts that only `/api/creators` returns.
+  static const String turnCredentials = '/api/turn-credentials';
+
+  // ── Discovery / creator profiles ────────────────────────────────────
+  static const String creators = '/api/creators';
+  static String creator(String id) => '/api/creators/$id';
+  static String creatorContent(String id) => '/api/creators/$id/content';
+
+  // ── The creator's own console ───────────────────────────────────────
+  static const String providerMe = '/api/provider/me';
+  static const String providerPricing = '/api/provider/me/pricing';
+  static const String providerAccess = '/api/provider/me/access';
+  static const String providerAvailability = '/api/provider/me/availability';
+  static const String providerVerification = '/api/provider/me/verification';
+  static const String providerEarnings = '/api/provider/me/earnings';
+  static const String providerSubscribers = '/api/provider/me/subscribers';
+
+  // ── Content ─────────────────────────────────────────────────────────
+  static const String content = '/api/content';
+  static const String contentFeed = '/api/content/feed';
+  static String contentItem(String id) => '/api/content/$id';
+  static String contentUnlock(String id) => '/api/content/$id/unlock';
+
+  // ── Subscriptions ───────────────────────────────────────────────────
+  static const String subscriptions = '/api/subscriptions';
+  static String subscriptionCancel(String id) =>
+      '/api/subscriptions/$id/cancel';
+  static String subscriptionRenew(String id) => '/api/subscriptions/$id/renew';
+
+  // ── Chat ────────────────────────────────────────────────────────────
+  static const String chatThreads = '/api/chat/threads';
+  static String chatMessages(String threadId) =>
+      '/api/chat/threads/$threadId/messages';
+  static String chatRead(String threadId) =>
+      '/api/chat/threads/$threadId/read';
+  static String chatSession(String id) => '/api/chat/sessions/$id';
+
+  // ── Media ───────────────────────────────────────────────────────────
+  static const String mediaUploadUrl = '/api/media/upload-url';
+  static String mediaConfirm(String id) => '/api/media/$id/confirm';
+  static String mediaViewUrl(String id) => '/api/media/$id/view-url';
+
+  // ── Blocking ────────────────────────────────────────────────────────
+  static const String blocks = '/api/blocks';
+  static String unblock(String id) => '/api/blocks/$id';
+
+  // ── Withdrawals (PROPOSED — not implemented server-side yet) ────────
+  // Guarded by AppConfig.withdrawalsEnabled. See BACKEND_REQUIREMENTS.md.
+  static const String withdrawalMethods = '/api/provider/me/payout-methods';
+  static const String withdrawals = '/api/provider/me/withdrawals';
+
+  /// Default seconds before an idle request is aborted. Render free-tier
+  /// instances can cold-start, so we allow a generous window.
+  static const Duration timeout = Duration(seconds: 40);
+}

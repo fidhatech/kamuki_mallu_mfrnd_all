@@ -1,0 +1,112 @@
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+
+import '../../controllers/auth_controller.dart';
+import '../../controllers/discovery_controller.dart';
+import '../../controllers/home_shell_controller.dart';
+import '../../controllers/provider_console_controller.dart';
+import '../../core/theme/app_colors.dart';
+import '../chat/chat_inbox_view.dart';
+import '../content/feed_view.dart';
+import '../creator_console/console_view.dart';
+import '../creator_console/earnings_view.dart';
+import '../discovery/discovery_view.dart';
+import '../wallet/wallet_view.dart';
+import 'home_tab.dart';
+import 'tabs/profile_tab.dart';
+import 'widgets/app_bottom_nav.dart';
+
+/// The authenticated container.
+///
+/// One binary serves both sides of the product, and the tabs differ because
+/// the jobs do. A user browses, subscribes, chats and spends; a creator
+/// manages availability and rates, publishes, and watches what they earn. The
+/// split is on `role`, and it matters for more than layout: every
+/// `/api/provider/*` route answers `403` to a plain user, so those screens
+/// must never be constructed for one.
+///
+/// The selected tab lives in [HomeShellController] rather than in this
+/// widget's state, so a screen nested inside a tab can move the user to
+/// another tab — see the empty states in the inbox and the feed.
+class HomeShell extends StatefulWidget {
+  const HomeShell({super.key});
+
+  @override
+  State<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends State<HomeShell> {
+  late final HomeShellController _shell;
+
+  @override
+  void initState() {
+    super.initState();
+    final isCreator =
+        Get.find<AuthController>().user.value?.isServiceProvider ?? false;
+    _shell = Get.put(HomeShellController(isCreator: isCreator));
+
+    // Warm discovery for a user so the first tab is populated rather than
+    // spinning; presence is re-read on focus anyway.
+    if (!isCreator) Get.find<DiscoveryController>();
+
+    // A creator's console is what tells the call layer the rate card, so it has
+    // to exist before the first ring rather than when the Studio tab is first
+    // painted — otherwise an incoming call shows no earnings until the first
+    // billing tick a minute in.
+    if (isCreator) Get.find<ProviderConsoleController>();
+  }
+
+  @override
+  void dispose() {
+    // Scoped to the session: signing in again rebuilds the shell, and a
+    // retained controller would carry the previous account's role.
+    Get.delete<HomeShellController>();
+    super.dispose();
+  }
+
+  /// The body for a destination. Every one is `const`, so rebuilding this list
+  /// hands [IndexedStack] the same instances and the tabs keep their state.
+  Widget _bodyFor(HomeTab tab) {
+    switch (tab) {
+      case HomeTab.discover:
+        return const DiscoveryView();
+      case HomeTab.feed:
+        return const FeedView();
+      case HomeTab.chat:
+        return const ChatInboxView();
+      case HomeTab.wallet:
+        return const WalletView();
+      case HomeTab.studio:
+        return const ConsoleView();
+      case HomeTab.earnings:
+        return const EarningsView();
+      case HomeTab.profile:
+        return const ProfileTab();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tabs = _shell.tabs;
+
+    return Scaffold(
+      extendBody: true,
+      backgroundColor: AppColors.background,
+      body: Obx(
+        () => IndexedStack(
+          index: _shell.index.value,
+          children: [for (final tab in tabs) _bodyFor(tab)],
+        ),
+      ),
+      bottomNavigationBar: Obx(
+        () => AppBottomNav(
+          currentIndex: _shell.index.value,
+          destinations: [
+            for (final tab in tabs) NavDestination(tab.icon, tab.label),
+          ],
+          onTap: _shell.select,
+        ),
+      ),
+    );
+  }
+}

@@ -1,8 +1,30 @@
+# Dependencies
 node_modules/
+
+# Environment
 .env
 .env.local
-*.log
-.DS_Store
+*.env.local
+
+# Build output
 dist/
 build/
 coverage/
+
+# Logs
+*.log
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# IDEs
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# Claude Code local settings
+.claude/settings.local.json
