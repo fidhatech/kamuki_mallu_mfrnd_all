@@ -1,11 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { ArrowUpDown, MessageCircle, Phone, RotateCw, Repeat, Video, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
-import { AuthedShell } from "../../components/AuthedShell";
 import { BulkActionBar } from "../../components/BulkActionBar";
 import { CreatorAvatar } from "../../components/CreatorAvatar";
+import { FilterPopover } from "../../components/FilterPopover";
+import { RangeSlider } from "../../components/RangeSlider";
+import { Segmented } from "../../components/Segmented";
+import { LeaderboardCaption, SpendBar, rankClass } from "../../components/SpendSignal";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Checkbox } from "../../components/ui/checkbox";
@@ -16,7 +20,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../../components/ui/dialog";
+import { Field, FieldLabel } from "../../components/ui/field";
 import { Input } from "../../components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
 import { Textarea } from "../../components/ui/textarea";
 import {
   Table,
@@ -26,23 +32,84 @@ import {
   TableHeader,
   TableRow,
 } from "../../components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../../components/ui/tooltip";
 import { api } from "../../lib/api";
-import type { AdminCreator, Cursor } from "../../lib/types";
+import type { AdminCreator, CreatorSort, Cursor, Pricing } from "../../lib/types";
 
 type Filter = "all" | "live" | "suspended";
+
+const STATUS_OPTIONS: { value: Filter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "live", label: "Live" },
+  { value: "suspended", label: "Suspended" },
+];
+
+const SORTS: { value: CreatorSort; label: string }[] = [
+  { value: "recent", label: "Recent" },
+  { value: "subscribers", label: "Most subscribers" },
+  { value: "earnings", label: "Top earners" },
+  { value: "wallet", label: "Top wallets" },
+];
+
+// One source of truth for how a rate reads — the table cell's icons and the filter's field
+// picker both point at this, so "what does the phone icon mean" only has one answer.
+const PRICE_FIELDS: { value: keyof Pricing; label: string; icon: LucideIcon; suffix: string }[] = [
+  { value: "audioPerMinute", label: "Audio call", icon: Phone, suffix: "/min" },
+  { value: "videoPerMinute", label: "Video call", icon: Video, suffix: "/min" },
+  { value: "chatPerMinute", label: "Chat", icon: MessageCircle, suffix: "/min" },
+  { value: "subscriptionWeekly", label: "Subscription", icon: Repeat, suffix: "/week" },
+];
+
+function PricingCell({ pricing }: { pricing: Pricing }) {
+  return (
+    <div className="flex items-center gap-3">
+      {PRICE_FIELDS.map((f) => (
+        <Tooltip key={f.value}>
+          <TooltipTrigger
+            render={
+              <div className="flex items-center gap-1 text-muted-foreground">
+                <f.icon className="size-3.5" />
+                <span className="font-mono text-xs tabular-nums text-foreground">
+                  {pricing[f.value]}
+                </span>
+              </div>
+            }
+          />
+          <TooltipContent>
+            {f.label}: {pricing[f.value]} coins{f.suffix}
+          </TooltipContent>
+        </Tooltip>
+      ))}
+    </div>
+  );
+}
+
+// A generous ceiling for a per-minute/per-week creator rate — real prices sit well under
+// this in practice. Dragging the upper thumb here means "no cap", not "exactly 200".
+const PRICE_DOMAIN_MAX = 200;
 
 interface AppliedFilters {
   q: string;
   category: string;
   language: string;
+  priceField: keyof Pricing;
+  priceRange: [number, number];
 }
 
-const EMPTY_FILTERS: AppliedFilters = { q: "", category: "", language: "" };
+const EMPTY_FILTERS: AppliedFilters = {
+  q: "",
+  category: "",
+  language: "",
+  priceField: "audioPerMinute",
+  priceRange: [0, PRICE_DOMAIN_MAX],
+};
 
 function CreatorsList() {
   const [creators, setCreators] = useState<AdminCreator[]>([]);
   const [nextCursor, setNextCursor] = useState<Cursor>(null);
   const [filter, setFilter] = useState<Filter>("all");
+  const [sort, setSort] = useState<CreatorSort>("recent");
+  const leaderboard = sort === "earnings" || sort === "wallet";
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   // Once the operator has paged past the first 50, the 8s poll stops
@@ -54,25 +121,44 @@ function CreatorsList() {
   const [q, setQ] = useState("");
   const [category, setCategory] = useState("");
   const [language, setLanguage] = useState("");
+  const [priceField, setPriceField] = useState<keyof Pricing>("audioPerMinute");
+  const [priceRange, setPriceRange] = useState<[number, number]>([0, PRICE_DOMAIN_MAX]);
   const [applied, setApplied] = useState<AppliedFilters>(EMPTY_FILTERS);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const priceActive = priceRange[0] > 0 || priceRange[1] < PRICE_DOMAIN_MAX;
 
   // Debounce free-text filter input — a keystroke-per-request search is wasteful.
   useEffect(() => {
-    const t = setTimeout(() => setApplied({ q, category, language }), 300);
+    const t = setTimeout(
+      () => setApplied({ q, category, language, priceField, priceRange }),
+      300,
+    );
     return () => clearTimeout(t);
-  }, [q, category, language]);
+  }, [q, category, language, priceField, priceRange]);
 
   const stateFor = (f: Filter) =>
     f === "live" ? "approved" : f === "suspended" ? "rejected" : undefined;
+
+  // The slider's own edges mean "no bound on this side" — only send a bound the operator
+  // actually narrowed.
+  const priceRangeFor = (a: AppliedFilters) =>
+    a.priceRange[0] > 0 || a.priceRange[1] < PRICE_DOMAIN_MAX
+      ? {
+          priceField: a.priceField,
+          minPrice: a.priceRange[0] > 0 ? a.priceRange[0] : undefined,
+          maxPrice: a.priceRange[1] < PRICE_DOMAIN_MAX ? a.priceRange[1] : undefined,
+        }
+      : {};
 
   const loadFirstPage = useCallback(async () => {
     const res = await api.adminCreators({
       limit: 50,
       state: stateFor(filter),
+      sort,
       q: applied.q || undefined,
       category: applied.category || undefined,
       language: applied.language || undefined,
+      ...priceRangeFor(applied),
     });
     if (res.ok && res.data) {
       setCreators(res.data.creators);
@@ -81,7 +167,7 @@ function CreatorsList() {
       toast.error(res.error ?? "Failed to load creators");
     }
     setLoading(false);
-  }, [filter, applied]);
+  }, [filter, sort, applied]);
 
   const loadMore = async () => {
     if (!nextCursor) return;
@@ -89,10 +175,12 @@ function CreatorsList() {
     const res = await api.adminCreators({
       limit: 50,
       state: stateFor(filter),
+      sort,
       cursor: nextCursor,
       q: applied.q || undefined,
       category: applied.category || undefined,
       language: applied.language || undefined,
+      ...priceRangeFor(applied),
     });
     setLoadingMore(false);
     if (res.ok && res.data) {
@@ -153,44 +241,102 @@ function CreatorsList() {
     setSelected(next);
   };
 
+  const maxMetric = useMemo(() => {
+    if (sort === "wallet") return creators.reduce((m, c) => Math.max(m, c.walletBalance), 0);
+    if (sort === "earnings") return creators.reduce((m, c) => Math.max(m, c.earningsTotal), 0);
+    return 0;
+  }, [creators, sort]);
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        {(["all", "live", "suspended"] as const).map((f) => (
-          <Button
-            key={f}
-            variant={filter === f ? "default" : "outline"}
-            size="sm"
-            onClick={() => setFilter(f)}
-          >
-            {f === "all" ? "All" : f === "live" ? "Live" : "Suspended"}
-          </Button>
-        ))}
-        <Button size="sm" variant="ghost" onClick={loadFirstPage}>
-          Refresh
-        </Button>
-      </div>
+        <Segmented value={filter} onChange={setFilter} options={STATUS_OPTIONS} />
 
-      <div className="flex flex-wrap items-center gap-2">
+        <div className="h-5 w-px bg-border" aria-hidden />
+
+        <Select value={sort} onValueChange={(v) => setSort(v as CreatorSort)}>
+          <SelectTrigger size="sm" className="w-44">
+            <ArrowUpDown className="text-muted-foreground" />
+            <SelectValue>{(v: CreatorSort) => SORTS.find((s) => s.value === v)?.label}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {SORTS.map((s) => (
+              <SelectItem key={s.value} value={s.value}>
+                {s.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
         <Input
           placeholder="Search by name…"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          className="max-w-xs"
+          className="max-w-56"
         />
-        <Input
-          placeholder="Category"
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-          className="max-w-40"
-        />
-        <Input
-          placeholder="Language"
-          value={language}
-          onChange={(e) => setLanguage(e.target.value)}
-          className="max-w-32"
-        />
+
+        <FilterPopover activeCount={(category ? 1 : 0) + (language ? 1 : 0) + (priceActive ? 1 : 0)}>
+          <Field>
+            <FieldLabel htmlFor="filter-category">Category</FieldLabel>
+            <Input
+              id="filter-category"
+              placeholder="Any category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="filter-language">Language</FieldLabel>
+            <Input
+              id="filter-language"
+              placeholder="Any language"
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="filter-price-field">Price</FieldLabel>
+            <Select value={priceField} onValueChange={(v) => setPriceField(v as keyof Pricing)}>
+              <SelectTrigger id="filter-price-field" size="sm" className="w-full">
+                <SelectValue>{(v: keyof Pricing) => PRICE_FIELDS.find((f) => f.value === v)?.label}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {PRICE_FIELDS.map((f) => (
+                  <SelectItem key={f.value} value={f.value}>
+                    {f.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <div className="mt-3">
+              <RangeSlider
+                label="Coins"
+                min={0}
+                max={PRICE_DOMAIN_MAX}
+                value={priceRange}
+                onChange={setPriceRange}
+              />
+            </div>
+          </Field>
+        </FilterPopover>
+
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          onClick={loadFirstPage}
+          aria-label="Refresh"
+          className="ml-auto"
+        >
+          <RotateCw />
+        </Button>
       </div>
+
+      {leaderboard && !loading && (
+        <LeaderboardCaption
+          count={creators.length}
+          label={sort === "earnings" ? "earnings" : "wallet balance"}
+        />
+      )}
 
       <BulkActionBar
         count={selected.size}
@@ -242,11 +388,16 @@ function CreatorsList() {
                   onCheckedChange={(checked) => toggleAll(checked)}
                 />
               </TableHead>
+              {leaderboard && <TableHead className="w-10">#</TableHead>}
               <TableHead>Creator</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Pricing</TableHead>
-              <TableHead>Wallet</TableHead>
-              <TableHead>Earned</TableHead>
+              <TableHead className={leaderboard && sort === "wallet" ? "text-right" : undefined}>
+                Wallet
+              </TableHead>
+              <TableHead className={leaderboard && sort === "earnings" ? "text-right" : undefined}>
+                Earned
+              </TableHead>
               <TableHead>Subs · Posts</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
@@ -254,12 +405,12 @@ function CreatorsList() {
           <TableBody>
             {!loading && creators.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={leaderboard ? 9 : 8} className="py-10 text-center text-muted-foreground">
                   No creators.
                 </TableCell>
               </TableRow>
             )}
-            {creators.map((c) => (
+            {creators.map((c, i) => (
               <TableRow key={c.userId} className="animate-in fade-in slide-in-from-bottom-1 duration-300">
                 <TableCell>
                   <Checkbox
@@ -267,6 +418,7 @@ function CreatorsList() {
                     onCheckedChange={(checked) => toggleOne(c.userId, checked)}
                   />
                 </TableCell>
+                {leaderboard && <TableCell className={rankClass(i + 1)}>{i + 1}</TableCell>}
                 <TableCell>
                   <div className="flex items-center gap-2.5">
                     <CreatorAvatar
@@ -295,12 +447,21 @@ function CreatorsList() {
                     {c.inChat && <Badge variant="outline">in chat</Badge>}
                   </div>
                 </TableCell>
-                <TableCell className="font-mono text-xs text-muted-foreground">
-                  a{c.pricing.audioPerMinute} · v{c.pricing.videoPerMinute} · c
-                  {c.pricing.chatPerMinute} · s{c.pricing.subscriptionWeekly}
+                <TableCell>
+                  <PricingCell pricing={c.pricing} />
                 </TableCell>
-                <TableCell className="font-mono">{c.walletBalance.toLocaleString()}</TableCell>
-                <TableCell className="font-mono">{c.earningsTotal.toLocaleString()}</TableCell>
+                <TableCell className={leaderboard && sort === "wallet" ? "text-right" : undefined}>
+                  <span className="font-mono tabular-nums">{c.walletBalance.toLocaleString()}</span>
+                  {leaderboard && sort === "wallet" && (
+                    <SpendBar value={c.walletBalance} max={maxMetric} className="ml-auto mt-1" />
+                  )}
+                </TableCell>
+                <TableCell className={leaderboard && sort === "earnings" ? "text-right" : undefined}>
+                  <span className="font-mono tabular-nums">{c.earningsTotal.toLocaleString()}</span>
+                  {leaderboard && sort === "earnings" && (
+                    <SpendBar value={c.earningsTotal} max={maxMetric} className="ml-auto mt-1" />
+                  )}
+                </TableCell>
                 <TableCell className="font-mono text-xs text-muted-foreground">
                   {c.stats.subscriberCount} · {c.stats.contentCount}
                 </TableCell>
@@ -356,9 +517,5 @@ function CreatorsList() {
 }
 
 export default function CreatorsPage() {
-  return (
-    <AuthedShell>
-      <CreatorsList />
-    </AuthedShell>
-  );
+  return <CreatorsList />;
 }

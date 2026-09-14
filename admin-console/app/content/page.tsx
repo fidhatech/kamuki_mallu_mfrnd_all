@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { ImageOff, RotateCw } from "lucide-react";
 import { toast } from "sonner";
-import { AuthedShell } from "../../components/AuthedShell";
 import { BulkActionBar } from "../../components/BulkActionBar";
+import { ResolvedMedia } from "../../components/ContentThumb";
+import { Segmented } from "../../components/Segmented";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Checkbox } from "../../components/ui/checkbox";
@@ -14,28 +16,28 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../../components/ui/dialog";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../../components/ui/empty";
 import { Input } from "../../components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "../../components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "../../components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
 import { Textarea } from "../../components/ui/textarea";
 import { api } from "../../lib/api";
 import type { AdminContent, Cursor } from "../../lib/types";
 
 type Filter = "all" | "live" | "down";
 type Visibility = "" | "public" | "subscribers" | "paid";
+
+const STATUS_OPTIONS: { value: Filter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "live", label: "Live" },
+  { value: "down", label: "Taken down" },
+];
+
+const VISIBILITY_FILTERS: { value: Visibility; label: string }[] = [
+  { value: "", label: "All visibility" },
+  { value: "public", label: "Public" },
+  { value: "subscribers", label: "Subscribers" },
+  { value: "paid", label: "Paid" },
+];
 
 function ContentList() {
   const [content, setContent] = useState<AdminContent[]>([]);
@@ -46,6 +48,8 @@ function ContentList() {
   const [paged, setPaged] = useState(false);
   const [takedownTarget, setTakedownTarget] = useState<AdminContent | null>(null);
   const [reason, setReason] = useState("");
+  const [preview, setPreview] = useState<AdminContent | null>(null);
+  const [previewIndex, setPreviewIndex] = useState(0);
 
   const [q, setQ] = useState("");
   const [visibility, setVisibility] = useState<Visibility>("");
@@ -137,42 +141,45 @@ function ContentList() {
     setSelected(next);
   };
 
+  const openPreview = (item: AdminContent) => {
+    const coverId = item.previewMediaId ?? item.mediaIds[0] ?? null;
+    setPreviewIndex(Math.max(0, item.mediaIds.indexOf(coverId ?? "")));
+    setPreview(item);
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        {(["all", "live", "down"] as const).map((f) => (
-          <Button
-            key={f}
-            variant={filter === f ? "default" : "outline"}
-            size="sm"
-            onClick={() => setFilter(f)}
-          >
-            {f === "all" ? "All" : f === "live" ? "Live" : "Taken down"}
-          </Button>
-        ))}
-        <Button size="sm" variant="ghost" onClick={loadFirstPage}>
-          Refresh
-        </Button>
-      </div>
+        <Segmented value={filter} onChange={setFilter} options={STATUS_OPTIONS} />
 
-      <div className="flex flex-wrap items-center gap-2">
+        <div className="h-5 w-px bg-border" aria-hidden />
+
+        <Select
+          value={visibility || "all"}
+          onValueChange={(v) => setVisibility(v === "all" ? "" : (v as Visibility))}
+        >
+          <SelectTrigger size="sm" className="w-40">
+            <SelectValue>{(v: string) => VISIBILITY_FILTERS.find((f) => (f.value || "all") === v)?.label}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {VISIBILITY_FILTERS.map((v) => (
+              <SelectItem key={v.value || "all"} value={v.value || "all"}>
+                {v.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
         <Input
           placeholder="Search captions…"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          className="max-w-xs"
+          className="max-w-56"
         />
-        <Select value={visibility} onValueChange={(v) => setVisibility(v as Visibility)}>
-          <SelectTrigger className="w-40">
-            <SelectValue placeholder="Visibility" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="">All visibility</SelectItem>
-            <SelectItem value="public">Public</SelectItem>
-            <SelectItem value="subscribers">Subscribers</SelectItem>
-            <SelectItem value="paid">Paid</SelectItem>
-          </SelectContent>
-        </Select>
+
+        <Button size="icon-sm" variant="ghost" onClick={loadFirstPage} aria-label="Refresh" className="ml-auto">
+          <RotateCw />
+        </Button>
       </div>
 
       <BulkActionBar
@@ -215,82 +222,97 @@ function ContentList() {
         ]}
       />
 
-      <div className="overflow-x-auto rounded-lg border border-border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-8">
-                <Checkbox
-                  checked={content.length > 0 && selected.size === content.length}
-                  onCheckedChange={(checked) => toggleAll(checked)}
-                />
-              </TableHead>
-              <TableHead>Post</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Visibility</TableHead>
-              <TableHead>Media</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {!loading && content.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
-                  No posts.
-                </TableCell>
-              </TableRow>
-            )}
-            {content.map((item) => (
-              <TableRow
-                key={item.id}
-                className="animate-in fade-in slide-in-from-bottom-1 duration-300"
-              >
-                <TableCell>
+      {!loading && content.length === 0 && (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <ImageOff />
+            </EmptyMedia>
+            <EmptyTitle>No posts found</EmptyTitle>
+            <EmptyDescription>
+              {appliedQ || visibility || filter !== "all"
+                ? "Nothing matches these filters."
+                : "Nothing has been posted yet."}
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      )}
+
+      {content.length > 0 && (
+        <>
+          <label className="flex w-fit items-center gap-2 text-sm text-muted-foreground">
+            <Checkbox
+              checked={selected.size === content.length}
+              onCheckedChange={(checked) => toggleAll(checked)}
+            />
+            Select all {content.length}
+          </label>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          {content.map((item) => (
+            <div
+              key={item.id}
+              className="group animate-in fade-in slide-in-from-bottom-1 space-y-2 duration-300"
+            >
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => openPreview(item)}
+                  className="block w-full overflow-hidden rounded-lg ring-1 ring-transparent transition-shadow focus-visible:outline-none focus-visible:ring-ring"
+                >
+                  <ResolvedMedia mediaId={item.previewMediaId ?? item.mediaIds[0] ?? null} />
+                </button>
+                <div className="absolute top-1.5 left-1.5">
                   <Checkbox
                     checked={selected.has(item.id)}
                     onCheckedChange={(checked) => toggleOne(item.id, checked)}
+                    className="border-background/80 bg-background/70 backdrop-blur data-[state=checked]:bg-primary"
                   />
-                </TableCell>
-                <TableCell className="max-w-sm">
-                  <p className="truncate">{item.caption ?? "—"}</p>
-                  <p className="font-mono text-xs text-muted-foreground">{item.creatorId}</p>
-                </TableCell>
-                <TableCell>
+                </div>
+                <div className="absolute top-1.5 right-1.5">
                   <Badge variant={item.live ? "success" : "destructive"}>
                     {item.live ? "live" : "down"}
                   </Badge>
-                </TableCell>
-                <TableCell>
-                  <div className="flex items-center gap-1">
-                    <Badge variant="outline">{item.visibility}</Badge>
-                    {item.priceCredits !== null && (
-                      <Badge variant="outline">{item.priceCredits} cr</Badge>
-                    )}
-                  </div>
-                </TableCell>
-                <TableCell className="text-sm text-muted-foreground">
-                  {item.mediaIds.length} item(s)
-                </TableCell>
-                <TableCell className="text-right">
-                  {item.live ? (
-                    <Button
-                      size="sm"
-                      variant="destructive"
-                      onClick={() => setTakedownTarget(item)}
-                    >
-                      Take down
-                    </Button>
-                  ) : (
-                    <Button size="sm" variant="secondary" onClick={() => restore(item)}>
-                      Restore
-                    </Button>
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+                </div>
+                {item.mediaIds.length > 1 && (
+                  <Badge
+                    variant="outline"
+                    className="absolute bottom-1.5 right-1.5 border-transparent bg-background/70 backdrop-blur"
+                  >
+                    {item.mediaIds.length} items
+                  </Badge>
+                )}
+              </div>
+
+              {item.caption && (
+                <p className="line-clamp-2 text-xs text-muted-foreground">{item.caption}</p>
+              )}
+              <div className="flex flex-wrap items-center gap-1">
+                <Badge variant="outline">{item.visibility}</Badge>
+                {item.priceCredits !== null && (
+                  <Badge variant="outline">{item.priceCredits} coins</Badge>
+                )}
+              </div>
+              <p className="truncate font-mono text-xs text-muted-foreground">{item.creatorId}</p>
+
+              {item.live ? (
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  className="w-full"
+                  onClick={() => setTakedownTarget(item)}
+                >
+                  Take down
+                </Button>
+              ) : (
+                <Button size="sm" variant="secondary" className="w-full" onClick={() => restore(item)}>
+                  Restore
+                </Button>
+              )}
+            </div>
+          ))}
+          </div>
+        </>
+      )}
 
       {nextCursor && (
         <div className="flex justify-center">
@@ -299,6 +321,76 @@ function ContentList() {
           </Button>
         </div>
       )}
+
+      <Dialog open={!!preview} onOpenChange={(open) => !open && setPreview(null)}>
+        <DialogContent className="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{preview?.caption || "Untitled post"}</DialogTitle>
+          </DialogHeader>
+          {preview && (
+            <div className="space-y-3">
+              <ResolvedMedia
+                mediaId={preview.mediaIds[previewIndex] ?? null}
+                className="aspect-video max-h-[65vh] w-full"
+                controls
+              />
+              {preview.mediaIds.length > 1 && (
+                <div className="flex gap-2 overflow-x-auto">
+                  {preview.mediaIds.map((id, i) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setPreviewIndex(i)}
+                      className={`shrink-0 overflow-hidden rounded-md ring-2 transition-colors ${
+                        i === previewIndex ? "ring-ring" : "ring-transparent"
+                      }`}
+                    >
+                      <ResolvedMedia mediaId={id} className="size-14" />
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge variant={preview.live ? "success" : "destructive"}>
+                  {preview.live ? "live" : "down"}
+                </Badge>
+                <Badge variant="outline">{preview.visibility}</Badge>
+                {preview.priceCredits !== null && (
+                  <Badge variant="outline">{preview.priceCredits} coins</Badge>
+                )}
+              </div>
+              <p className="font-mono text-xs text-muted-foreground">{preview.creatorId}</p>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPreview(null)}>
+              Close
+            </Button>
+            {preview &&
+              (preview.live ? (
+                <Button
+                  variant="destructive"
+                  onClick={() => {
+                    setTakedownTarget(preview);
+                    setPreview(null);
+                  }}
+                >
+                  Take down
+                </Button>
+              ) : (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    restore(preview);
+                    setPreview(null);
+                  }}
+                >
+                  Restore
+                </Button>
+              ))}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!takedownTarget} onOpenChange={(open) => !open && setTakedownTarget(null)}>
         <DialogContent>
@@ -325,9 +417,5 @@ function ContentList() {
 }
 
 export default function ContentPage() {
-  return (
-    <AuthedShell>
-      <ContentList />
-    </AuthedShell>
-  );
+  return <ContentList />;
 }

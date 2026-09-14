@@ -38,7 +38,7 @@ const setMediaState = async (mediaIds, moderationState) => {
   await Media.updateMany({ _id: { $in: ids } }, { moderationState });
 };
 
-const serializeCreator = (profile, user) => ({
+export const serializeCreator = (profile, user) => ({
   userId: profile.userId.toString(),
   name: user?.name ?? null,
   phone: user?.phone ?? null,
@@ -72,25 +72,92 @@ const serializeCreator = (profile, user) => ({
   updatedAt: profile.updatedAt ?? null,
 });
 
-/** Every creator, newest activity first. `state` narrows it — e.g. `rejected` for takedowns.
- * `q` matches `displayName` only when it can be resolved without a second collection scan —
- * name/phone matching would require a $lookup join since `phone` lives on `User`, not
- * `ServiceProviderProfile`, and that's out of scope here. `category`/`language` are
- * exact-match against the already-indexed array fields. */
-export const listCreators = async ({ cursor, limit, state, q, category, language } = {}) => {
+// `earnings` and `wallet` need a WalletTransaction/Wallet lookup that ServiceProviderProfile
+// doesn't have a field for, so those two sorts are handled as a separate bounded leaderboard
+// in adminInsightsService rather than here. `subscribers` sorts on the denormalised counter
+// this collection already carries, so it rides the same keyset pagination as everything else.
+const CREATOR_SORT_FIELDS = { recent: "updatedAt", subscribers: "stats.subscriberCount" };
+
+// The only four numbers a creator prices themselves on — see serializeCreator's `pricing`
+// block. Exposed so a range filter can validate against exactly this set, not an arbitrary
+// path string a caller could otherwise use to query any field on the document.
+const PRICE_FIELDS = ["audioPerMinute", "videoPerMinute", "chatPerMinute", "subscriptionWeekly"];
+
+const parsePriceBound = (raw, name) => {
+  if (raw === undefined) return undefined;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 0) {
+    throw new AppError(400, `${name} must be a non-negative integer`);
+  }
+  return n;
+};
+
+/** Shared with adminInsightsService's earnings/wallet leaderboard, so `state`/`q`/`category`/
+ * `language`/`priceField`+`minPrice`/`maxPrice` mean exactly the same thing whichever sort a
+ * request asks for. Pricing lives directly on the profile (unlike earnings, which has to be
+ * summed from the wallet ledger), so a range filter here is a plain, indexable Mongo range —
+ * no leaderboard-style computation needed. */
+export const buildCreatorFilter = ({
+  state,
+  q,
+  category,
+  language,
+  priceField,
+  minPrice,
+  maxPrice,
+} = {}) => {
   if (state !== undefined && !CREATOR_STATES.includes(state)) {
     throw new AppError(400, `state must be one of: ${CREATOR_STATES.join(", ")}`);
   }
-
   const filter = state ? { "verification.state": state } : {};
   if (q) filter.displayName = { $regex: escapeRegex(q), $options: "i" };
   if (category) filter.categories = category;
   if (language) filter.languages = language;
 
+  const min = parsePriceBound(minPrice, "minPrice");
+  const max = parsePriceBound(maxPrice, "maxPrice");
+  if (min !== undefined || max !== undefined) {
+    if (!priceField || !PRICE_FIELDS.includes(priceField)) {
+      throw new AppError(400, `priceField must be one of: ${PRICE_FIELDS.join(", ")}`);
+    }
+    if (min !== undefined && max !== undefined && min > max) {
+      throw new AppError(400, "minPrice cannot be greater than maxPrice");
+    }
+    const range = {};
+    if (min !== undefined) range.$gte = min;
+    if (max !== undefined) range.$lte = max;
+    filter[`pricing.${priceField}`] = range;
+  }
+
+  return filter;
+};
+
+/** Every creator, newest activity first by default. `state` narrows it — e.g. `rejected` for
+ * takedowns. `q` matches `displayName` only when it can be resolved without a second
+ * collection scan — name/phone matching would require a $lookup join since `phone` lives on
+ * `User`, not `ServiceProviderProfile`, and that's out of scope here. `category`/`language`
+ * are exact-match against the already-indexed array fields. */
+export const listCreators = async ({
+  cursor,
+  limit,
+  state,
+  q,
+  category,
+  language,
+  priceField,
+  minPrice,
+  maxPrice,
+  sort = "recent",
+} = {}) => {
+  if (!CREATOR_SORT_FIELDS[sort]) {
+    throw new AppError(400, `sort must be one of: ${Object.keys(CREATOR_SORT_FIELDS).join(", ")}`);
+  }
+  const filter = buildCreatorFilter({ state, q, category, language, priceField, minPrice, maxPrice });
+
   const page = await paginate(ServiceProviderProfile, filter, {
     cursor,
     limit: parseLimit(limit),
-    sortField: "updatedAt",
+    sortField: CREATOR_SORT_FIELDS[sort],
   });
 
   const users = await User.find({ _id: { $in: page.rows.map((p) => p.userId) } });

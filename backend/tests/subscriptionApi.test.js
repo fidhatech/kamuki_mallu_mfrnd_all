@@ -411,4 +411,95 @@ describe("GET /api/provider/me/subscribers", () => {
     const res = await asUser(request(app).get("/api/provider/me/subscribers"));
     expect(res.status).toBe(403);
   });
+
+  it("counts every renewal in timesSubscribed and sums the real amounts paid, not the latest price", async () => {
+    const created = await subscribe(); // pays PRICE (100)
+    await ServiceProviderProfile.findOneAndUpdate(
+      { userId: creator._id },
+      { "pricing.subscriptionWeekly": 50 }
+    );
+    await asUser(request(app).post(`${BASE}/${created.body.id}/renew`)); // pays 50 (new price)
+
+    const res = await asCreator(request(app).get("/api/provider/me/subscribers"));
+
+    const row = res.body.subscribers.find((s) => s.subscriptionId === created.body.id);
+    expect(row.timesSubscribed).toBe(2);
+    expect(row.spendBreakdown.subscriptions).toBe(PRICE + 50);
+    expect(row.totalSpentCredits).toBe(PRICE + 50);
+  });
+
+  it("adds call and chat spend on top of subscription spend in totalSpentCredits", async () => {
+    await subscribe();
+    const { default: Call } = await import("../src/models/Call.js");
+    const call = await Call.create({
+      callerId: user._id,
+      providerId: creator._id,
+      callType: "audio",
+      status: "ended",
+      ratePerMinuteSnapshot: 5,
+      minutesBilled: 3,
+    });
+    await applyTransaction(user._id, "call_debit", -15, call._id.toString());
+    await applyTransaction(creator._id, "call_credit", 15, call._id.toString());
+
+    const res = await asCreator(request(app).get("/api/provider/me/subscribers"));
+
+    const row = res.body.subscribers.find((s) => s.user.id === user._id.toString());
+    expect(row.spendBreakdown.calls).toBe(15);
+    expect(row.totalSpentCredits).toBe(PRICE + 15);
+  });
+
+  it("topSpenders ranks the whole subscriber base, not just the current page", async () => {
+    await subscribe(); // user: PRICE (100)
+    const bigSpender = await provisionUser({ phone: uniquePhone(), name: "Big", role: "user" });
+    await applyTransaction(bigSpender._id, "seed", 1000, "test");
+    await request(app)
+      .post(BASE)
+      .set("Authorization", `Bearer ${signToken({ id: bigSpender._id, role: "user" })}`)
+      .send({ creatorId: creator._id.toString() });
+    const { default: Call } = await import("../src/models/Call.js");
+    const call = await Call.create({
+      callerId: bigSpender._id,
+      providerId: creator._id,
+      callType: "video",
+      status: "ended",
+      ratePerMinuteSnapshot: 100,
+      minutesBilled: 5,
+    });
+    await applyTransaction(bigSpender._id, "call_debit", -500, call._id.toString());
+    await applyTransaction(creator._id, "call_credit", 500, call._id.toString());
+
+    const res = await asCreator(request(app).get("/api/provider/me/subscribers?limit=1"));
+
+    expect(res.body.subscribers).toHaveLength(1); // page is capped
+    expect(res.body.topSpenders[0].user.id).toBe(bigSpender._id.toString());
+    expect(res.body.topSpenders[0].totalSpentCredits).toBe(PRICE + 500);
+  });
+
+  it("sort=spend returns every subscriber ranked, highest spend first, with no nextCursor", async () => {
+    const created = await subscribe();
+    await ServiceProviderProfile.findOneAndUpdate(
+      { userId: creator._id },
+      { "pricing.subscriptionWeekly": 50 }
+    );
+    await asUser(request(app).post(`${BASE}/${created.body.id}/renew`));
+    const small = await provisionUser({ phone: uniquePhone(), name: "Small", role: "user" });
+    await applyTransaction(small._id, "seed", 1000, "test");
+    await request(app)
+      .post(BASE)
+      .set("Authorization", `Bearer ${signToken({ id: small._id, role: "user" })}`)
+      .send({ creatorId: creator._id.toString() });
+
+    const res = await asCreator(request(app).get("/api/provider/me/subscribers?sort=spend"));
+
+    expect(res.status).toBe(200);
+    expect(res.body.nextCursor).toBeNull();
+    expect(res.body.subscribers[0].user.id).toBe(user._id.toString());
+    expect(res.body.subscribers[0].totalSpentCredits).toBe(PRICE + 50);
+  });
+
+  it("rejects an unknown sort value", async () => {
+    const res = await asCreator(request(app).get("/api/provider/me/subscribers?sort=bogus"));
+    expect(res.status).toBe(400);
+  });
 });

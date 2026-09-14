@@ -1,0 +1,17 @@
+const ACTION_LABELS: Record<string, string> = {
+  admin_login: "Admin signed in",
+  bypass_login: "Signed in with a bypass number",
+  bypass_created: "Bypass number created",
+  bypass_updated: "Bypass number updated",
+  bypass_deleted: "Bypass number deleted",
+  admin_bootstrapped: "Admin account created",
+  admin_override_creator: "Creator overridden",
+};
+
+/** Falls back to a title-cased version of the raw action so a new action type introduced
+ * later never renders as a blank or an error — just less polished until this map catches up. */
+export function humanizeAction(action: string): string {
+  return ACTION_LABELS[action] ?? action.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export const KNOWN_ACTIONS = Object.keys(ACTION_LABELS);

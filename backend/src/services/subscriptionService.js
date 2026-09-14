@@ -2,6 +2,10 @@ import mongoose from "mongoose";
 import Subscription from "../models/Subscription.js";
 import ServiceProviderProfile from "../models/ServiceProviderProfile.js";
 import User from "../models/User.js";
+import Call from "../models/Call.js";
+import ChatSession from "../models/ChatSession.js";
+import ContentUnlock from "../models/ContentUnlock.js";
+import WalletTransaction from "../models/WalletTransaction.js";
 import { applyTransaction } from "./walletService.js";
 import { assertAccess, findActiveSubscription } from "./accessService.js";
 import { AppError } from "../utils/AppError.js";
@@ -280,39 +284,177 @@ export const renewSubscription = async (userId, subscriptionId) => {
   return withCreator(await Subscription.findById(sub._id));
 };
 
-/** The creator's own subscriber list. */
-export const listSubscribers = async (creatorId, { cursor, limit } = {}) => {
-  const pageSize = parseLimit(limit);
+/**
+ * Lifetime spend, per subscriber, across every stream — not just the current subscription
+ * price, which is only ever a snapshot of the *latest* period (a renewal overwrites it in
+ * place, so it cannot say what was paid historically or how many times).
+ *
+ * Subscriptions and calls/chat have no counterparty field on WalletTransaction to group by
+ * directly (see the model — `reference` is the only link), so each stream is resolved by
+ * first finding *this creator's* records for these users, then summing the wallet debits
+ * whose `reference` points at one of those records. That reference never changes across a
+ * renewal (renew updates the same Subscription document), so counting those debits also
+ * gives the exact number of times a user has (re)subscribed — first payment included.
+ *
+ * Content is simpler: `ContentUnlock` already carries `creatorId` and a snapshot `pricePaid`
+ * directly, no join needed. The one gap: a *timed* unlock that is re-bought after expiring
+ * updates its own row rather than adding one, so a subscriber who has re-bought the same
+ * timed post can be marginally undercounted there — every other stream is exact.
+ */
+const spendBreakdownByUser = async (creatorId, userIds) => {
+  if (userIds.length === 0) return new Map();
+  const userObjectIds = userIds.map((id) => new mongoose.Types.ObjectId(id));
 
-  const page = await paginate(
-    Subscription,
-    {
-      creatorId,
-      status: { $in: ["active", "cancelled"] },
-      expiresAt: { $gt: new Date() },
-    },
-    { cursor, limit: pageSize }
+  const [subs, calls, chats, contentRows] = await Promise.all([
+    Subscription.find({ creatorId, userId: { $in: userIds } }).select("_id"),
+    Call.find({ providerId: creatorId, callerId: { $in: userIds } }).select("_id"),
+    ChatSession.find({ creatorId, userId: { $in: userIds } }).select("_id"),
+    ContentUnlock.aggregate([
+      { $match: { creatorId: new mongoose.Types.ObjectId(creatorId), userId: { $in: userObjectIds } } },
+      { $group: { _id: "$userId", total: { $sum: "$pricePaid" } } },
+    ]),
+  ]);
+
+  const sumDebits = async (type, refs) => {
+    if (refs.length === 0) return [];
+    return WalletTransaction.aggregate([
+      { $match: { type, userId: { $in: userObjectIds }, reference: { $in: refs } } },
+      { $group: { _id: "$userId", total: { $sum: "$amount" }, count: { $sum: 1 } } },
+    ]);
+  };
+
+  const [subRows, callRows, chatRows] = await Promise.all([
+    sumDebits("subscription_debit", subs.map((s) => s._id.toString())),
+    sumDebits("call_debit", calls.map((c) => c._id.toString())),
+    sumDebits("chat_debit", chats.map((c) => c._id.toString())),
+  ]);
+
+  const breakdown = new Map(
+    userIds.map((id) => [
+      id,
+      { subscriptionSpent: 0, subscriptionCount: 0, callSpent: 0, chatSpent: 0, contentSpent: 0 },
+    ])
   );
+  for (const row of subRows) {
+    const entry = breakdown.get(row._id.toString());
+    if (entry) {
+      entry.subscriptionSpent = -row.total;
+      entry.subscriptionCount = row.count;
+    }
+  }
+  for (const row of callRows) {
+    const entry = breakdown.get(row._id.toString());
+    if (entry) entry.callSpent = -row.total;
+  }
+  for (const row of chatRows) {
+    const entry = breakdown.get(row._id.toString());
+    if (entry) entry.chatSpent = -row.total;
+  }
+  for (const row of contentRows) {
+    const entry = breakdown.get(row._id.toString());
+    if (entry) entry.contentSpent = row.total;
+  }
 
-  const userIds = [...new Set(page.rows.map((s) => s.userId.toString()))];
-  const users = await User.find({ _id: { $in: userIds } });
+  return breakdown;
+};
+
+const SUBSCRIBER_SORTS = ["recent", "spend"];
+// Safety cap on the full-subscriber scan `topSpenders` and `sort=spend` both need — a
+// ranking inherently has to look past whatever page the caller asked for. Cheap at today's
+// scale; revisit if a single creator's subscriber count ever approaches this.
+const SUBSCRIBER_SCAN_CAP = 2000;
+
+/**
+ * The creator's own subscriber list, with what each one has actually spent (every stream,
+ * all-time) and how many times they've (re)subscribed — see spendBreakdownByUser.
+ * `sort: "spend"` ranks by total spend instead of most-recently-started and, like the admin
+ * creator leaderboard, returns a bounded top-N with no `nextCursor` rather than a cursor
+ * page — a ranking, not a feed. Either way, `topSpenders` (top 3 over every subscriber, not
+ * just the current page or sort) rides along so a creator's biggest fans are never one
+ * cursor-page away from invisible.
+ */
+export const listSubscribers = async (creatorId, { cursor, limit, sort = "recent" } = {}) => {
+  if (!SUBSCRIBER_SORTS.includes(sort)) {
+    throw new AppError(400, `sort must be one of: ${SUBSCRIBER_SORTS.join(", ")}`);
+  }
+  const pageSize = parseLimit(limit);
+  const baseFilter = {
+    creatorId,
+    status: { $in: ["active", "cancelled"] },
+    expiresAt: { $gt: new Date() },
+  };
+
+  // Computed once against the whole (capped) subscriber set: topSpenders needs it regardless
+  // of sort, and "spend" ranks the page from it too, so there is nothing to gain from a
+  // second, page-scoped pass.
+  // Same order paginate() itself uses (createdAt desc, then _id as the tiebreak) — so if a
+  // creator ever has more subscribers than the cap, every page paginate() would produce
+  // before the cutoff is still guaranteed to be present in this scan.
+  const allRows = await Subscription.find(baseFilter)
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(SUBSCRIBER_SCAN_CAP);
+  const allUserIds = [...new Set(allRows.map((s) => s.userId.toString()))];
+  const [users, breakdown] = await Promise.all([
+    User.find({ _id: { $in: allUserIds } }),
+    spendBreakdownByUser(creatorId, allUserIds),
+  ]);
   const userById = new Map(users.map((u) => [u._id.toString(), u]));
 
+  const serialize = (sub) => {
+    const uid = sub.userId.toString();
+    const subscriber = userById.get(uid);
+    const spend = breakdown.get(uid) ?? {
+      subscriptionSpent: 0,
+      subscriptionCount: 0,
+      callSpent: 0,
+      chatSpent: 0,
+      contentSpent: 0,
+    };
+    const totalSpentCredits =
+      spend.subscriptionSpent + spend.callSpent + spend.chatSpent + spend.contentSpent;
+    return {
+      subscriptionId: sub._id.toString(),
+      user: subscriber
+        ? { id: subscriber._id.toString(), name: subscriber.name }
+        : { id: uid, name: null },
+      status: sub.status,
+      priceCredits: sub.priceCredits,
+      startedAt: sub.startedAt,
+      expiresAt: sub.expiresAt,
+      // How many times this subscription has ever been paid for — the first purchase plus
+      // every renewal (see spendBreakdownByUser for why this is exact, not approximate).
+      timesSubscribed: spend.subscriptionCount,
+      totalSpentCredits,
+      spendBreakdown: {
+        subscriptions: spend.subscriptionSpent,
+        calls: spend.callSpent,
+        chat: spend.chatSpent,
+        content: spend.contentSpent,
+      },
+    };
+  };
+
+  const allSerialized = allRows.map(serialize);
+  const topSpenders = [...allSerialized]
+    .sort((a, b) => b.totalSpentCredits - a.totalSpentCredits)
+    .slice(0, 3)
+    .map(({ user, totalSpentCredits }) => ({ user, totalSpentCredits }));
+
+  if (sort === "spend") {
+    const ranked = [...allSerialized].sort(
+      (a, b) => b.totalSpentCredits - a.totalSpentCredits
+    );
+    return { subscribers: ranked.slice(0, pageSize), nextCursor: null, topSpenders };
+  }
+
+  const bySubscriptionId = new Map(allSerialized.map((s) => [s.subscriptionId, s]));
+  const page = await paginate(Subscription, baseFilter, { cursor, limit: pageSize });
   return {
-    subscribers: page.rows.map((sub) => {
-      const subscriber = userById.get(sub.userId.toString());
-      return {
-        subscriptionId: sub._id.toString(),
-        user: subscriber
-          ? { id: subscriber._id.toString(), name: subscriber.name }
-          : { id: sub.userId.toString(), name: null },
-        status: sub.status,
-        priceCredits: sub.priceCredits,
-        startedAt: sub.startedAt,
-        expiresAt: sub.expiresAt,
-      };
-    }),
+    // .filter(Boolean) only ever discards something past SUBSCRIBER_SCAN_CAP subscribers —
+    // see the comment on that constant.
+    subscribers: page.rows.map((sub) => bySubscriptionId.get(sub._id.toString())).filter(Boolean),
     nextCursor: page.nextCursor,
+    topSpenders,
   };
 };
 

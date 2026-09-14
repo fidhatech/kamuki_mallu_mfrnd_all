@@ -79,6 +79,8 @@ export interface AdminCreator extends CreatorSummary {
   earningsTotal: number;
 }
 
+export type CreatorSort = "recent" | "subscribers" | "earnings" | "wallet";
+
 export interface EarningsTotals {
   calls: number;
   chat: number;
@@ -141,6 +143,59 @@ export interface CreatorDetail extends CreatorProfile {
   liveStatus: LiveStatus;
 }
 
+/* ---------- Admin: users (plain `user` accounts) ---------- */
+
+export type UserSort = "recent" | "spend";
+
+/** `GET /api/admin/users` (`listUsers`) — read-only, no moderation action exists for a plain
+ * `user` account today. */
+export interface AdminUser {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  profilePhotoId: string | null;
+  walletBalance: number;
+  totalSpentCredits: number;
+  createdAt: string;
+}
+
+/* ---------- Admin/creator: subscribers ---------- */
+
+export type SubscriberSort = "recent" | "spend";
+
+export interface SpendBreakdown {
+  subscriptions: number;
+  calls: number;
+  chat: number;
+  content: number;
+}
+
+/** One row of `GET /api/provider/me/subscribers` or the admin equivalent
+ * `GET /api/admin/creators/:id/subscribers` — identical shape either way. */
+export interface SubscriberRow {
+  subscriptionId: string;
+  user: { id: string; name: string | null };
+  status: "active" | "cancelled" | "expired";
+  priceCredits: number;
+  startedAt: string;
+  expiresAt: string;
+  timesSubscribed: number;
+  totalSpentCredits: number;
+  spendBreakdown: SpendBreakdown;
+}
+
+export interface TopSpender {
+  user: { id: string; name: string | null };
+  totalSpentCredits: number;
+}
+
+export interface SubscribersResponse {
+  subscribers: SubscriberRow[];
+  nextCursor: Cursor;
+  topSpenders: TopSpender[];
+}
+
 /* ---------- Admin: content ---------- */
 
 export interface AdminContent {
@@ -170,6 +225,36 @@ export interface PlatformStats {
   creatorEarnings: Omit<EarningsTotals, "total">;
 }
 
+/* ---------- Admin: derived dashboard insights ---------- */
+
+export interface DashboardKpis {
+  avgRevenuePerLiveCreator: number;
+  avgSpendPerPayingUser: number;
+  /** A fraction (0-1), e.g. 0.05 for 5% — not a whole-number percentage. */
+  contentTakedownRate: number;
+  avgCallMinutes: number;
+  avgChatMinutes: number;
+}
+
+export interface TopEarnerToday {
+  userId: string;
+  name: string | null;
+  profilePhotoId: string | null;
+  earnedToday: number;
+}
+
+export interface HourlyActivityPoint {
+  /** 0-23, UTC. */
+  hour: number;
+  count: number;
+}
+
+export interface DashboardInsights {
+  kpis: DashboardKpis;
+  topEarnersToday: TopEarnerToday[];
+  hourlyActivity: HourlyActivityPoint[];
+}
+
 /* ---------- Bypass numbers ---------- */
 
 export interface BypassNumber {
@@ -191,6 +276,9 @@ export interface AuditLogRow {
   id: string;
   action: string;
   actorId: string | null;
+  /** The acting user's name, falling back to their email for an admin — `null` for rows with
+   * no actor (a `bypass_login`, where `phone` already identifies who signed in). */
+  actorName: string | null;
   phone: string | null;
   meta: Record<string, unknown> | null;
   ip: string | null;

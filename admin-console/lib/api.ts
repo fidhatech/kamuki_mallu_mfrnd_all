@@ -2,6 +2,7 @@ import { getBaseUrl, getToken } from "./session";
 import type {
   AdminContent,
   AdminCreator,
+  AdminUser,
   AnalyticsRange,
   AnalyticsResponse,
   AuditLogRow,
@@ -9,12 +10,18 @@ import type {
   BypassNumber,
   CreatorDetail,
   CreatorProfile,
+  CreatorSort,
   CreatorSummary,
   Cursor,
+  DashboardInsights,
   LiveStatus,
   MediaView,
   PlatformStats,
+  Pricing,
   SessionUser,
+  SubscriberSort,
+  SubscribersResponse,
+  UserSort,
 } from "./types";
 
 export interface ApiResult<T> {
@@ -94,6 +101,10 @@ export const api = {
       q?: string;
       category?: string;
       language?: string;
+      priceField?: keyof Pricing;
+      minPrice?: number;
+      maxPrice?: number;
+      sort?: CreatorSort;
     } = {},
   ) =>
     request<{ creators: AdminCreator[]; nextCursor: Cursor }>(
@@ -104,6 +115,10 @@ export const api = {
         q: p.q,
         category: p.category,
         language: p.language,
+        priceField: p.priceField,
+        minPrice: p.minPrice,
+        maxPrice: p.maxPrice,
+        sort: p.sort,
       })}`,
     ),
 
@@ -111,6 +126,41 @@ export const api = {
 
   adminCreatorLiveStatus: (id: string) =>
     request<LiveStatus>(`/api/admin/creators/${id}/live-status`),
+
+  adminCreatorSubscribers: (
+    id: string,
+    p: { cursor?: Cursor; limit?: number; sort?: SubscriberSort } = {},
+  ) =>
+    request<SubscribersResponse>(
+      `/api/admin/creators/${id}/subscribers${qs({
+        cursor: p.cursor,
+        limit: p.limit,
+        sort: p.sort,
+      })}`,
+    ),
+
+  /* ───────────── Admin: users ───────────── */
+
+  adminUsers: (
+    p: {
+      cursor?: Cursor;
+      limit?: number;
+      q?: string;
+      minSpend?: number;
+      maxSpend?: number;
+      sort?: UserSort;
+    } = {},
+  ) =>
+    request<{ users: AdminUser[]; nextCursor: Cursor }>(
+      `/api/admin/users${qs({
+        cursor: p.cursor,
+        limit: p.limit,
+        q: p.q,
+        minSpend: p.minSpend,
+        maxSpend: p.maxSpend,
+        sort: p.sort,
+      })}`,
+    ),
 
   suspendCreator: (id: string, reason: string) =>
     request<CreatorSummary>(`/api/admin/creators/${id}/suspend`, {
@@ -256,6 +306,8 @@ export const api = {
 
   analytics: (range?: AnalyticsRange) =>
     request<AnalyticsResponse>(`/api/admin/analytics${qs({ range })}`),
+
+  insights: () => request<DashboardInsights>("/api/admin/insights"),
 
   /* ───────────── Admin: bypass numbers ───────────── */
 

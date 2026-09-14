@@ -50,8 +50,8 @@ export const getMyEarnings = async (req, res) => {
 };
 
 export const getMySubscribers = async (req, res) => {
-  const { cursor, limit } = req.query;
-  res.status(200).json(await listSubscribers(req.user.id, { cursor, limit }));
+  const { cursor, limit, sort } = req.query;
+  res.status(200).json(await listSubscribers(req.user.id, { cursor, limit, sort }));
 };
 
 // Legacy alias, kept so the test-frontend keeps working against the new pricing shape.

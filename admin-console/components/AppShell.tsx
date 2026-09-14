@@ -7,6 +7,7 @@ import { useTheme } from "next-themes";
 import {
   LayoutDashboard,
   Users,
+  UserRound,
   Image as ImageIcon,
   KeyRound,
   ScrollText,
@@ -49,6 +50,7 @@ const readSidebarCookie = () => {
 const NAV = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/creators", label: "Creators", icon: Users },
+  { href: "/users", label: "Users", icon: UserRound },
   { href: "/content", label: "Content", icon: ImageIcon },
   { href: "/bypass-numbers", label: "Bypass numbers", icon: KeyRound },
   { href: "/audit-log", label: "Audit log", icon: ScrollText },

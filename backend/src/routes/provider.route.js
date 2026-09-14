@@ -240,7 +240,7 @@ router.patch("/me/availability", patchAvailability);
  *     security: [{ bearerAuth: [] }]
  *     responses:
  *       200:
- *         description: The updated profile, with `onboarded: true`.
+ *         description: The updated profile, with `onboarded` now true.
  *       401:
  *         description: Missing or invalid token.
  *       403:
@@ -319,19 +319,33 @@ router.get("/me/earnings", getMyEarnings);
  *     summary: The creator's current subscribers
  *     description: >
  *       Everyone whose subscription still grants access — including subscribers who have
- *       cancelled but whose paid period has not run out yet. Cursor-paginated, newest first.
+ *       cancelled but whose paid period has not run out yet. Each row also carries
+ *       lifetime spend across every stream (calls, chat, content, subscriptions) and
+ *       timesSubscribed, the exact count of every subscribe-or-renew payment ever made on
+ *       this relationship — both computed fresh from the wallet ledger, not a cached
+ *       counter. `topSpenders` (top 3, over every subscriber regardless of page or sort)
+ *       rides along on every response.
+ *
+ *
+ *       `sort=spend` returns a bounded top-`limit` ranking (max 100) instead of the usual
+ *       cursor page — a ranking, not a feed, same reasoning as the admin creator
+ *       leaderboard's `sort=earnings`.
  *     tags: [Creator profile]
  *     security: [{ bearerAuth: [] }]
  *     parameters:
  *       - in: query
+ *         name: sort
+ *         schema: { type: string, enum: [recent, spend], default: recent }
+ *       - in: query
  *         name: cursor
  *         schema: { type: string }
+ *         description: Ignored when sort is spend.
  *       - in: query
  *         name: limit
  *         schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
  *     responses:
  *       200:
- *         description: One page of subscribers and nextCursor.
+ *         description: One page of subscribers, nextCursor, and topSpenders.
  *       400:
  *         description: Malformed cursor or limit.
  *       401:

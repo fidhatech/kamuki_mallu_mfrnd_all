@@ -226,6 +226,15 @@ describe("GET /api/admin/audit-logs", () => {
     ).expect(200);
     expect(filtered.body.logs).toHaveLength(0);
   });
+
+  it("resolves actorId to the acting admin's name", async () => {
+    await createEntry({ phone: "+919000000003" });
+
+    const res = await asAdmin(request(app).get("/api/admin/audit-logs")).expect(200);
+
+    const row = res.body.logs.find((l) => l.action === "bypass_created");
+    expect(row).toMatchObject({ actorName: "Admin" });
+  });
 });
 
 describe("the admin page itself", () => {

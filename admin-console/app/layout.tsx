@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { IBM_Plex_Mono, IBM_Plex_Sans, Source_Serif_4 } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "next-themes";
+import { AuthedShell } from "../components/AuthedShell";
 import { Toaster } from "../components/ui/sonner";
 
 // This console's own voice, not a marketing-site port: a ledger for a paid creator economy
@@ -48,7 +49,10 @@ export default function RootLayout({
     >
       <body className="min-h-full">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-          {children}
+          {/* Lives here, not inside each page, so the sidebar and the session check
+           * persist across client-side navigations instead of remounting — and re-checking
+           * the backend — on every route change. */}
+          <AuthedShell>{children}</AuthedShell>
           <Toaster />
         </ThemeProvider>
       </body>

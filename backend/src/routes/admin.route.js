@@ -5,9 +5,11 @@ import {
   updateBypassNumber,
   deleteBypassNumber,
   listAuditLogs,
+  getUsers,
   getCreators,
   getCreatorDetailHandler,
   getCreatorLiveStatus,
+  getCreatorSubscribersHandler,
   postSuspendCreator,
   postRestoreCreator,
   postBulkSuspendCreators,
@@ -22,6 +24,7 @@ import {
   postAdminCreateContent,
   getStats,
   getAnalyticsHandler,
+  getInsightsHandler,
   patchCreatorPricing,
   patchCreatorAccess,
   patchCreatorAvailability,
@@ -180,7 +183,11 @@ router.delete("/bypass-numbers/:id", deleteBypassNumber);
  * /api/admin/audit-logs:
  *   get:
  *     summary: Recent authentication audit events
- *     description: Every bypass login and every admin mutation of the bypass registry.
+ *     description: >
+ *       Every bypass login and every admin mutation of the bypass registry. Each row's
+ *       `actorName` is resolved from `actorId` in one batched lookup (the acting user's name,
+ *       falling back to their email for an admin) — `null` for rows with no actor (a
+ *       `bypass_login`, where the `phone` column already identifies who signed in).
  *     tags: [Admin]
  *     security: [{ bearerAuth: [] }]
  *     parameters:
@@ -202,6 +209,67 @@ router.get("/audit-logs", listAuditLogs);
 
 /**
  * @swagger
+ * /api/admin/users:
+ *   get:
+ *     summary: Every plain `user` account
+ *     description: >
+ *       There was previously no admin view of individual users at all, only a bare count on
+ *       the platform stats dashboard. `walletBalance` is the current balance; `totalSpentCredits`
+ *       sums every debit this account has ever made (calls, chat, content, subscriptions) — an
+ *       exact figure, since each of those is a fully-recorded, non-overwritten ledger row.
+ *
+ *
+ *       `sort=spend` switches to a **leaderboard**: the top `limit` users platform-wide by
+ *       lifetime spend (max 50), in one response with no `nextCursor` — a ranking is a bounded
+ *       top-N, not a feed to page through. `sort=recent` (default) stays on the normal
+ *       cursor-paginated list.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: query
+ *         name: q
+ *         schema: { type: string }
+ *         description: Case-insensitive match against name or phone.
+ *       - in: query
+ *         name: sort
+ *         schema: { type: string, enum: [recent, spend], default: recent }
+ *         description: >
+ *           `spend` returns a bounded, un-paginated top-`limit` leaderboard (max 50) instead of
+ *           the usual cursor page.
+ *       - in: query
+ *         name: minSpend
+ *         schema: { type: integer, minimum: 0 }
+ *         description: >
+ *           Only meaningful with `sort=spend` — spend is computed from the wallet ledger, not
+ *           a field on the plain cursor-paginated list, so this 400s without it.
+ *       - in: query
+ *         name: maxSpend
+ *         schema: { type: integer, minimum: 0 }
+ *         description: Same requirement as `minSpend`.
+ *       - in: query
+ *         name: cursor
+ *         schema: { type: string }
+ *         description: Ignored when sort is spend.
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+ *         description: Capped at 50 when sort is spend.
+ *     responses:
+ *       200:
+ *         description: One page of users and nextCursor.
+ *       400:
+ *         description: >
+ *           Unknown sort value, or minSpend/maxSpend given without sort=spend (or minSpend
+ *           greater than maxSpend).
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ */
+router.get("/users", getUsers);
+
+/**
+ * @swagger
  * /api/admin/creators:
  *   get:
  *     summary: Every creator, for takedown review
@@ -218,6 +286,12 @@ router.get("/audit-logs", listAuditLogs);
  *       Each row also carries `online` (socket connected), `inCall` (active call),
  *       `inChat` (active chat session), `walletBalance` (current balance), and
  *       `earningsTotal` (cumulative earnings from calls, chat, content, and subscriptions).
+ *
+ *
+ *       `sort=earnings` or `sort=wallet` switches to a **leaderboard**: the top creators by
+ *       that number, up to `limit` (max 50), in one response with no `nextCursor` — a ranking
+ *       is a bounded top-N, not a feed to page through. `sort=subscribers` (or the default
+ *       `recent`) stays on the normal cursor-paginated list, just reordered.
  *     tags: [Admin]
  *     security: [{ bearerAuth: [] }]
  *     parameters:
@@ -235,16 +309,40 @@ router.get("/audit-logs", listAuditLogs);
  *         name: language
  *         schema: { type: string }
  *       - in: query
+ *         name: priceField
+ *         schema: { type: string, enum: [audioPerMinute, videoPerMinute, chatPerMinute, subscriptionWeekly] }
+ *         description: >
+ *           Required alongside `minPrice`/`maxPrice` — which of a creator's four independent
+ *           rates the range applies to.
+ *       - in: query
+ *         name: minPrice
+ *         schema: { type: integer, minimum: 0 }
+ *         description: Requires `priceField`.
+ *       - in: query
+ *         name: maxPrice
+ *         schema: { type: integer, minimum: 0 }
+ *         description: Requires `priceField`.
+ *       - in: query
+ *         name: sort
+ *         schema: { type: string, enum: [recent, subscribers, earnings, wallet], default: recent }
+ *         description: >
+ *           `earnings`/`wallet` return a bounded, un-paginated top-`limit` leaderboard (max
+ *           50) instead of the usual cursor page.
+ *       - in: query
  *         name: cursor
  *         schema: { type: string }
+ *         description: Ignored when `sort` is `earnings` or `wallet`.
  *       - in: query
  *         name: limit
  *         schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+ *         description: Capped at 50 when `sort` is `earnings` or `wallet`.
  *     responses:
  *       200:
  *         description: One page of creators and nextCursor.
  *       400:
- *         description: Unknown state, or a malformed cursor.
+ *         description: >
+ *           Unknown state, a malformed cursor, or `minPrice`/`maxPrice` given without
+ *           `priceField` (or `minPrice` greater than `maxPrice`).
  *       401:
  *         description: Missing or invalid token.
  *       403:
@@ -311,6 +409,47 @@ router.get("/creators/:id", getCreatorDetailHandler);
  *         description: No such creator.
  */
 router.get("/creators/:id/live-status", getCreatorLiveStatus);
+
+/**
+ * @swagger
+ * /api/admin/creators/{id}/subscribers:
+ *   get:
+ *     summary: This creator's subscribers, with lifetime spend and top spenders
+ *     description: >
+ *       The exact same response `GET /api/provider/me/subscribers` gives the creator about
+ *       themselves — see that endpoint's own doc for the full field-by-field explanation of
+ *       `timesSubscribed`, `totalSpentCredits`, `spendBreakdown` and `topSpenders`. An admin
+ *       just supplies the creator id instead of it coming from their own token.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *       - in: query
+ *         name: sort
+ *         schema: { type: string, enum: [recent, spend], default: recent }
+ *       - in: query
+ *         name: cursor
+ *         schema: { type: string }
+ *         description: Ignored when sort is spend.
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+ *     responses:
+ *       200:
+ *         description: One page of subscribers, nextCursor, and topSpenders.
+ *       400:
+ *         description: Malformed id, cursor, or sort value.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ *       404:
+ *         description: No such creator.
+ */
+router.get("/creators/:id/subscribers", getCreatorSubscribersHandler);
 
 /**
  * @swagger
@@ -912,5 +1051,32 @@ router.get("/stats", getStats);
  *         description: Caller is not an admin.
  */
 router.get("/analytics", getAnalyticsHandler);
+
+/**
+ * @swagger
+ * /api/admin/insights:
+ *   get:
+ *     summary: Derived dashboard insights — beyond the raw counts in /stats
+ *     description: >
+ *       Three things none of `/stats` or `/analytics` answer on their own:
+ *       `kpis` — per-creator and per-spender averages, content takedown rate, and average
+ *       billed call/chat length (`avgCallMinutes`/`avgChatMinutes` only average sessions that
+ *       actually billed at least a minute, so a missed call never drags the figure toward
+ *       zero); `topEarnersToday` — up to 5 creators ranked by earnings in the last 24h, the
+ *       "who's hot right now" complement to the all-time Creators leaderboard;
+ *       `hourlyActivity` — combined call+chat volume bucketed by UTC hour of day over the
+ *       last 7 days, 24 entries always present (zero-filled), for spotting when the platform
+ *       is actually busy.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200:
+ *         description: "{ kpis, topEarnersToday: [...], hourlyActivity: [...] }"
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ */
+router.get("/insights", getInsightsHandler);
 
 export default router;

@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { toast } from "sonner";
-import { AuthedShell } from "../../../components/AuthedShell";
 import { ResolvedMedia } from "../../../components/ContentThumb";
 import { CreatorAvatar } from "../../../components/CreatorAvatar";
 import { CreatorContentPanel } from "../../../components/CreatorContentPanel";
+import { CreatorSubscribersPanel } from "../../../components/CreatorSubscribersPanel";
 import { Badge } from "../../../components/ui/badge";
 import { BorderBeam } from "../../../components/ui/border-beam";
 import { Button } from "../../../components/ui/button";
@@ -18,20 +18,77 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../../../components/ui/dialog";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSeparator,
+  FieldSet,
+} from "../../../components/ui/field";
 import { Input } from "../../../components/ui/input";
-import { Label } from "../../../components/ui/label";
 import { Switch } from "../../../components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../../components/ui/tabs";
 import { Textarea } from "../../../components/ui/textarea";
 import { api } from "../../../lib/api";
 import type { AccessRules, Availability, CreatorDetail, LiveStatus, Pricing } from "../../../lib/types";
 
-const PRICE_FIELDS = [
-  { key: "audioPerMinute", label: "Audio / min" },
-  { key: "videoPerMinute", label: "Video / min" },
-  { key: "chatPerMinute", label: "Chat / min" },
-  { key: "subscriptionWeekly", label: "Subscription / week" },
-] as const satisfies { key: keyof Pricing; label: string }[];
+// Same four-stream color mapping the Dashboard chart and the Subscribers tab's breakdown
+// bar already use (calls -> chart-1, chat -> chart-2, content -> chart-3, subscriptions ->
+// chart-4) — an admin who has seen either should read this bar without re-learning it.
+const EARNINGS_SEGMENTS: { key: "calls" | "chat" | "content" | "subscriptions"; label: string; color: string }[] = [
+  { key: "calls", label: "calls", color: "var(--chart-1)" },
+  { key: "chat", label: "chat", color: "var(--chart-2)" },
+  { key: "content", label: "content", color: "var(--chart-3)" },
+  { key: "subscriptions", label: "subs", color: "var(--chart-4)" },
+];
+
+const CALL_PRICE_FIELDS = [
+  { key: "audioPerMinute", label: "Audio", description: "Charged per minute of an audio call." },
+  { key: "videoPerMinute", label: "Video", description: "Charged per minute of a video call." },
+] as const satisfies { key: keyof Pricing; label: string; description: string }[];
+
+const OTHER_PRICE_FIELDS = [
+  { key: "chatPerMinute", label: "Chat", description: "Charged per minute of a timed chat session." },
+  {
+    key: "subscriptionWeekly",
+    label: "Subscription",
+    description: "Charged once per week — also what gates subscriber-only calls and chat.",
+  },
+] as const satisfies { key: keyof Pricing; label: string; description: string }[];
+
+function PriceField({
+  field,
+  value,
+  onChange,
+}: {
+  field: { key: keyof Pricing; label: string; description: string };
+  value: number;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <Field>
+      <FieldLabel htmlFor={`price-${field.key}`}>{field.label}</FieldLabel>
+      <FieldDescription>{field.description}</FieldDescription>
+      <div className="relative">
+        <Input
+          id={`price-${field.key}`}
+          type="number"
+          min={0}
+          step={1}
+          value={value}
+          onChange={(e) => onChange(e.target.value === "" ? 0 : Number(e.target.value))}
+          className="pr-16 font-mono tabular-nums"
+        />
+        <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">
+          coins
+        </span>
+      </div>
+    </Field>
+  );
+}
 
 function PricingForm({ detail, onSaved }: { detail: CreatorDetail; onSaved: () => void }) {
   const [draft, setDraft] = useState<Pricing>(detail.pricing);
@@ -41,11 +98,12 @@ function PricingForm({ detail, onSaved }: { detail: CreatorDetail; onSaved: () =
     setDraft(detail.pricing);
   }, [detail]);
 
-  const dirty = PRICE_FIELDS.some((f) => draft[f.key] !== detail.pricing[f.key]);
+  const ALL_PRICE_FIELDS = [...CALL_PRICE_FIELDS, ...OTHER_PRICE_FIELDS];
+  const dirty = ALL_PRICE_FIELDS.some((f) => draft[f.key] !== detail.pricing[f.key]);
 
   const save = async () => {
     const body: Partial<Pricing> = {};
-    for (const f of PRICE_FIELDS) {
+    for (const f of ALL_PRICE_FIELDS) {
       if (draft[f.key] !== detail.pricing[f.key]) body[f.key] = draft[f.key];
     }
     setSaving(true);
@@ -57,27 +115,39 @@ function PricingForm({ detail, onSaved }: { detail: CreatorDetail; onSaved: () =
 
   return (
     <Card>
-      <CardContent className="grid gap-4 pt-6 sm:grid-cols-2">
-        {PRICE_FIELDS.map((f) => (
-          <div key={f.key} className="space-y-1.5">
-            <Label htmlFor={`price-${f.key}`}>{f.label}</Label>
-            <Input
-              id={`price-${f.key}`}
-              type="number"
-              min={0}
-              step={1}
-              value={draft[f.key]}
-              onChange={(e) =>
-                setDraft({ ...draft, [f.key]: e.target.value === "" ? 0 : Number(e.target.value) })
-              }
-            />
-          </div>
-        ))}
-        <div className="sm:col-span-2">
-          <Button disabled={!dirty || saving} onClick={save}>
+      <CardContent className="pt-6">
+        <FieldGroup>
+          <FieldSet>
+            <FieldLegend variant="label">Calls</FieldLegend>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {CALL_PRICE_FIELDS.map((f) => (
+                <PriceField
+                  key={f.key}
+                  field={f}
+                  value={draft[f.key]}
+                  onChange={(v) => setDraft({ ...draft, [f.key]: v })}
+                />
+              ))}
+            </div>
+          </FieldSet>
+          <FieldSeparator />
+          <FieldSet>
+            <FieldLegend variant="label">Chat &amp; subscription</FieldLegend>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {OTHER_PRICE_FIELDS.map((f) => (
+                <PriceField
+                  key={f.key}
+                  field={f}
+                  value={draft[f.key]}
+                  onChange={(v) => setDraft({ ...draft, [f.key]: v })}
+                />
+              ))}
+            </div>
+          </FieldSet>
+          <Button className="self-start" disabled={!dirty || saving} onClick={save}>
             {saving ? "Saving…" : "Save pricing"}
           </Button>
-        </div>
+        </FieldGroup>
       </CardContent>
     </Card>
   );
@@ -109,30 +179,32 @@ function AccessForm({ detail, onSaved }: { detail: CreatorDetail; onSaved: () =>
 
   return (
     <Card>
-      <CardContent className="space-y-4 pt-6">
-        {ACCESS_FEATURES.map((f) => (
-          <div key={f} className="flex items-center justify-between">
-            <div>
-              <Label htmlFor={`access-${f}`} className="text-sm font-medium capitalize">
-                {f}
-              </Label>
-              <p className="text-xs text-muted-foreground">
-                {draft[f] === "subscribers_only" ? "Restricted to subscribers" : "Open to everyone"}
-              </p>
-            </div>
-            <Switch
-              id={`access-${f}`}
-              aria-label={`${f} subscribers only`}
-              checked={draft[f] === "subscribers_only"}
-              onCheckedChange={(checked) =>
-                setDraft({ ...draft, [f]: checked ? "subscribers_only" : "open" })
-              }
-            />
-          </div>
-        ))}
-        <Button disabled={!dirty || saving} onClick={save}>
-          {saving ? "Saving…" : "Save access"}
-        </Button>
+      <CardContent className="pt-6">
+        <FieldGroup>
+          {ACCESS_FEATURES.map((f) => (
+            <Field key={f} orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor={`access-${f}`} className="capitalize">
+                  {f}
+                </FieldLabel>
+                <FieldDescription>
+                  {draft[f] === "subscribers_only" ? "Restricted to subscribers" : "Open to everyone"}
+                </FieldDescription>
+              </FieldContent>
+              <Switch
+                id={`access-${f}`}
+                aria-label={`${f} subscribers only`}
+                checked={draft[f] === "subscribers_only"}
+                onCheckedChange={(checked) =>
+                  setDraft({ ...draft, [f]: checked ? "subscribers_only" : "open" })
+                }
+              />
+            </Field>
+          ))}
+          <Button className="self-start" disabled={!dirty || saving} onClick={save}>
+            {saving ? "Saving…" : "Save access"}
+          </Button>
+        </FieldGroup>
       </CardContent>
     </Card>
   );
@@ -167,22 +239,24 @@ function AvailabilityForm({ detail, onSaved }: { detail: CreatorDetail; onSaved:
 
   return (
     <Card>
-      <CardContent className="space-y-4 pt-6">
-        {AVAILABILITY_FIELDS.map((f) => (
-          <div key={f.key} className="flex items-center justify-between">
-            <Label htmlFor={`avail-${f.key}`} className="text-sm font-medium">
-              {f.label}
-            </Label>
-            <Switch
-              id={`avail-${f.key}`}
-              checked={draft[f.key]}
-              onCheckedChange={(checked) => setDraft({ ...draft, [f.key]: checked })}
-            />
-          </div>
-        ))}
-        <Button disabled={!dirty || saving} onClick={save}>
-          {saving ? "Saving…" : "Save availability"}
-        </Button>
+      <CardContent className="pt-6">
+        <FieldGroup>
+          {AVAILABILITY_FIELDS.map((f) => (
+            <Field key={f.key} orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor={`avail-${f.key}`}>{f.label}</FieldLabel>
+              </FieldContent>
+              <Switch
+                id={`avail-${f.key}`}
+                checked={draft[f.key]}
+                onCheckedChange={(checked) => setDraft({ ...draft, [f.key]: checked })}
+              />
+            </Field>
+          ))}
+          <Button className="self-start" disabled={!dirty || saving} onClick={save}>
+            {saving ? "Saving…" : "Save availability"}
+          </Button>
+        </FieldGroup>
       </CardContent>
     </Card>
   );
@@ -192,32 +266,34 @@ function AvailabilityForm({ detail, onSaved }: { detail: CreatorDetail; onSaved:
  * date of birth / age (the form only ever writes the former — a birth date
  * is set once at signup and never re-collected here). */
 function ProfileSummary({ detail }: { detail: CreatorDetail }) {
+  const rows = [
+    {
+      label: "Date of birth",
+      value: detail.dateOfBirth
+        ? new Date(detail.dateOfBirth).toLocaleDateString(undefined, {
+            year: "numeric",
+            month: "long",
+            day: "numeric",
+          })
+        : "Not set",
+    },
+    { label: "Age", value: detail.age != null ? String(detail.age) : "—", mono: true },
+    { label: "Languages", value: detail.languages.length ? detail.languages.join(", ") : "—" },
+    { label: "Categories", value: detail.categories.length ? detail.categories.join(", ") : "—" },
+  ];
+
   return (
     <Card className="overflow-hidden">
       {detail.coverPhotoId && (
         <ResolvedMedia mediaId={detail.coverPhotoId} className="h-40 w-full rounded-none" />
       )}
-      <CardContent className="grid grid-cols-2 gap-y-2 pt-6 text-sm sm:grid-cols-4">
-        <span className="text-muted-foreground">Date of birth</span>
-        <span className="col-span-3">
-          {detail.dateOfBirth
-            ? new Date(detail.dateOfBirth).toLocaleDateString(undefined, {
-                year: "numeric",
-                month: "long",
-                day: "numeric",
-              })
-            : "Not set"}
-        </span>
-        <span className="text-muted-foreground">Age</span>
-        <span className="col-span-3">{detail.age ?? "—"}</span>
-        <span className="text-muted-foreground">Languages</span>
-        <span className="col-span-3">
-          {detail.languages.length ? detail.languages.join(", ") : "—"}
-        </span>
-        <span className="text-muted-foreground">Categories</span>
-        <span className="col-span-3">
-          {detail.categories.length ? detail.categories.join(", ") : "—"}
-        </span>
+      <CardContent className="divide-y divide-border/70 pt-6 text-sm">
+        {rows.map((r) => (
+          <div key={r.label} className="flex items-baseline justify-between gap-4 py-2 first:pt-0 last:pb-0">
+            <span className="text-muted-foreground">{r.label}</span>
+            <span className={r.mono ? "font-mono tabular-nums" : undefined}>{r.value}</span>
+          </div>
+        ))}
       </CardContent>
     </Card>
   );
@@ -270,55 +346,61 @@ function ProfileForm({ detail, onSaved }: { detail: CreatorDetail; onSaved: () =
 
   return (
     <Card>
-      <CardContent className="space-y-4 pt-6">
-        <div className="space-y-1.5">
-          <Label htmlFor="profile-display-name">Display name</Label>
-          <Input
-            id="profile-display-name"
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="profile-bio">Bio</Label>
-          <Textarea id="profile-bio" rows={3} value={bio} onChange={(e) => setBio(e.target.value)} />
-        </div>
-        <div className="space-y-1.5">
-          <Label id="profile-gender-label">Gender</Label>
-          <div className="flex gap-2" aria-labelledby="profile-gender-label">
-            {GENDERS.map((g) => (
-              <Button
-                key={g}
-                type="button"
-                size="sm"
-                variant={gender === g ? "default" : "outline"}
-                onClick={() => setGender(g)}
-                className="capitalize"
-              >
-                {g}
-              </Button>
-            ))}
+      <CardContent className="pt-6">
+        <FieldGroup>
+          <Field>
+            <FieldLabel htmlFor="profile-display-name">Display name</FieldLabel>
+            <Input
+              id="profile-display-name"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="profile-bio">Bio</FieldLabel>
+            <Textarea id="profile-bio" rows={3} value={bio} onChange={(e) => setBio(e.target.value)} />
+          </Field>
+          <Field>
+            <FieldLabel id="profile-gender-label">Gender</FieldLabel>
+            <div className="flex gap-2" aria-labelledby="profile-gender-label">
+              {GENDERS.map((g) => (
+                <Button
+                  key={g}
+                  type="button"
+                  size="sm"
+                  variant={gender === g ? "default" : "outline"}
+                  onClick={() => setGender(g)}
+                  className="capitalize"
+                >
+                  {g}
+                </Button>
+              ))}
+            </div>
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor="profile-languages">Languages</FieldLabel>
+              <FieldDescription>Comma-separated.</FieldDescription>
+              <Input
+                id="profile-languages"
+                value={languages}
+                onChange={(e) => setLanguages(e.target.value)}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="profile-categories">Categories</FieldLabel>
+              <FieldDescription>Comma-separated.</FieldDescription>
+              <Input
+                id="profile-categories"
+                value={categories}
+                onChange={(e) => setCategories(e.target.value)}
+              />
+            </Field>
           </div>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="profile-languages">Languages (comma-separated)</Label>
-          <Input
-            id="profile-languages"
-            value={languages}
-            onChange={(e) => setLanguages(e.target.value)}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="profile-categories">Categories (comma-separated)</Label>
-          <Input
-            id="profile-categories"
-            value={categories}
-            onChange={(e) => setCategories(e.target.value)}
-          />
-        </div>
-        <Button disabled={!dirty || saving} onClick={save}>
-          {saving ? "Saving…" : "Save profile"}
-        </Button>
+          <Button className="self-start" disabled={!dirty || saving} onClick={save}>
+            {saving ? "Saving…" : "Save profile"}
+          </Button>
+        </FieldGroup>
       </CardContent>
     </Card>
   );
@@ -400,11 +482,11 @@ function CreatorDetailPage({ id }: { id: string }) {
               size="lg"
             />
             <div>
-              <CardTitle className="text-xl">
+              <CardTitle className="text-2xl font-semibold tracking-tight">
                 {detail.displayName ?? detail.name ?? detail.userId}
               </CardTitle>
-              <p className="mt-1 font-mono text-sm text-muted-foreground">{detail.phone}</p>
-              <div className="mt-2 flex flex-wrap gap-1.5">
+              <p className="mt-1.5 font-mono text-sm text-muted-foreground">{detail.phone}</p>
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
                 <Badge variant={detail.live ? "success" : "destructive"}>
                   {detail.live ? "live" : "suspended"}
                 </Badge>
@@ -472,34 +554,60 @@ function CreatorDetailPage({ id }: { id: string }) {
           <CardHeader>
             <CardTitle className="text-sm">Earnings &amp; wallet</CardTitle>
           </CardHeader>
-          <CardContent className="grid grid-cols-2 gap-y-1 font-mono text-sm">
-            <span className="text-muted-foreground">Wallet balance</span>
-            <span className="text-right">{detail.earnings.balance.toLocaleString()}</span>
-            <span className="text-muted-foreground">Calls</span>
-            <span className="text-right">{detail.earnings.totals.calls.toLocaleString()}</span>
-            <span className="text-muted-foreground">Chat</span>
-            <span className="text-right">{detail.earnings.totals.chat.toLocaleString()}</span>
-            <span className="text-muted-foreground">Content</span>
-            <span className="text-right">{detail.earnings.totals.content.toLocaleString()}</span>
-            <span className="text-muted-foreground">Subscriptions</span>
-            <span className="text-right">
-              {detail.earnings.totals.subscriptions.toLocaleString()}
-            </span>
-            <span className="font-semibold text-foreground">Total earned</span>
-            <span className="text-right font-semibold">
-              {detail.earnings.totals.total.toLocaleString()}
-            </span>
+          <CardContent className="space-y-4">
+            <div>
+              <p className="text-xs text-muted-foreground">Total earned, all time</p>
+              <p className="font-heading text-3xl font-semibold tracking-tight tabular-nums">
+                {detail.earnings.totals.total.toLocaleString()}
+              </p>
+            </div>
+
+            {detail.earnings.totals.total > 0 && (
+              <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                {EARNINGS_SEGMENTS.map((seg) => {
+                  const value = detail.earnings.totals[seg.key];
+                  const pct = (value / detail.earnings.totals.total) * 100;
+                  if (pct <= 0) return null;
+                  return (
+                    <div key={seg.key} style={{ width: `${pct}%`, background: seg.color }} className="h-full" />
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-y-1.5 text-sm">
+              {EARNINGS_SEGMENTS.map((seg) => (
+                <div key={seg.key} className="col-span-2 grid grid-cols-subgrid items-center">
+                  <span className="flex items-center gap-1.5 text-muted-foreground">
+                    <span className="inline-block size-1.5 rounded-full" style={{ background: seg.color }} />
+                    {seg.label}
+                  </span>
+                  <span className="text-right font-mono tabular-nums">
+                    {detail.earnings.totals[seg.key].toLocaleString()}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex items-baseline justify-between border-t border-border pt-3 text-sm">
+              <span className="text-muted-foreground">Wallet balance</span>
+              <span className="font-mono tabular-nums">{detail.earnings.balance.toLocaleString()}</span>
+            </div>
           </CardContent>
         </Card>
       </div>
 
-      <Tabs defaultValue="pricing">
-        <TabsList>
+      <Tabs defaultValue="subscribers" className="gap-4">
+        <TabsList variant="line">
+          <TabsTrigger value="subscribers">Subscribers</TabsTrigger>
           <TabsTrigger value="pricing">Pricing</TabsTrigger>
           <TabsTrigger value="access">Access</TabsTrigger>
           <TabsTrigger value="availability">Availability</TabsTrigger>
           <TabsTrigger value="profile">Profile</TabsTrigger>
         </TabsList>
+        <TabsContent value="subscribers">
+          <CreatorSubscribersPanel creatorId={detail.userId} />
+        </TabsContent>
         <TabsContent value="pricing">
           <PricingForm detail={detail} onSaved={loadDetail} />
         </TabsContent>
@@ -542,9 +650,5 @@ function CreatorDetailPage({ id }: { id: string }) {
 
 export default function CreatorDetailRoute() {
   const params = useParams<{ id: string }>();
-  return (
-    <AuthedShell>
-      <CreatorDetailPage id={params.id} />
-    </AuthedShell>
-  );
+  return <CreatorDetailPage id={params.id} />;
 }

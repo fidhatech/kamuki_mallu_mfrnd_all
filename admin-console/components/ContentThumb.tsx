@@ -14,11 +14,16 @@ import { api } from "../lib/api";
 export function ResolvedMedia({
   mediaId,
   className = "aspect-square",
+  controls = false,
 }: {
   mediaId: string | null;
   className?: string;
+  /** Show native playback controls for video — the thumbnail grid wants a silent, inert
+   * preview; the full-size dialog wants a real player. */
+  controls?: boolean;
 }) {
   const [url, setUrl] = useState<string | null>(null);
+  const [isVideo, setIsVideo] = useState(false);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -30,8 +35,12 @@ export function ResolvedMedia({
     (async () => {
       const res = await api.viewUrl(mediaId);
       if (cancelled) return;
-      if (res.ok && res.data) setUrl(res.data.url);
-      else setFailed(true);
+      if (res.ok && res.data) {
+        setUrl(res.data.url);
+        setIsVideo(res.data.mimeType.startsWith("video/"));
+      } else {
+        setFailed(true);
+      }
     })();
     return () => {
       cancelled = true;
@@ -49,13 +58,24 @@ export function ResolvedMedia({
   return (
     <div className={`overflow-hidden rounded-lg bg-muted ${className}`}>
       {url ? (
-        // eslint-disable-next-line @next/next/no-img-element -- presigned URL, not a static asset Next can optimize
-        <img
-          src={url}
-          alt=""
-          className="h-full w-full object-cover"
-          onError={() => setFailed(true)}
-        />
+        isVideo ? (
+          <video
+            src={url}
+            className="h-full w-full object-cover"
+            controls={controls}
+            muted={!controls}
+            playsInline
+            onError={() => setFailed(true)}
+          />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element -- presigned URL, not a static asset Next can optimize
+          <img
+            src={url}
+            alt=""
+            className="h-full w-full object-cover"
+            onError={() => setFailed(true)}
+          />
+        )
       ) : (
         <div className="h-full w-full animate-pulse bg-muted" />
       )}

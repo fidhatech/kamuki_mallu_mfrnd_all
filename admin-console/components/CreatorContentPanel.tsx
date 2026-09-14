@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ImagePlus } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../lib/api";
 import type { AdminContent } from "../lib/types";
@@ -14,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "./ui/dialog";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "./ui/empty";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import {
@@ -77,9 +79,15 @@ export function CreatorContentPanel({ creatorId }: { creatorId: string }) {
       </div>
 
       {!loading && items.length === 0 && (
-        <p className="rounded-lg border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
-          This creator hasn&apos;t posted anything yet.
-        </p>
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <ImagePlus />
+            </EmptyMedia>
+            <EmptyTitle>No posts yet</EmptyTitle>
+            <EmptyDescription>This creator hasn&apos;t published anything.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       )}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
@@ -95,7 +103,7 @@ export function CreatorContentPanel({ creatorId }: { creatorId: string }) {
               </Badge>
               <Badge variant="outline">{item.visibility}</Badge>
               {item.priceCredits !== null && (
-                <Badge variant="outline">{item.priceCredits} cr</Badge>
+                <Badge variant="outline">{item.priceCredits} coins</Badge>
               )}
             </div>
             {item.caption && (
@@ -312,7 +320,7 @@ function PostContentDialog({
           </div>
           {visibility === "paid" && (
             <div className="space-y-1.5">
-              <Label htmlFor="post-price">Price (credits)</Label>
+              <Label htmlFor="post-price">Price (coins)</Label>
               <Input
                 id="post-price"
                 type="number"

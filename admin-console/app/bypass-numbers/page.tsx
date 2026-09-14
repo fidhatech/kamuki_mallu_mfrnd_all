@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { KeyRound } from "lucide-react";
 import { toast } from "sonner";
-import { AuthedShell } from "../../components/AuthedShell";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import {
@@ -12,8 +12,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../../components/ui/dialog";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../../components/ui/empty";
+import { Field, FieldContent, FieldGroup, FieldLabel } from "../../components/ui/field";
 import { Input } from "../../components/ui/input";
-import { Label } from "../../components/ui/label";
 import { Switch } from "../../components/ui/switch";
 import {
   Table,
@@ -170,8 +171,18 @@ function BypassNumbers() {
           <TableBody>
             {!loading && entries.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
-                  No bypass numbers.
+                <TableCell colSpan={8} className="p-0">
+                  <Empty className="py-10">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <KeyRound />
+                      </EmptyMedia>
+                      <EmptyTitle>No bypass numbers</EmptyTitle>
+                      <EmptyDescription>
+                        Add one for local testing without real OTP delivery.
+                      </EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
                 </TableCell>
               </TableRow>
             )}
@@ -215,64 +226,68 @@ function BypassNumbers() {
           <DialogHeader>
             <DialogTitle>New bypass number</DialogTitle>
           </DialogHeader>
-          <div className="space-y-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="bn-phone">Phone</Label>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="bn-phone">Phone</FieldLabel>
               <Input
                 id="bn-phone"
                 placeholder="+917869088589"
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
               />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="bn-code">Code (4-8 digits)</Label>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="bn-code">Code</FieldLabel>
               <Input
                 id="bn-code"
+                placeholder="4-8 digits"
                 value={form.code}
                 onChange={(e) => setForm({ ...form, code: e.target.value })}
               />
-            </div>
-            <div className="space-y-1.5">
-              <Label id="bn-role-label">Role</Label>
+            </Field>
+            <Field>
+              <FieldLabel id="bn-role-label">Role</FieldLabel>
               <div aria-labelledby="bn-role-label">
                 <RoleToggle value={form.role} onChange={(role) => setForm({ ...form, role })} />
               </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="bn-name">Name</Label>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="bn-name">Name</FieldLabel>
               <Input
                 id="bn-name"
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
               />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="bn-note">Note (optional)</Label>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="bn-note">Note</FieldLabel>
               <Input
                 id="bn-note"
+                placeholder="Optional"
                 value={form.note}
                 onChange={(e) => setForm({ ...form, note: e.target.value })}
               />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="bn-expires">Expires (optional)</Label>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="bn-expires">Expires</FieldLabel>
               <Input
                 id="bn-expires"
                 type="date"
                 value={form.expiresAt}
                 onChange={(e) => setForm({ ...form, expiresAt: e.target.value })}
               />
-            </div>
-            <div className="flex items-center justify-between">
-              <Label htmlFor="bn-active">Active</Label>
+            </Field>
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor="bn-active">Active</FieldLabel>
+              </FieldContent>
               <Switch
                 id="bn-active"
                 checked={form.isActive}
                 onCheckedChange={(checked) => setForm({ ...form, isActive: checked })}
               />
-            </div>
-          </div>
+            </Field>
+          </FieldGroup>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCreateOpen(false)}>
               Cancel
@@ -290,59 +305,61 @@ function BypassNumbers() {
             <DialogTitle>Edit bypass number</DialogTitle>
           </DialogHeader>
           {editTarget && (
-            <div className="space-y-3">
+            <FieldGroup>
               <p className="font-mono text-sm text-muted-foreground">{editTarget.phone}</p>
-              <div className="space-y-1.5">
-                <Label htmlFor="bn-edit-code">Code</Label>
+              <Field>
+                <FieldLabel htmlFor="bn-edit-code">Code</FieldLabel>
                 <Input
                   id="bn-edit-code"
                   value={editTarget.code}
                   onChange={(e) => setEditTarget({ ...editTarget, code: e.target.value })}
                 />
-              </div>
-              <div className="space-y-1.5">
-                <Label id="bn-edit-role-label">Role</Label>
+              </Field>
+              <Field>
+                <FieldLabel id="bn-edit-role-label">Role</FieldLabel>
                 <div aria-labelledby="bn-edit-role-label">
                   <RoleToggle
                     value={editTarget.role}
                     onChange={(role) => setEditTarget({ ...editTarget, role })}
                   />
                 </div>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="bn-edit-name">Name</Label>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="bn-edit-name">Name</FieldLabel>
                 <Input
                   id="bn-edit-name"
                   value={editTarget.name}
                   onChange={(e) => setEditTarget({ ...editTarget, name: e.target.value })}
                 />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="bn-edit-note">Note</Label>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="bn-edit-note">Note</FieldLabel>
                 <Input
                   id="bn-edit-note"
                   value={editTarget.note ?? ""}
                   onChange={(e) => setEditTarget({ ...editTarget, note: e.target.value })}
                 />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="bn-edit-expires">Expires</Label>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="bn-edit-expires">Expires</FieldLabel>
                 <Input
                   id="bn-edit-expires"
                   type="date"
                   value={editExpiry}
                   onChange={(e) => setEditExpiry(e.target.value)}
                 />
-              </div>
-              <div className="flex items-center justify-between">
-                <Label htmlFor="bn-edit-active">Active</Label>
+              </Field>
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldLabel htmlFor="bn-edit-active">Active</FieldLabel>
+                </FieldContent>
                 <Switch
                   id="bn-edit-active"
                   checked={editTarget.isActive}
                   onCheckedChange={(checked) => setEditTarget({ ...editTarget, isActive: checked })}
                 />
-              </div>
-            </div>
+              </Field>
+            </FieldGroup>
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditTarget(null)}>
@@ -376,9 +393,5 @@ function BypassNumbers() {
 }
 
 export default function BypassNumbersPage() {
-  return (
-    <AuthedShell>
-      <BypassNumbers />
-    </AuthedShell>
-  );
+  return <BypassNumbers />;
 }

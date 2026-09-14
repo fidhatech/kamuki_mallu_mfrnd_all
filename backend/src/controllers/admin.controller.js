@@ -1,5 +1,6 @@
 import BypassNumber from "../models/BypassNumber.js";
 import AuthAuditLog from "../models/AuthAuditLog.js";
+import User from "../models/User.js";
 import { audit, clientIp } from "../services/auditService.js";
 import { normalizePhone } from "../utils/phone.js";
 import { AppError } from "../utils/AppError.js";
@@ -16,7 +17,14 @@ import {
   getPlatformStats,
   getAnalytics,
 } from "../services/moderationService.js";
-import { listCreatorsEnriched, getCreatorDetail, getLiveStatus } from "../services/adminInsightsService.js";
+import {
+  listCreatorsEnriched,
+  getCreatorDetail,
+  getLiveStatus,
+  getCreatorSubscribers,
+  listUsers,
+  getInsights,
+} from "../services/adminInsightsService.js";
 import {
   overrideCreatorPricing,
   overrideCreatorAccess,
@@ -160,25 +168,57 @@ export const listAuditLogs = async (req, res) => {
   const filter = req.query.action ? { action: req.query.action } : {};
 
   const logs = await AuthAuditLog.find(filter).sort({ createdAt: -1 }).limit(limit);
+
+  // One batched lookup, not one per row — a name reads far better than a bare ObjectId, and
+  // every admin action carries an actorId (a bypass_login has none; the phone column already
+  // identifies the actor there).
+  const actorIds = [...new Set(logs.filter((l) => l.actorId).map((l) => l.actorId.toString()))];
+  const actors = actorIds.length ? await User.find({ _id: { $in: actorIds } }) : [];
+  const actorById = new Map(actors.map((u) => [u._id.toString(), u]));
+
   res.status(200).json({
-    logs: logs.map((l) => ({
-      id: l._id.toString(),
-      action: l.action,
-      actorId: l.actorId ? l.actorId.toString() : null,
-      phone: l.phone ?? null,
-      meta: l.meta ?? null,
-      ip: l.ip ?? null,
-      createdAt: l.createdAt,
-    })),
+    logs: logs.map((l) => {
+      const actorIdStr = l.actorId ? l.actorId.toString() : null;
+      const actor = actorIdStr ? actorById.get(actorIdStr) : undefined;
+      return {
+        id: l._id.toString(),
+        action: l.action,
+        actorId: actorIdStr,
+        actorName: actor?.name ?? actor?.email ?? null,
+        phone: l.phone ?? null,
+        meta: l.meta ?? null,
+        ip: l.ip ?? null,
+        createdAt: l.createdAt,
+      };
+    }),
   });
 };
 
 
 // ── Admin moderation: reactive takedown, not a pre-publication gate ──────────
 
+export const getUsers = async (req, res) => {
+  const { cursor, limit, q, minSpend, maxSpend, sort } = req.query;
+  res.status(200).json(await listUsers({ cursor, limit, q, minSpend, maxSpend, sort }));
+};
+
 export const getCreators = async (req, res) => {
-  const { cursor, limit, state, q, category, language } = req.query;
-  res.status(200).json(await listCreatorsEnriched({ cursor, limit, state, q, category, language }));
+  const { cursor, limit, state, q, category, language, priceField, minPrice, maxPrice, sort } =
+    req.query;
+  res.status(200).json(
+    await listCreatorsEnriched({
+      cursor,
+      limit,
+      state,
+      q,
+      category,
+      language,
+      priceField,
+      minPrice,
+      maxPrice,
+      sort,
+    }),
+  );
 };
 
 export const getCreatorDetailHandler = async (req, res) => {
@@ -187,6 +227,11 @@ export const getCreatorDetailHandler = async (req, res) => {
 
 export const getCreatorLiveStatus = async (req, res) => {
   res.status(200).json(await getLiveStatus(req.params.id));
+};
+
+export const getCreatorSubscribersHandler = async (req, res) => {
+  const { cursor, limit, sort } = req.query;
+  res.status(200).json(await getCreatorSubscribers(req.params.id, { cursor, limit, sort }));
 };
 
 export const postSuspendCreator = async (req, res) => {
@@ -311,6 +356,10 @@ export const getStats = async (req, res) => {
 
 export const getAnalyticsHandler = async (req, res) => {
   res.status(200).json(await getAnalytics({ range: req.query.range }));
+};
+
+export const getInsightsHandler = async (req, res) => {
+  res.status(200).json(await getInsights());
 };
 
 const auditOverride = (req, section) =>
