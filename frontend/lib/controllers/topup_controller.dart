@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 
 import '../core/config/app_config.dart';
 import '../core/network/api_exception.dart';
+import '../core/payment/razorpay_checkout_service.dart';
 import '../data/models/topup_model.dart';
 import '../data/repositories/wallet_repository.dart';
 import 'wallet_controller.dart';
@@ -46,6 +47,7 @@ class TopupController extends GetxController {
 
   final WalletRepository _repo;
   final WalletController _wallet;
+  final RazorpayCheckoutService _checkout = RazorpayCheckoutService();
 
   final RxList<TopupPackage> packages = <TopupPackage>[].obs;
   final RxBool loading = false.obs;
@@ -86,6 +88,7 @@ class TopupController extends GetxController {
   @override
   void onClose() {
     _pollTimer?.cancel();
+    _checkout.dispose();
     super.onClose();
   }
 
@@ -103,9 +106,9 @@ class TopupController extends GetxController {
     }
   }
 
-  /// Creates the order, then hands off to the payment SDK. Today there is no
-  /// real gateway, so [onPay] is where a Razorpay/Stripe call will slot in —
-  /// everything either side of it is already correct.
+  /// Creates the order, then hands off to the payment SDK. [onPay] defaults to
+  /// [_defaultOnPay], which picks Razorpay Checkout or a no-op based on the
+  /// active provider — pass it explicitly only for tests.
   Future<void> purchase(
     TopupPackage package, {
     Future<bool> Function(TopupOrder order)? onPay,
@@ -119,7 +122,7 @@ class TopupController extends GetxController {
       final created = await _repo.createOrder(package.id);
       order.value = created;
 
-      final paid = onPay == null ? true : await onPay(created);
+      final paid = await (onPay ?? _defaultOnPay)(created);
       if (!paid) {
         stage.value = TopupStage.idle;
         return;
@@ -129,6 +132,69 @@ class TopupController extends GetxController {
       error.value = e.message;
       stage.value = TopupStage.failed;
     }
+  }
+
+  Future<bool> _defaultOnPay(TopupOrder created) {
+    if (provider.value == 'razorpay') return _payWithRazorpay(created);
+    // dev (or any provider with no real checkout step) — the webhook/seed path alone
+    // credits the wallet, so there is nothing for the client to do here.
+    return Future.value(true);
+  }
+
+  /// Opens Razorpay Checkout, then best-effort verifies the payment with the backend so
+  /// the balance can move before the poll window even starts.
+  ///
+  /// A verify failure is deliberately swallowed rather than surfaced as a purchase
+  /// failure: the webhook is the ultimate source of truth (same guarantee the `dev`
+  /// provider already relied on), so a flaky network call to `/topup/verify` must never
+  /// tell the user their successful payment failed. Returning `true` here only means
+  /// "proceed to polling for the credit", not "credited".
+  Future<bool> _payWithRazorpay(TopupOrder created) async {
+    final providerOrderId = created.providerOrderId;
+    if (providerOrderId == null || providerOrderId.isEmpty) {
+      error.value = 'This order has no payment session. Please try again.';
+      return false;
+    }
+
+    final String keyId;
+    try {
+      final config = await _repo.topupConfig();
+      keyId = config.keyId ?? '';
+    } on ApiException catch (e) {
+      error.value = e.message;
+      return false;
+    }
+    if (keyId.isEmpty) {
+      error.value = 'Payments are temporarily unavailable. Please try again shortly.';
+      return false;
+    }
+
+    final result = await _checkout.open(
+      keyId: keyId,
+      providerOrderId: providerOrderId,
+      amountMinor: created.amountMinor,
+      currency: created.currency,
+      name: 'Fidha',
+      description: '${created.credits} coins',
+    );
+
+    if (!result.success) {
+      error.value = result.errorMessage ?? 'Payment was not completed.';
+      return false;
+    }
+
+    try {
+      await _repo.verifyPayment(
+        orderId: created.id,
+        paymentId: result.paymentId!,
+        signature: result.signature!,
+      );
+    } on ApiException {
+      // Ignored — see doc comment above. _awaitCredit() below still catches the credit
+      // once the webhook lands, even if this fast path failed for any reason.
+    }
+
+    return true;
   }
 
   /// Polls the wallet until the balance moves or the window closes. A few

@@ -42,6 +42,29 @@ class TopupPackage {
       );
 }
 
+/// What the payment SDK needs to open checkout, fetched fresh before every purchase —
+/// never cached across a session — so an admin flipping test/live in the console takes
+/// effect on the very next top-up with no app rebuild.
+class TopupConfig {
+  const TopupConfig({required this.provider, this.mode, this.keyId});
+
+  final String provider;
+
+  /// `test` or `live`. Null for a provider (like `dev`) with no such concept.
+  final String? mode;
+
+  /// Razorpay's public key id — safe to use directly with Checkout.
+  final String? keyId;
+
+  bool get isRazorpay => provider == 'razorpay';
+
+  factory TopupConfig.fromJson(Map<String, dynamic> json) => TopupConfig(
+        provider: (json['provider'] ?? 'dev').toString(),
+        mode: json['mode']?.toString(),
+        keyId: json['keyId']?.toString(),
+      );
+}
+
 /// The order created before the payment SDK runs.
 ///
 /// **Nothing is credited when this is created.** Credits arrive only when the

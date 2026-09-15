@@ -1,8 +1,7 @@
 import mongoose from "mongoose";
 
-// Gateway-ready stub. No real payment provider is wired in this phase — the point of the
-// model is that adding Razorpay or Stripe later is a new file under services/topup/providers,
-// not a schema change.
+// One row per top-up attempt, across every provider (dev, razorpay, ...). Adding a new
+// gateway is a new file under services/topup/providers, never a schema change here.
 const paymentOrderSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
@@ -16,6 +15,11 @@ const paymentOrderSchema = new mongoose.Schema(
     provider: { type: String, required: true, default: "dev" },
     providerOrderId: { type: String },
     providerPaymentId: { type: String },
+    // The provider's runtime mode (test/live) this order actually ran under, pinned at
+    // creation time — NOT re-derived from whatever the admin console has active later, since
+    // that can change between an order being created and it being verified or refunded.
+    // Undefined for a provider (like dev) with no such concept.
+    mode: { type: String, enum: ["test", "live"] },
 
     status: {
       type: String,
@@ -25,6 +29,10 @@ const paymentOrderSchema = new mongoose.Schema(
     },
     paidAt: { type: Date },
     failureReason: { type: String },
+
+    refundId: { type: String },
+    refundedAt: { type: Date },
+    refundedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: { createdAt: true, updatedAt: true } }
 );

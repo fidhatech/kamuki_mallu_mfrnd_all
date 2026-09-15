@@ -17,6 +17,8 @@ const authAuditLogSchema = new mongoose.Schema(
         "admin_bulk_takedown_content",
         "admin_bulk_restore_content",
         "admin_create_content_for_creator",
+        "admin_razorpay_mode_change",
+        "admin_topup_refund",
       ],
       required: true,
     },

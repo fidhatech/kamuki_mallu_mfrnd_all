@@ -76,7 +76,16 @@ describe("POST /api/wallet/topup/order", () => {
     expect((await order("free-money")).status).toBe(400);
   });
 
-  it("503s when the configured provider does not exist", async () => {
+  it("503s when the configured provider name is not registered at all", async () => {
+    process.env.TOPUP_PROVIDER = "stripe";
+    const res = await order();
+    expect(res.status).toBe(503);
+  });
+
+  it("503s when razorpay is registered but has no key pair configured in this environment", async () => {
+    // No RAZORPAY_TEST_KEY_ID/SECRET is set for this test process, so the real razorpay.js
+    // adapter (not mocked here) refuses before ever attempting a network call — see
+    // razorpayProvider.test.js / razorpayTopupApi.test.js for the fully-configured paths.
     process.env.TOPUP_PROVIDER = "razorpay";
     const res = await order();
     expect(res.status).toBe(503);

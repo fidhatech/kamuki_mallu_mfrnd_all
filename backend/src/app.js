@@ -19,7 +19,17 @@ export const createApp = () => {
   const app = express();
 
   app.use(cors());
-  app.use(express.json());
+  // `verify` stashes the exact bytes received alongside the parsed body. Needed so
+  // payment-provider webhook signatures (razorpay.js) can be checked against what was
+  // actually sent — a re-serialized JSON.stringify of req.body can differ byte-for-byte
+  // (key order, whitespace) from what the provider signed.
+  app.use(
+    express.json({
+      verify: (req, _res, buf) => {
+        req.rawBody = buf;
+      },
+    })
+  );
 
   // Admin panel: a single static page, no build step.
   app.use("/admin", express.static(path.join(__dirname, "..", "public", "admin")));

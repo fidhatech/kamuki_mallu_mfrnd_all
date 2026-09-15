@@ -6,6 +6,8 @@ const ACTION_LABELS: Record<string, string> = {
   bypass_deleted: "Bypass number deleted",
   admin_bootstrapped: "Admin account created",
   admin_override_creator: "Creator overridden",
+  admin_razorpay_mode_change: "Payment mode switched",
+  admin_topup_refund: "Top-up refunded",
 };
 
 /** Falls back to a title-cased version of the raw action so a new action type introduced

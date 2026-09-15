@@ -4,6 +4,8 @@ import {
   createOrder,
   handleWebhook,
   listOrders,
+  getTopupConfig,
+  verifyOrder,
 } from "../services/topupService.js";
 
 export const getWallet = async (req, res) => {
@@ -15,8 +17,16 @@ export const getTopupPackages = async (req, res) => {
   res.status(200).json(listPackages());
 };
 
+export const getTopupConfigHandler = async (req, res) => {
+  res.status(200).json(await getTopupConfig());
+};
+
 export const postTopupOrder = async (req, res) => {
   res.status(201).json(await createOrder(req.user.id, req.body));
+};
+
+export const postTopupVerify = async (req, res) => {
+  res.status(200).json(await verifyOrder(req.user.id, req.body));
 };
 
 export const getTopupOrders = async (req, res) => {
@@ -26,8 +36,12 @@ export const getTopupOrders = async (req, res) => {
 
 // Unauthenticated: the caller is the payment provider, not the user. Authenticity is the
 // provider adapter's job (signature verification), which is exactly why parseWebhook lives
-// there and not here.
+// there and not here. rawBody is populated by app.js's express.json({ verify }) hook — needed
+// intact (not the parsed-and-re-serialized body) for a provider to check its signature.
 export const postTopupWebhook = async (req, res) => {
-  const { credited, order } = await handleWebhook(req.body);
+  const { credited, order } = await handleWebhook(req.body, {
+    rawBody: req.rawBody,
+    headers: req.headers,
+  });
   res.status(200).json({ credited, order });
 };

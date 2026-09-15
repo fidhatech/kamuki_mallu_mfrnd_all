@@ -58,6 +58,11 @@ dependencies:
   image_picker: ^1.0.7
   cached_network_image: ^3.3.1
 
+  # Wallet top-up: opens Razorpay's native Checkout UI (card/UPI/netbanking/wallets).
+  # The key id it runs with comes from GET /api/wallet/topup/config at call time, never
+  # hardcoded — so a test/live switch in the admin console needs no app rebuild.
+  razorpay_flutter: ^1.4.6
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

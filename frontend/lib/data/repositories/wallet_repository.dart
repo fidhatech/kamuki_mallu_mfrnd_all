@@ -39,6 +39,13 @@ class WalletRepository {
     return (json['provider'] ?? 'dev').toString();
   }
 
+  /// `GET /api/wallet/topup/config` — fetched fresh right before every checkout, never
+  /// cached, so an admin-console test/live switch takes effect on the very next purchase.
+  Future<TopupConfig> topupConfig() async {
+    final json = await _api.get(ApiConstants.topupConfig);
+    return TopupConfig.fromJson(json);
+  }
+
   /// `POST /api/wallet/topup/order`.
   ///
   /// **Nothing is credited here.** Credits arrive only when the payment
@@ -49,6 +56,22 @@ class WalletRepository {
     final json = await _api
         .post(ApiConstants.topupOrder, body: {'packageId': packageId});
     return TopupOrder.fromJson(json);
+  }
+
+  /// `POST /api/wallet/topup/verify` — the fast path right after Razorpay Checkout reports
+  /// success. Optional accelerant, not a replacement for the webhook: safe to call even if
+  /// the webhook already landed (the backend just returns `credited: false`), and a failure
+  /// here must never be read as a failed payment — the caller still falls back to polling.
+  Future<void> verifyPayment({
+    required String orderId,
+    required String paymentId,
+    required String signature,
+  }) async {
+    await _api.post(ApiConstants.topupVerify, body: {
+      'orderId': orderId,
+      'paymentId': paymentId,
+      'signature': signature,
+    });
   }
 
   Future<Paginated<TopupOrder>> orders({String? cursor}) async {

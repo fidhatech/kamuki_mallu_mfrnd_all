@@ -34,6 +34,12 @@ import {
 import { createContent } from "../services/contentService.js";
 import { createUploadUrl, confirmUpload } from "../services/storageService.js";
 import { requireObjectId } from "../utils/objectId.js";
+import {
+  listOrdersAdmin,
+  getAdminPaymentSettings,
+  setAdminPaymentMode,
+  refundOrder,
+} from "../services/topupService.js";
 
 const ROLES = ["user", "service_provider"];
 
@@ -392,4 +398,41 @@ export const patchCreatorProfile = async (req, res) => {
   const profile = await overrideCreatorProfile(req.params.id, req.body);
   await auditOverride(req, "profile");
   res.status(200).json(profile);
+};
+
+// ── Payments (top-ups) ───────────────────────────────────────────────
+
+export const getTopupOrdersAdmin = async (req, res) => {
+  const { cursor, limit, status } = req.query;
+  res.status(200).json(await listOrdersAdmin({ cursor, limit, status }));
+};
+
+export const getPaymentSettings = async (req, res) => {
+  res.status(200).json(await getAdminPaymentSettings());
+};
+
+export const patchPaymentSettings = async (req, res) => {
+  const { mode } = req.body;
+  if (!mode) throw new AppError(400, "mode is required");
+
+  const result = await setAdminPaymentMode(mode, req.user.id);
+  await audit({
+    action: "admin_razorpay_mode_change",
+    actorId: req.user.id,
+    meta: { provider: result.provider, mode: result.mode },
+    ip: clientIp(req),
+  });
+  res.status(200).json(result);
+};
+
+export const postRefundTopupOrder = async (req, res) => {
+  const orderId = requireObjectId(req.params.id, "id");
+  const order = await refundOrder(orderId, req.user.id);
+  await audit({
+    action: "admin_topup_refund",
+    actorId: req.user.id,
+    meta: { orderId, userId: order.userId, credits: order.credits, refundId: order.refundId },
+    ip: clientIp(req),
+  });
+  res.status(200).json(order);
 };

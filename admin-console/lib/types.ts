@@ -316,3 +316,39 @@ export interface AnalyticsResponse {
   earnings: EarningsDayPoint[];
   activity: ActivityDayPoint[];
 }
+
+/* ---------- Payments (wallet top-ups) ---------- */
+
+export type PaymentGatewayMode = "test" | "live";
+
+export interface PaymentSettings {
+  provider: string;
+  mode: PaymentGatewayMode | null;
+  /** Which modes have both a key id and secret set in the backend's environment — the
+   * console disables switching into one that isn't in this list. */
+  availableModes: PaymentGatewayMode[];
+}
+
+export type TopupOrderStatus = "created" | "paid" | "failed" | "refunded";
+
+export interface TopupOrder {
+  id: string;
+  userId: string;
+  packageId: string | null;
+  credits: number;
+  amountMinor: number;
+  currency: string;
+  provider: string;
+  /** The provider's runtime mode (test/live) this order actually ran under, pinned at
+   * creation time — independent of whatever mode is active right now. Null for a provider
+   * (like `dev`) with no such concept. */
+  mode: PaymentGatewayMode | null;
+  providerOrderId: string | null;
+  providerPaymentId: string | null;
+  status: TopupOrderStatus;
+  paidAt: string | null;
+  failureReason: string | null;
+  refundId: string | null;
+  refundedAt: string | null;
+  createdAt: string;
+}

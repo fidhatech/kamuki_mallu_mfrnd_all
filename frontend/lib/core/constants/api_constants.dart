@@ -27,7 +27,9 @@ class ApiConstants {
   // ── Wallet ──────────────────────────────────────────────────────────
   static const String wallet = '/api/wallet';
   static const String topupPackages = '/api/wallet/topup/packages';
+  static const String topupConfig = '/api/wallet/topup/config';
   static const String topupOrder = '/api/wallet/topup/order';
+  static const String topupVerify = '/api/wallet/topup/verify';
   static const String topupOrders = '/api/wallet/topup/orders';
 
   // ── Calling ─────────────────────────────────────────────────────────

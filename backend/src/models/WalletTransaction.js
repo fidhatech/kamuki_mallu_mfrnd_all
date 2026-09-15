@@ -12,6 +12,7 @@ const walletTransactionSchema = new mongoose.Schema(
       enum: [
         "seed",
         "topup",
+        "topup_reversal",
         "call_debit",
         "call_credit",
         "chat_debit",

@@ -3,7 +3,9 @@ import { requireAuth } from "../middlewares/auth.js";
 import {
   getWallet,
   getTopupPackages,
+  getTopupConfigHandler,
   postTopupOrder,
+  postTopupVerify,
   getTopupOrders,
   postTopupWebhook,
 } from "../controllers/wallet.controller.js";
@@ -26,8 +28,10 @@ const router = express.Router();
  *       simultaneously, credits exactly once.
  *
  *
- *       The only provider today is `dev`, which refuses to run when NODE_ENV=production —
- *       an unauthenticated endpoint that credits wallets on request must not ship live.
+ *       Authenticity for the `razorpay` provider is an HMAC signature over the raw request
+ *       body (`X-Razorpay-Signature`, checked against `RAZORPAY_WEBHOOK_SECRET`) — a request
+ *       that fails this check is rejected before anything is looked up. `dev` moves no real
+ *       money and refuses to run when NODE_ENV=production.
  *     tags: [Wallet]
  *     requestBody:
  *       required: true
@@ -93,6 +97,28 @@ router.get("/topup/packages", getTopupPackages);
 
 /**
  * @swagger
+ * /api/wallet/topup/config:
+ *   get:
+ *     summary: Payment SDK config the app needs to open checkout
+ *     description: >
+ *       `keyId` is a Razorpay *public* key id — safe to hand to the client, since Checkout is
+ *       designed to run with it directly. `mode` (test/live) reflects the admin console's
+ *       runtime toggle, not a build-time setting, so the app never needs to hardcode a key or
+ *       be recompiled to follow a test/live switch — it just calls this before every checkout.
+ *     tags: [Wallet]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200:
+ *         description: "{ provider, mode, keyId }"
+ *       401:
+ *         description: Missing or invalid token.
+ *       503:
+ *         description: No usable topup provider is configured for the active mode.
+ */
+router.get("/topup/config", getTopupConfigHandler);
+
+/**
+ * @swagger
  * /api/wallet/topup/order:
  *   post:
  *     summary: Create a topup order
@@ -121,6 +147,44 @@ router.get("/topup/packages", getTopupPackages);
  *         description: No usable topup provider is configured (the dev provider is disabled in production).
  */
 router.post("/topup/order", postTopupOrder);
+
+/**
+ * @swagger
+ * /api/wallet/topup/verify:
+ *   post:
+ *     summary: Client-side fast path after the payment SDK reports success
+ *     description: >
+ *       Optional accelerant, not a replacement for the webhook: verifies the checkout
+ *       signature Razorpay hands the app and, if valid, credits the wallet immediately rather
+ *       than waiting for the webhook to arrive. Idempotent against the webhook — whichever of
+ *       the two arrives first credits the wallet, the other becomes a no-op. Safe to call
+ *       even if the webhook already landed (`credited: false` back, no error).
+ *     tags: [Wallet]
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [orderId, paymentId, signature]
+ *             properties:
+ *               orderId: { type: string, description: The internal order id from POST /topup/order's response. }
+ *               paymentId: { type: string, description: razorpay_payment_id from Checkout's success callback. }
+ *               signature: { type: string, description: razorpay_signature from Checkout's success callback. }
+ *     responses:
+ *       200:
+ *         description: Whether this call credited the wallet, and the order's current state.
+ *       400:
+ *         description: Missing fields, an invalid signature, or the provider doesn't support this.
+ *       401:
+ *         description: Missing or invalid token.
+ *       404:
+ *         description: No such order for this user.
+ *       409:
+ *         description: The order was created under a different payment provider.
+ */
+router.post("/topup/verify", postTopupVerify);
 
 /**
  * @swagger

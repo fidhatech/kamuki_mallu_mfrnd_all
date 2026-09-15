@@ -16,11 +16,15 @@ import type {
   DashboardInsights,
   LiveStatus,
   MediaView,
+  PaymentGatewayMode,
+  PaymentSettings,
   PlatformStats,
   Pricing,
   SessionUser,
   SubscriberSort,
   SubscribersResponse,
+  TopupOrder,
+  TopupOrderStatus,
   UserSort,
 } from "./types";
 
@@ -349,4 +353,22 @@ export const api = {
     request<{ logs: AuditLogRow[] }>(
       `/api/admin/audit-logs${qs({ action: p.action, limit: p.limit })}`,
     ),
+
+  /* ───────────── Admin: payments (wallet top-ups) ───────────── */
+
+  paymentSettings: () => request<PaymentSettings>("/api/admin/payment-settings"),
+
+  setPaymentMode: (mode: PaymentGatewayMode) =>
+    request<{ provider: string; mode: PaymentGatewayMode; updatedAt: string }>(
+      "/api/admin/payment-settings",
+      { method: "PATCH", body: JSON.stringify({ mode }) },
+    ),
+
+  topupOrders: (p: { cursor?: Cursor; limit?: number; status?: TopupOrderStatus } = {}) =>
+    request<{ orders: TopupOrder[]; nextCursor: Cursor }>(
+      `/api/admin/topup/orders${qs({ cursor: p.cursor, limit: p.limit, status: p.status })}`,
+    ),
+
+  refundTopupOrder: (id: string) =>
+    request<TopupOrder>(`/api/admin/topup/orders/${id}/refund`, { method: "POST" }),
 };

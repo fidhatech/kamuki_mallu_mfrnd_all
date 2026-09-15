@@ -29,6 +29,10 @@ import {
   patchCreatorAccess,
   patchCreatorAvailability,
   patchCreatorProfile,
+  getTopupOrdersAdmin,
+  getPaymentSettings,
+  patchPaymentSettings,
+  postRefundTopupOrder,
 } from "../controllers/admin.controller.js";
 import { requireAuth, requireRole } from "../middlewares/auth.js";
 
@@ -1078,5 +1082,130 @@ router.get("/analytics", getAnalyticsHandler);
  *         description: Caller is not an admin.
  */
 router.get("/insights", getInsightsHandler);
+
+/**
+ * @swagger
+ * /api/admin/payment-settings:
+ *   get:
+ *     summary: Which payment provider mode is active
+ *     description: >
+ *       `mode` (test/live) is a runtime toggle stored in the database, not an env var — the
+ *       whole point being that switching it takes effect immediately, with no backend
+ *       restart and no app rebuild. `availableModes` reflects which key pairs actually have
+ *       both an id and a secret set in the environment, so the console can disable switching
+ *       to a mode that isn't configured yet.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200:
+ *         description: "{ provider, mode, availableModes: [\"test\", \"live\"] }"
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ */
+router.get("/payment-settings", getPaymentSettings);
+
+/**
+ * @swagger
+ * /api/admin/payment-settings:
+ *   patch:
+ *     summary: Switch the active payment provider mode
+ *     description: >
+ *       Refuses (422) to switch into a mode whose key pair isn't configured in the
+ *       environment — an admin cannot accidentally point live traffic at nothing. Audit
+ *       logged as `admin_razorpay_mode_change`.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [mode]
+ *             properties:
+ *               mode: { type: string, enum: [test, live] }
+ *     responses:
+ *       200:
+ *         description: "{ provider, mode, updatedAt }"
+ *       400:
+ *         description: Missing or invalid mode, or the provider has no switchable mode.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ *       422:
+ *         description: That mode's key pair is not configured in the environment.
+ */
+router.patch("/payment-settings", patchPaymentSettings);
+
+/**
+ * @swagger
+ * /api/admin/topup/orders:
+ *   get:
+ *     summary: Every wallet top-up order, across every user
+ *     description: Visibility for support/finance — every order that was ever created, optionally filtered by status.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: query
+ *         name: status
+ *         schema: { type: string, enum: [created, paid, failed, refunded] }
+ *       - in: query
+ *         name: cursor
+ *         schema: { type: string }
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+ *     responses:
+ *       200:
+ *         description: One page of orders and nextCursor.
+ *       400:
+ *         description: Unknown status, or a malformed cursor.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ */
+router.get("/topup/orders", getTopupOrdersAdmin);
+
+/**
+ * @swagger
+ * /api/admin/topup/orders/{id}/refund:
+ *   post:
+ *     summary: Refund a paid top-up
+ *     description: >
+ *       Refunds the payment with the provider, then debits the credits back out of the
+ *       user's wallet (`topup_reversal` ledger entry) and marks the order `refunded`. 409s if
+ *       the order isn't currently `paid`; 422s if the user's wallet balance is now below the
+ *       credited amount — those credits have already been spent and cannot be clawed back.
+ *       Audit logged as `admin_topup_refund`.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: The refunded order.
+ *       400:
+ *         description: Malformed id, or the provider does not support refunds.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ *       404:
+ *         description: No such order.
+ *       409:
+ *         description: The order is not currently paid.
+ *       422:
+ *         description: The wallet balance is already below the credited amount.
+ *       502:
+ *         description: The refund request to the payment provider failed.
+ */
+router.post("/topup/orders/:id/refund", postRefundTopupOrder);
 
 export default router;

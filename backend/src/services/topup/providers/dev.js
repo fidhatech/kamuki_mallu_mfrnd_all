@@ -27,12 +27,13 @@ export const createOrder = async ({ orderId }) => {
 /**
  * Verify and normalise a provider callback. A real provider validates a signature here and
  * throws on a mismatch — that is the whole reason this is a provider method and not
- * controller code.
+ * controller code. Takes the same `{ body, rawBody, headers }` shape razorpay.js needs (raw
+ * bytes + headers for signature verification) even though this adapter only reads `body`.
  */
-export const parseWebhook = async (payload = {}) => {
+export const parseWebhook = async ({ body = {} } = {}) => {
   assertUsable();
 
-  const { providerOrderId, providerPaymentId, status = "paid" } = payload;
+  const { providerOrderId, providerPaymentId, status = "paid" } = body;
   if (!providerOrderId) throw new AppError(400, "providerOrderId is required");
   if (!["paid", "failed"].includes(status)) {
     throw new AppError(400, "status must be paid or failed");
