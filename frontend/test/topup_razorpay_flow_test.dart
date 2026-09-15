@@ -45,7 +45,7 @@ void main() {
       final requests = <http.Request>[];
       final api = ApiClient(
         httpClient: MockClient((request) async {
-          requests.add(request as http.Request);
+          requests.add(request);
           return http.Response(
             jsonEncode({'provider': 'razorpay', 'mode': 'live', 'keyId': 'rzp_live_x'}),
             200,
@@ -66,7 +66,7 @@ void main() {
       final requests = <http.Request>[];
       final api = ApiClient(
         httpClient: MockClient((request) async {
-          requests.add(request as http.Request);
+          requests.add(request);
           return http.Response(jsonEncode({'credited': true, 'order': {}}), 200);
         }),
       );
