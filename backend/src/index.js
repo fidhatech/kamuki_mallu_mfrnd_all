@@ -4,7 +4,7 @@ import http from "node:http";
 import { createApp } from "./app.js";
 import { loadSecrets } from "./config/secrets.js";
 import { connectDB } from "./config/database.js";
-import { ensureUserIndexes } from "./config/indexes.js";
+import { ensureUserIndexes, ensureWalletTransactionIndexes } from "./config/indexes.js";
 import { migrateProviderPricing } from "./config/migrations.js";
 import appLogger from "./utils/appLogger.js";
 import { asciiLogger } from "./utils/asciiLogger.js";
@@ -38,6 +38,11 @@ const startServer = async () => {
     // Must run before anything writes a User: Phase 4 replaced the unique email index
     // with partial indexes on email and phone, and Mongo will not alter one in place.
     await ensureUserIndexes();
+
+    // Drops the now-removed dead `walletId` index and builds the new `type`-inclusive
+    // compound indexes on any database that already has this collection — see
+    // config/indexes.js for why this can't just rely on Mongoose's default autoIndex.
+    await ensureWalletTransactionIndexes();
 
     // Phase 5 moved the creator's flat rates into pricing.*. Must run before anything reads
     // a profile, or a pre-Phase-5 creator's rates read back as 0 and their calls go free.

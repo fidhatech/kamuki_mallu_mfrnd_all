@@ -62,5 +62,9 @@ userSchema.index(
   { unique: true, partialFilterExpression: { email: { $type: "string" } } }
 );
 userSchema.index({ role: 1 });
+// admin's dashboard analytics signup time series (`User.aggregate([{ $match: { createdAt: {
+// $gte: since }, role: { $ne: "admin" } } }, ...])`) filters by a date range with only a
+// low-selectivity `$ne` on role — `{ role: 1 }` alone doesn't help a query shaped like that.
+userSchema.index({ createdAt: -1 });
 
 export default mongoose.model("User", userSchema);

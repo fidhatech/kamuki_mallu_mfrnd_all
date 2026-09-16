@@ -27,5 +27,8 @@ chatSessionSchema.index({ threadId: 1, createdAt: -1 });
 chatSessionSchema.index({ userId: 1, createdAt: -1 });
 chatSessionSchema.index({ creatorId: 1, createdAt: -1 });
 chatSessionSchema.index({ status: 1 });
+// Same reasoning as Call's plain createdAt index: admin's dashboard analytics time series
+// aggregates over a date range with no thread/user/creator filter at all.
+chatSessionSchema.index({ createdAt: -1 });
 
 export default mongoose.model("ChatSession", chatSessionSchema);

@@ -31,7 +31,19 @@ const walletTransactionSchema = new mongoose.Schema(
   { timestamps: { createdAt: true, updatedAt: false } }
 );
 
-walletTransactionSchema.index({ walletId: 1, createdAt: -1 });
 walletTransactionSchema.index({ userId: 1, createdAt: -1 });
+// This is the single busiest collection in the app — every call/chat billing tick, content
+// unlock, subscription and top-up writes a row, and it is read back constantly. Every
+// aggregate against it (getEarnings, admin platform stats, analytics, insights, both
+// leaderboards) filters by `type`, and several of those (platform-wide stats/analytics) filter
+// by `type` alone with no `userId` at all — without this, those scan the whole collection.
+walletTransactionSchema.index({ type: 1, createdAt: -1 });
+walletTransactionSchema.index({ userId: 1, type: 1, createdAt: -1 });
+// NOTE: there used to be a `{ walletId: 1, createdAt: -1 }` index here. Nothing in the
+// codebase ever queries by walletId (every read filters by userId) — it was pure write-cost
+// dead weight on this collection. Removed; ensureWalletTransactionIndexes() (src/config/
+// indexes.js, called from index.js on startup) drops it from any database that already built
+// it, since Mongoose's default autoIndex only ever ADDS newly-declared indexes, never removes
+// ones no longer in the schema.
 
 export default mongoose.model("WalletTransaction", walletTransactionSchema);

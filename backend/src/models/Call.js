@@ -25,5 +25,9 @@ const callSchema = new mongoose.Schema(
 
 callSchema.index({ callerId: 1, createdAt: -1 });
 callSchema.index({ providerId: 1, createdAt: -1 });
+// admin's dashboard analytics time series aggregates over a date range with no caller/provider
+// filter at all (`Call.aggregate([{ $match: { createdAt: { $gte: since } } }, ...])`) — neither
+// index above has createdAt as its leading key, so that query collection-scans without this.
+callSchema.index({ createdAt: -1 });
 
 export default mongoose.model("Call", callSchema);

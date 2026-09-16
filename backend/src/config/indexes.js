@@ -32,3 +32,21 @@ export const ensureUserIndexes = async () => {
 
   await mongoose.model("User").syncIndexes();
 };
+
+// WalletTransaction used to carry a `{ walletId: 1, createdAt: -1 }` index that nothing ever
+// queried by (every read filters by userId, not walletId) — pure write-cost dead weight on the
+// single busiest collection in the app. Mongoose's default autoIndex only ever ADDS indexes
+// newly declared on the schema; it never drops one that's no longer there. syncIndexes() is
+// what actually removes it from a database that already built it, and also builds the two new
+// `type`-inclusive compound indexes the schema now declares.
+export const ensureWalletTransactionIndexes = async () => {
+  const collection = mongoose.connection.collection("wallettransactions");
+
+  try {
+    await collection.indexes();
+  } catch {
+    return; // Collection doesn't exist yet; Mongoose will build the right indexes on first write.
+  }
+
+  await mongoose.model("WalletTransaction").syncIndexes();
+};
