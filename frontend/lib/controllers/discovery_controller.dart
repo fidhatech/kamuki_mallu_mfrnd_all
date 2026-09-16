@@ -93,7 +93,33 @@ class DiscoveryController extends GetxController {
     refreshList();
   }
 
-  void setSort(String sort) => applyFilters(filters.value.copyWith(sort: sort));
+  /// The chip row's key for "online creators", which is a filter rather than
+  /// an ordering — hence its own name instead of a fourth `sort` value.
+  static const onlineChip = 'online';
+
+  /// Which chip the bar should draw as selected. Exactly one always is:
+  /// `sort` always has a value, and `popular` is the default.
+  String get activeChip =>
+      filters.value.onlineOnly ? onlineChip : filters.value.sort;
+
+  /// Picks one chip, and only one.
+  ///
+  /// The row used to be an Online toggle sitting beside three sort chips, so
+  /// two of the four could read as active at once — which made "Online" look
+  /// like it had been ignored when Popular stayed lit beside it. They are four
+  /// answers to a single question, so selecting one now clears the rest.
+  /// Anyone who genuinely wants online *and* cheapest still has both in the
+  /// filter sheet, which is where combining belongs.
+  void selectChip(String chip) {
+    final current = filters.value;
+    // Re-picking what is already picked would refetch the same page.
+    if (chip == activeChip) return;
+    applyFilters(
+      chip == onlineChip
+          ? current.copyWith(onlineOnly: true, sort: 'popular')
+          : current.copyWith(onlineOnly: false, sort: chip),
+    );
+  }
 
   void clearFilters() => applyFilters(const CreatorFilters());
 

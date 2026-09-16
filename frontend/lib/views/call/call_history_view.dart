@@ -67,6 +67,7 @@ class _CallHistoryViewState extends State<CallHistoryView> {
             return ListView(
               controller: _scroll,
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+              physics: const AlwaysScrollableScrollPhysics(),
               children: [
                 if (_history.error.value != null && _history.calls.isEmpty)
                   ErrorStateView(

@@ -12,7 +12,6 @@ import '../../core/widgets/state_views.dart';
 import '../../data/models/provider_profile_model.dart';
 import '../home/home_tab.dart';
 import 'edit_profile_view.dart';
-import 'my_content_view.dart';
 import 'pricing_view.dart';
 import 'subscribers_view.dart';
 import 'verification_view.dart';
@@ -73,6 +72,7 @@ class _ConsoleViewState extends State<ConsoleView> {
             if (_console.loading.value) return const LoadingState(height: 400);
             return ListView(
               padding: const EdgeInsets.all(20),
+              physics: const AlwaysScrollableScrollPhysics(),
               children: [
                 ErrorStateView(
                   title: 'Couldn\'t load your studio',
@@ -85,6 +85,7 @@ class _ConsoleViewState extends State<ConsoleView> {
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 120),
+            physics: const AlwaysScrollableScrollPhysics(),
             children: [
               Text('Studio', style: AppTextStyles.heading),
               const SizedBox(height: 3),
@@ -118,7 +119,11 @@ class _ConsoleViewState extends State<ConsoleView> {
                 icon: Icons.photo_library_rounded,
                 title: 'My posts',
                 subtitle: '${profile.stats.contentCount} published',
-                onTap: () => Get.to(() => const MyContentView()),
+                // Switches tabs rather than pushing a copy: posting has its own
+                // destination now, and a pushed second copy of it would render
+                // without the bottom bar while the bar underneath still
+                // highlighted Studio.
+                onTap: () => Get.find<HomeShellController>().go(HomeTab.social),
               ),
               _Tile(
                 icon: Icons.workspace_premium_rounded,

@@ -78,6 +78,11 @@ class _ChatInboxViewState extends State<ChatInboxView>
           return ListView(
             controller: _scroll,
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 120),
+            // Always scrollable: with default physics a list shorter than the
+            // viewport cannot overscroll on Android, so the pull never reaches
+            // the refresh indicator — which is exactly the empty inbox people
+            // retry on.
+            physics: const AlwaysScrollableScrollPhysics(),
             children: [
               Row(
                 children: [

@@ -5,7 +5,7 @@ actually occur. Written against the six backend guides in `lib/raw/`.
 
 One binary serves both sides. `User.role` decides which: `user` (the paying
 side) gets Discover / Exclusive / Chat / Wallet / Profile; `service_provider`
-(the creator side) gets Studio / Chat / Earnings / Profile. Every
+(the creator side) gets Studio / Social / Chat / Earnings / Profile. Every
 `/api/provider/*` route answers `403` to a plain user, so the creator screens
 are never even constructed for one.
 

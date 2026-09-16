@@ -67,6 +67,10 @@ class _FeedViewState extends State<FeedView> with WidgetsBindingObserver {
         onRefresh: _feed.refreshFeed,
         child: CustomScrollView(
           controller: _scroll,
+          // A new account's feed is empty by design — and empty content cannot
+          // overscroll under default physics, so the pull would do nothing on
+          // the one screen that most needs retrying.
+          physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverToBoxAdapter(
               child: Padding(

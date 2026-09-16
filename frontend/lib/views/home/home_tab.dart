@@ -15,6 +15,7 @@ enum HomeTab {
   chat(Icons.chat_bubble_rounded, 'Chat'),
   wallet(Icons.account_balance_wallet_rounded, 'Wallet'),
   studio(Icons.dashboard_rounded, 'Studio'),
+  social(Icons.dynamic_feed_rounded, 'Social'),
   earnings(Icons.payments_rounded, 'Earnings'),
   profile(Icons.person_rounded, 'Profile');
 
@@ -32,9 +33,10 @@ enum HomeTab {
     profile,
   ];
 
-  /// The creator app: run your studio, answer people, watch the money.
+  /// The creator app: run your studio, publish, answer people, watch the money.
   static const List<HomeTab> forCreator = [
     studio,
+    social,
     chat,
     earnings,
     profile,

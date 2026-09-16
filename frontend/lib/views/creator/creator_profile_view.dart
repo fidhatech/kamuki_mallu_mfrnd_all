@@ -12,6 +12,7 @@ import '../../core/utils/after_build.dart';
 import '../../core/widgets/app_snackbar.dart';
 import '../../core/widgets/remote_image.dart';
 import '../../core/widgets/state_views.dart';
+import '../../data/models/content_model.dart';
 import '../../data/models/creator_model.dart';
 import '../chat/chat_thread_view.dart';
 import '../content/post_detail_view.dart';
@@ -39,16 +40,41 @@ class CreatorProfileView extends StatefulWidget {
 }
 
 class _CreatorProfileViewState extends State<CreatorProfileView>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   late final CreatorProfileController _controller =
       AppBinding.creatorProfile(widget.creatorId);
   final CallController _call = Get.find<CallController>();
   final WalletController _wallet = Get.find<WalletController>();
+  final ScrollController _scroll = ScrollController();
+
+  /// The three ways a creator publishes, in the order she earns from them:
+  /// free, included in a subscription, sold on its own.
+  static const _sections = [
+    (label: 'Posts', visibility: PostVisibility.public),
+    (label: 'Exclusive', visibility: PostVisibility.subscribers),
+    (label: 'Sold', visibility: PostVisibility.paid),
+  ];
+
+  late final TabController _tabs =
+      TabController(length: _sections.length, vsync: this);
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // The list below the bar is filtered from this index, so the screen has to
+    // rebuild on a tab change — the TabBar alone would only animate itself.
+    _tabs.addListener(() {
+      if (mounted) setState(() {});
+    });
+    // The posts read full-width now, so a profile is a handful of screens
+    // rather than a dozen thumbnails — the next cursor page has to come in on
+    // scroll or most of a prolific creator's work is simply unreachable.
+    _scroll.addListener(() {
+      if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 600) {
+        _controller.loadPosts();
+      }
+    });
     afterBuild(() => _controller.open(widget.creatorId));
     ever<bool>(_controller.gone, (isGone) {
       // A blocked verdict is not something to explain — leave.
@@ -59,6 +85,8 @@ class _CreatorProfileViewState extends State<CreatorProfileView>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _tabs.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -97,6 +125,8 @@ class _CreatorProfileViewState extends State<CreatorProfileView>
           color: AppColors.rose,
           onRefresh: _controller.load,
           child: CustomScrollView(
+            controller: _scroll,
+            physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               _Header(profile: profile, onBlock: _confirmBlock),
               SliverToBoxAdapter(child: _actions(profile)),
@@ -109,21 +139,16 @@ class _CreatorProfileViewState extends State<CreatorProfileView>
                   ),
                 ),
               SliverToBoxAdapter(child: _stats(profile)),
+              SliverToBoxAdapter(child: _postTabs()),
+              _posts(profile),
               SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-                  child: Row(
-                    children: [
-                      Text('Posts',
-                          style: AppTextStyles.label.copyWith(fontSize: 15)),
-                      const SizedBox(width: 8),
-                      Text('${profile.stats.contentCount}',
-                          style: AppTextStyles.subheading),
-                    ],
+                child: Obx(
+                  () => PagingFooter(
+                    loading: _controller.loadingPosts.value &&
+                        _controller.posts.isNotEmpty,
                   ),
                 ),
               ),
-              _posts(profile),
               const SliverToBoxAdapter(child: SizedBox(height: 40)),
             ],
           ),
@@ -411,41 +436,114 @@ class _CreatorProfileViewState extends State<CreatorProfileView>
         ),
       );
 
+  /// The three streams, as a bar. They are genuinely different products —
+  /// free, subscription, per-item sale — and mixing them in one list made a
+  /// locked card read as something that had failed to load rather than
+  /// something on sale.
+  Widget _postTabs() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 4),
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppColors.field,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        padding: const EdgeInsets.all(4),
+        child: TabBar(
+          controller: _tabs,
+          // A segmented control, not an underline: it sits in the page body
+          // rather than under an app bar, and an underline there reads as a
+          // stray rule across the screen.
+          indicator: BoxDecoration(
+            gradient: AppColors.brandGradient,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          indicatorSize: TabBarIndicatorSize.tab,
+          dividerColor: Colors.transparent,
+          splashBorderRadius: BorderRadius.circular(12),
+          labelColor: Colors.white,
+          unselectedLabelColor: AppColors.textSecondary,
+          labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+          unselectedLabelStyle:
+              const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+          tabs: [
+            for (final section in _sections)
+              Tab(height: 38, text: section.label),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// What an empty tab should say. "Nothing here" is true of all three and
+  /// useful in none of them — each stream is a different offer, and the line
+  /// is the only place the viewer learns which one this creator doesn't run.
+  String _emptyMessage(CreatorProfile profile, PostVisibility visibility) {
+    final name = profile.displayName;
+    switch (visibility) {
+      case PostVisibility.public:
+        return '$name hasn\'t published anything public.';
+      case PostVisibility.subscribers:
+        return '$name hasn\'t posted anything for subscribers yet.';
+      case PostVisibility.paid:
+        return '$name isn\'t selling any posts right now.';
+    }
+  }
+
   Widget _posts(CreatorProfile profile) {
     return Obx(() {
-      final posts = _controller.posts;
+      final visibility = _sections[_tabs.index].visibility;
+      final posts = _controller.posts
+          .where((p) => p.visibility == visibility)
+          .toList(growable: false);
+
       if (posts.isEmpty) {
+        // A tab filters what has been loaded, so "empty" and "not loaded yet"
+        // look identical from here. Keep paging while pages remain rather than
+        // telling the viewer there is nothing in a stream that does have work
+        // in it, one cursor page down.
+        if (_controller.hasMorePosts) {
+          afterBuild(() => _controller.loadPosts());
+          return const SliverToBoxAdapter(child: LoadingState(height: 200));
+        }
         return SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: EmptyState(
-              icon: Icons.photo_library_outlined,
-              title: 'No posts yet',
-              message: '${profile.displayName} hasn\'t published anything.',
+              icon: switch (visibility) {
+                PostVisibility.public => Icons.photo_library_outlined,
+                PostVisibility.subscribers =>
+                  Icons.workspace_premium_outlined,
+                PostVisibility.paid => Icons.lock_outline_rounded,
+              },
+              title: 'Nothing here yet',
+              message: _emptyMessage(profile, visibility),
               compact: true,
             ),
           ),
         );
       }
+      // Full-width cards, not a thumbnail grid: this is the half of the
+      // product people browse rather than transact with, and a locked post's
+      // overlay — what it costs, how many items, which CTA applies — only
+      // fits at this size. A 3-up grid reduced all of that to a padlock.
       return SliverPadding(
         padding: const EdgeInsets.symmetric(horizontal: 20),
-        sliver: SliverGrid(
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3,
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-          ),
+        sliver: SliverList(
           delegate: SliverChildBuilderDelegate(
-            (_, i) => PostCard(
-              post: posts[i],
-              compact: true,
-              onTap: () => Get.to(
-                () => PostDetailView(
-                  post: posts[i],
-                  onUnlock: _controller.unlock,
-                  onSubscribe: () => _openSubscribeSheet(profile),
-                ),
-              )?.then((_) => _controller.load()),
+            (_, i) => Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: PostCard(
+                post: posts[i],
+                aspectRatio: 1,
+                onTap: () => Get.to(
+                  () => PostDetailView(
+                    post: posts[i],
+                    onUnlock: _controller.unlock,
+                    onSubscribe: () => _openSubscribeSheet(profile),
+                  ),
+                )?.then((_) => _controller.load()),
+              ),
             ),
             childCount: posts.length,
           ),

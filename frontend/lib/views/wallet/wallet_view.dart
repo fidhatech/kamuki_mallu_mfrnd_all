@@ -44,6 +44,9 @@ class _WalletViewState extends State<WalletView> {
         onRefresh: _wallet.load,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 120),
+          // Short content still has to be draggable or the pull never reaches
+          // the refresh indicator.
+          physics: const AlwaysScrollableScrollPhysics(),
           children: [
             Text('Wallet', style: AppTextStyles.heading),
             const SizedBox(height: 18),

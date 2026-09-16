@@ -4,8 +4,11 @@ import 'package:get/get.dart';
 import '../../controllers/auth_controller.dart';
 import '../../controllers/discovery_controller.dart';
 import '../../controllers/home_shell_controller.dart';
+import '../../controllers/my_content_controller.dart';
 import '../../controllers/provider_console_controller.dart';
+import '../../core/media/upload_service.dart';
 import '../../core/theme/app_colors.dart';
+import '../../data/repositories/content_repository.dart';
 import '../chat/chat_inbox_view.dart';
 import '../content/feed_view.dart';
 import '../creator_console/console_view.dart';
@@ -14,6 +17,7 @@ import '../discovery/discovery_view.dart';
 import '../wallet/wallet_view.dart';
 import 'home_tab.dart';
 import 'tabs/profile_tab.dart';
+import 'tabs/social_tab.dart';
 import 'widgets/app_bottom_nav.dart';
 
 /// The authenticated container.
@@ -37,12 +41,14 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   late final HomeShellController _shell;
+  late final bool _isCreator;
 
   @override
   void initState() {
     super.initState();
     final isCreator =
         Get.find<AuthController>().user.value?.isServiceProvider ?? false;
+    _isCreator = isCreator;
     _shell = Get.put(HomeShellController(isCreator: isCreator));
 
     // Warm discovery for a user so the first tab is populated rather than
@@ -54,6 +60,20 @@ class _HomeShellState extends State<HomeShell> {
     // painted — otherwise an incoming call shows no earnings until the first
     // billing tick a minute in.
     if (isCreator) Get.find<ProviderConsoleController>();
+
+    // The Social tab is a tab body inside an IndexedStack, so it is built once
+    // and never disposed while the session lasts — its controller belongs to
+    // the shell for the same span. It is also what the composer writes into,
+    // and the composer is pushed over the tab rather than owning anything.
+    if (isCreator) {
+      Get.put(
+        MyContentController(
+          content: Get.find<ContentRepository>(),
+          uploads: Get.find<UploadService>(),
+          console: Get.find<ProviderConsoleController>(),
+        ),
+      );
+    }
   }
 
   @override
@@ -61,6 +81,7 @@ class _HomeShellState extends State<HomeShell> {
     // Scoped to the session: signing in again rebuilds the shell, and a
     // retained controller would carry the previous account's role.
     Get.delete<HomeShellController>();
+    if (_isCreator) Get.delete<MyContentController>();
     super.dispose();
   }
 
@@ -78,6 +99,8 @@ class _HomeShellState extends State<HomeShell> {
         return const WalletView();
       case HomeTab.studio:
         return const ConsoleView();
+      case HomeTab.social:
+        return const SocialTab();
       case HomeTab.earnings:
         return const EarningsView();
       case HomeTab.profile:

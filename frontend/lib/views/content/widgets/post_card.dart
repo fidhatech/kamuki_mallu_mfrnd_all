@@ -20,12 +20,19 @@ class PostCard extends StatelessWidget {
     required this.onTap,
     this.showCreator = false,
     this.compact = false,
+    this.aspectRatio,
   });
 
   final ContentPost post;
   final VoidCallback onTap;
   final bool showCreator;
   final bool compact;
+
+  /// Overrides the image's shape. The feed wants a tall 4:5 card — it is the
+  /// only thing on screen — while a creator's profile carries the rate card,
+  /// the buttons and the bio above it, and a square keeps more than one post
+  /// in view from the moment the grid comes into reach.
+  final double? aspectRatio;
 
   @override
   Widget build(BuildContext context) {
@@ -54,7 +61,7 @@ class PostCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             AspectRatio(
-              aspectRatio: compact ? 1 : 4 / 5,
+              aspectRatio: aspectRatio ?? (compact ? 1 : 4 / 5),
               child: Stack(
                 fit: StackFit.expand,
                 children: [

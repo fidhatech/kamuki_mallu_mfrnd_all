@@ -67,6 +67,7 @@ class _SubscribersViewState extends State<SubscribersView> {
           if (_console.subscribers.isEmpty) {
             return ListView(
               padding: const EdgeInsets.all(20),
+              physics: const AlwaysScrollableScrollPhysics(),
               children: const [
                 EmptyState(
                   icon: Icons.workspace_premium_outlined,
@@ -81,6 +82,7 @@ class _SubscribersViewState extends State<SubscribersView> {
           return ListView(
             controller: _scroll,
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+            physics: const AlwaysScrollableScrollPhysics(),
             children: [
               ..._console.subscribers.map((s) => _Row(entry: s)),
               PagingFooter(loading: _console.loadingSubscribers.value),

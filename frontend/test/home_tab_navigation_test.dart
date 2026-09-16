@@ -50,13 +50,18 @@ void main() {
     test('go() resolves a destination to this role\'s index', () {
       final creator = HomeShellController(isCreator: true);
 
-      // Chat is index 2 for a user and index 1 for a creator — which is
-      // exactly why callers name the destination instead of passing a number.
-      expect(HomeTab.forUser.indexOf(HomeTab.chat), 2);
-      expect(HomeTab.forCreator.indexOf(HomeTab.chat), 1);
+      // Social is the creator's second destination and a user has no such tab
+      // at all — which is exactly why callers name the destination instead of
+      // passing a number.
+      expect(HomeTab.forCreator.indexOf(HomeTab.social), 1);
+      expect(HomeTab.forUser.contains(HomeTab.social), isFalse);
+
+      creator.go(HomeTab.social);
+      expect(creator.index.value, 1);
+      expect(creator.current, HomeTab.social);
 
       creator.go(HomeTab.chat);
-      expect(creator.index.value, 1);
+      expect(creator.index.value, 2);
       expect(creator.current, HomeTab.chat);
     });
 
@@ -92,6 +97,7 @@ void main() {
         'ChatInboxView',
         'WalletView',
         'ConsoleView',
+        'SocialTab',
         'EarningsView',
       ];
 

@@ -6,6 +6,7 @@ import '../core/media/upload_service.dart';
 import '../core/network/api_exception.dart';
 import '../data/models/content_model.dart';
 import '../data/models/media_model.dart';
+import '../data/models/provider_profile_model.dart';
 import '../data/repositories/content_repository.dart';
 import 'provider_console_controller.dart';
 
@@ -81,6 +82,8 @@ class MyContentController extends GetxController {
 
   bool get hasFailedDrafts => drafts.any((d) => d.failed);
 
+  bool get hasMore => !_exhausted;
+
   // The first fetch belongs in onReady, not onInit: onInit runs synchronously
   // inside the build phase, and the `loading = true` below it would mark a
   // listening Obx dirty mid-build — which Flutter refuses, leaving the screen
@@ -88,13 +91,30 @@ class MyContentController extends GetxController {
   @override
   void onReady() {
     super.onReady();
-    load();
+    if (_creatorId != null) {
+      load();
+      return;
+    }
+    // Now that this controller lives for the whole session — the Social tab
+    // owns it rather than a pushed screen that could only exist after the
+    // console had loaded — it can be created before the console's first read
+    // has landed. The creator id this list is keyed on comes from that read,
+    // so wait for it instead of silently returning an empty grid.
+    once<ProviderProfile?>(_console.profile, (_) => load());
+  }
+
+  /// The next cursor page. Ignored while a page is already in flight or the
+  /// list is exhausted, so a fast scroll can't fire it twice.
+  Future<void> loadMore() async {
+    if (loading.value || _exhausted) return;
+    await load(more: true);
   }
 
   Future<void> load({bool more = false}) async {
     final creatorId = _creatorId;
     if (creatorId == null) return;
     if (more && _exhausted) return;
+    if (!more) _exhausted = false;
     loading.value = true;
     error.value = null;
     try {

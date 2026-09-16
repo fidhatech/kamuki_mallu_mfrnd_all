@@ -51,6 +51,12 @@ class CreatorProfileController extends GetxController {
 
   String get creatorId => _creatorId;
 
+  /// Whether another cursor page of posts exists. The profile's tabs filter
+  /// what has been loaded, so a tab can legitimately look empty while the
+  /// posts that belong in it are still a page away — it uses this to keep
+  /// paging instead of claiming there is nothing there.
+  bool get hasMorePosts => !_postsExhausted;
+
   Future<void> open(String creatorId) async {
     _creatorId = creatorId;
     await load();

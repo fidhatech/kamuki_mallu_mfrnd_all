@@ -15,6 +15,7 @@ const _userNav = [
 
 const _creatorNav = [
   NavDestination(Icons.dashboard_rounded, 'Studio'),
+  NavDestination(Icons.dynamic_feed_rounded, 'Social'),
   NavDestination(Icons.chat_bubble_rounded, 'Chat'),
   NavDestination(Icons.payments_rounded, 'Earnings'),
   NavDestination(Icons.person_rounded, 'Profile'),

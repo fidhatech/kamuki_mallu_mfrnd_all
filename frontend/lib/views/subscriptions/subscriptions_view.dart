@@ -55,6 +55,7 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
           }
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+            physics: const AlwaysScrollableScrollPhysics(),
             children: [
               Row(
                 children: [

@@ -66,6 +66,7 @@ class _EarningsViewState extends State<EarningsView> {
           return ListView(
             controller: _scroll,
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+            physics: const AlwaysScrollableScrollPhysics(),
             children: [
               Container(
                 padding: const EdgeInsets.all(22),

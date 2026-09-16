@@ -126,6 +126,10 @@ class _DiscoveryViewState extends State<DiscoveryView>
         onRefresh: _controller.refreshList,
         child: CustomScrollView(
           controller: _scroll,
+          // Always scrollable: an empty or one-row result is shorter than the
+          // viewport, and with default physics that is precisely the state a
+          // pull-to-refresh cannot be started from.
+          physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverToBoxAdapter(
               child: Padding(
@@ -267,6 +271,15 @@ class _BalancePill extends StatelessWidget {
   }
 }
 
+/// The one-choice row. Online first, because "who can I reach right now" is
+/// the question people actually open this screen with.
+const _chips = [
+  (key: DiscoveryController.onlineChip, label: 'Online'),
+  (key: 'popular', label: 'Popular'),
+  (key: 'new', label: 'New'),
+  (key: 'price', label: 'Price'),
+];
+
 class _FilterBar extends StatelessWidget {
   const _FilterBar({required this.controller});
   final DiscoveryController controller;
@@ -284,28 +297,12 @@ class _FilterBar extends StatelessWidget {
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    _SortChip(
-                      label: 'Online',
-                      selected: filters.onlineOnly,
-                      onTap: () => controller.applyFilters(
-                        filters.copyWith(onlineOnly: !filters.onlineOnly),
+                    for (final chip in _chips)
+                      _SortChip(
+                        label: chip.label,
+                        selected: controller.activeChip == chip.key,
+                        onTap: () => controller.selectChip(chip.key),
                       ),
-                    ),
-                    _SortChip(
-                      label: 'Popular',
-                      selected: filters.sort == 'popular',
-                      onTap: () => controller.setSort('popular'),
-                    ),
-                    _SortChip(
-                      label: 'New',
-                      selected: filters.sort == 'new',
-                      onTap: () => controller.setSort('new'),
-                    ),
-                    _SortChip(
-                      label: 'Price',
-                      selected: filters.sort == 'price',
-                      onTap: () => controller.setSort('price'),
-                    ),
                   ],
                 ),
               ),

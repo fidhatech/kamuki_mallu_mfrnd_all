@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../controllers/auth_controller.dart';
+import '../../../controllers/provider_console_controller.dart';
 import '../../../core/constants/app_branding.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -29,105 +30,139 @@ class ProfileTab extends StatelessWidget {
     Get.offAll(() => const PhoneView());
   }
 
+  /// Pull-to-refresh, for both roles. The account on this screen is the one
+  /// cached from sign-in, so nothing on it ever changes on its own — a name
+  /// edited on another device, or a creator's own edit from the Studio, only
+  /// lands here when something asks the server again.
+  Future<void> _refresh() async {
+    await Get.find<AuthController>().refreshAccount();
+    // A creator's display name and photo live on ServiceProviderProfile rather
+    // than the account, so hers is a second read. Guarded: a member has no
+    // console registered at all.
+    if (Get.isRegistered<ProviderConsoleController>()) {
+      await Get.find<ProviderConsoleController>().load();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final user = Get.find<AuthController>().user.value;
-    // A creator's profile is editable (`PATCH /api/provider/me`); a member's
-    // name and number come from sign-in and there is no endpoint to change
-    // them, so the row stays inert for them rather than opening a screen that
-    // could not save.
-    final isCreator = user?.isServiceProvider ?? false;
-
     return SafeArea(
       bottom: false,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 120),
-        children: [
-          Text('Profile', style: AppTextStyles.heading),
-          const SizedBox(height: 20),
-          Container(
-            padding: const EdgeInsets.all(22),
-            decoration: BoxDecoration(
-              gradient: AppColors.auroraGradient,
-              borderRadius: BorderRadius.circular(28),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.rose.withOpacity(0.3),
-                  blurRadius: 26,
-                  offset: const Offset(0, 14),
+      child: RefreshIndicator(
+        color: AppColors.rose,
+        onRefresh: _refresh,
+        // Obx, so a refreshed account actually redraws rather than sitting
+        // there looking identical until the tab is rebuilt for another reason.
+        child: Obx(() {
+          final user = Get.find<AuthController>().user.value;
+          // A creator's profile is editable (`PATCH /api/provider/me`); a
+          // member's name and number come from sign-in and there is no endpoint
+          // to change them, so the row stays inert for them rather than opening
+          // a screen that could not save.
+          final isCreator = user?.isServiceProvider ?? false;
+
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 120),
+            // Short content still has to be draggable or the gesture never
+            // reaches the refresh indicator.
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: [
+              Text('Profile', style: AppTextStyles.heading),
+              const SizedBox(height: 20),
+              Container(
+                padding: const EdgeInsets.all(22),
+                decoration: BoxDecoration(
+                  gradient: AppColors.auroraGradient,
+                  borderRadius: BorderRadius.circular(28),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.rose.withOpacity(0.3),
+                      blurRadius: 26,
+                      offset: const Offset(0, 14),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            child: Row(
-              children: [
-                _ProfileAvatar(user: user),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        user?.name ?? '${AppBranding.appName} member',
-                        style: AppTextStyles.wordmark.copyWith(fontSize: 22),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                child: Row(
+                  children: [
+                    _ProfileAvatar(user: user),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            user?.name ?? '${AppBranding.appName} member',
+                            style: AppTextStyles.wordmark.copyWith(
+                              fontSize: 22,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            // Phone is the identifier for a mobile account;
+                            // email is optional and often null.
+                            user?.handle ?? '',
+                            style: TextStyle(
+                              color: Colors.white.withOpacity(0.9),
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        // Phone is the identifier for a mobile account;
-                        // email is optional and often null.
-                        user?.handle ?? '',
-                        style: TextStyle(
-                          color: Colors.white.withOpacity(0.9),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 28),
+              _SectionCard(
+                children: [
+                  _Row(
+                    icon: Icons.person_outline_rounded,
+                    label: 'Edit profile',
+                    onTap: isCreator
+                        ? () => Get.to(() => const EditProfileView())
+                        : null,
                   ),
+                  _Row(
+                    icon: Icons.call_outlined,
+                    label: 'Call history',
+                    onTap: () => Get.to(() => const CallHistoryView()),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              _SectionCard(
+                children: [
+                  _Row(
+                    icon: Icons.notifications_none_rounded,
+                    label: 'Notifications',
+                  ),
+                  _Row(
+                    icon: Icons.lock_outline_rounded,
+                    label: 'Privacy & safety',
+                  ),
+                  _Row(
+                    icon: Icons.help_outline_rounded,
+                    label: 'Help & support',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              _LogoutButton(onTap: () => _logout(context)),
+              const SizedBox(height: 16),
+              Center(
+                child: Text(
+                  '${AppBranding.appName} · v1.0.0',
+                  style: AppTextStyles.subheading.copyWith(fontSize: 12),
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 28),
-          _SectionCard(
-            children: [
-              _Row(
-                icon: Icons.person_outline_rounded,
-                label: 'Edit profile',
-                onTap: isCreator
-                    ? () => Get.to(() => const EditProfileView())
-                    : null,
               ),
-              _Row(
-                icon: Icons.call_outlined,
-                label: 'Call history',
-                onTap: () => Get.to(() => const CallHistoryView()),
-              ),
-              _Row(icon: Icons.favorite_border_rounded, label: 'My likes'),
-              _Row(icon: Icons.tune_rounded, label: 'Discovery settings'),
             ],
-          ),
-          const SizedBox(height: 16),
-          _SectionCard(
-            children: [
-              _Row(
-                  icon: Icons.notifications_none_rounded,
-                  label: 'Notifications'),
-              _Row(icon: Icons.lock_outline_rounded, label: 'Privacy & safety'),
-              _Row(icon: Icons.help_outline_rounded, label: 'Help & support'),
-            ],
-          ),
-          const SizedBox(height: 24),
-          _LogoutButton(onTap: () => _logout(context)),
-          const SizedBox(height: 16),
-          Center(
-            child: Text('${AppBranding.appName} · v1.0.0',
-                style: AppTextStyles.subheading.copyWith(fontSize: 12)),
-          ),
-        ],
+          );
+        }),
       ),
     );
   }
@@ -182,8 +217,10 @@ class _Row extends StatelessWidget {
             ),
             const SizedBox(width: 14),
             Expanded(child: Text(label, style: AppTextStyles.body)),
-            const Icon(Icons.chevron_right_rounded,
-                color: AppColors.textSecondary),
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: AppColors.textSecondary,
+            ),
           ],
         ),
       ),
@@ -214,11 +251,14 @@ class _LogoutButton extends StatelessWidget {
             children: [
               Icon(Icons.logout_rounded, color: AppColors.error, size: 20),
               SizedBox(width: 10),
-              Text('Log out',
-                  style: TextStyle(
-                      color: AppColors.error,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 15)),
+              Text(
+                'Log out',
+                style: TextStyle(
+                  color: AppColors.error,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                ),
+              ),
             ],
           ),
         ),
@@ -267,12 +307,16 @@ class _LogoutSheet extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     side: const BorderSide(color: AppColors.divider),
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16)),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
                   ),
-                  child: const Text('Cancel',
-                      style: TextStyle(
-                          color: AppColors.textPrimary,
-                          fontWeight: FontWeight.w700)),
+                  child: const Text(
+                    'Cancel',
+                    style: TextStyle(
+                      color: AppColors.textPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 14),
@@ -284,11 +328,16 @@ class _LogoutSheet extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     elevation: 0,
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16)),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
                   ),
-                  child: const Text('Log out',
-                      style: TextStyle(
-                          color: Colors.white, fontWeight: FontWeight.w700)),
+                  child: const Text(
+                    'Log out',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -350,8 +399,9 @@ class _ProfileAvatarState extends State<_ProfileAvatar> {
       padding: const EdgeInsets.all(2),
       decoration: const BoxDecoration(
         shape: BoxShape.circle,
-        border:
-            Border.fromBorderSide(BorderSide(color: Colors.white, width: 2)),
+        border: Border.fromBorderSide(
+          BorderSide(color: Colors.white, width: 2),
+        ),
       ),
       child: RemoteImage(
         url: _url,

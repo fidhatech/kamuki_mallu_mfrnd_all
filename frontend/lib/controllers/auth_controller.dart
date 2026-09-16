@@ -96,6 +96,20 @@ class AuthController extends GetxController {
     await _storage.saveUser(account);
   }
 
+  /// Re-reads the signed-in account from `GET /api/auth/me`.
+  ///
+  /// This is what pull-to-refresh on the profile runs. A failure is
+  /// deliberately silent: the screen is already showing the last good copy of
+  /// the account, and a token that has actually died is handled by the `401`
+  /// hook below rather than by this call.
+  Future<void> refreshAccount() async {
+    try {
+      await adoptUser(await _repo.me());
+    } on ApiException catch (_) {
+      // Keep what is on screen.
+    }
+  }
+
   /// User-initiated sign-out.
   Future<void> logout() async {
     status.value = AuthStatus.unauthenticated;
