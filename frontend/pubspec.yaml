@@ -19,8 +19,11 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 1.0.0+1
 
 environment:
-  # Targets Flutter 3.16 / Dart 3.2.0 (the SDK Android Studio uses).
-  sdk: '>=3.2.0 <4.0.0'
+  # Floor tracks the newest constraint in the tree (flutter_local_notifications
+  # 22.x needs ^3.10.0). It was '>=3.2.0', which forced pub to pick win32 5.2.0
+  # — the last release still using UnmodifiableUint8ListView, removed in Dart
+  # 3.4 — so the Android build failed to compile a Windows-only package.
+  sdk: '>=3.10.0 <4.0.0'
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -46,11 +49,14 @@ dependencies:
   flutter_secure_storage: ^9.2.2
 
   # Realtime signaling, WebRTC media, permissions, call notifications.
-  # Versions pinned for Flutter 3.16 / Dart 3.2.0 compatibility.
   socket_io_client: ^2.0.3+1
-  flutter_webrtc: 0.9.48+hotfix.1
+  # Was exact-pinned at 0.9.48+hotfix.1, which still registers via the removed
+  # v1 embedding (PluginRegistry.Registrar) and no longer compiles.
+  flutter_webrtc: ^1.6.2
   permission_handler: ^11.0.1
-  flutter_local_notifications: ^16.3.3
+  # 17.0.0 fixed the `bigLargeIcon(null)` ambiguity that breaks the Java
+  # compile against API 31+; 16.x cannot build on compileSdk 36.
+  flutter_local_notifications: ^22.3.1
   intl: ^0.18.1
 
   # Media pipeline: the device picks a file, PUTs the raw bytes straight to S3

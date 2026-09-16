@@ -26,7 +26,7 @@ class CallNotificationService {
       requestSoundPermission: true,
     );
     await _plugin.initialize(
-      const InitializationSettings(android: android, iOS: ios),
+      settings: const InitializationSettings(android: android, iOS: ios),
     );
 
     // Dedicated high-importance channel with a ringtone-style sound.
@@ -77,10 +77,10 @@ class CallNotificationService {
         ),
       );
       await _plugin.show(
-        _incomingId,
-        isVideo ? 'Incoming video call' : 'Incoming audio call',
-        callerName,
-        details,
+        id: _incomingId,
+        title: isVideo ? 'Incoming video call' : 'Incoming audio call',
+        body: callerName,
+        notificationDetails: details,
       );
     } catch (e) {
       if (kDebugMode) debugPrint('notification error: $e');
@@ -89,7 +89,7 @@ class CallNotificationService {
 
   Future<void> cancel() async {
     try {
-      await _plugin.cancel(_incomingId);
+      await _plugin.cancel(id: _incomingId);
     } catch (_) {}
   }
 }

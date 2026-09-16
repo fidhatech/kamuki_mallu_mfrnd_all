@@ -7,11 +7,11 @@ class ApiConstants {
   ApiConstants._();
 
   /// Root of the MalluFriend backend.
-  // TEMP (manual local testing): pointed at the host's local dev backend via
-  // the Android emulator's loopback alias. Revert to the production URL
-  // below before committing.
-  // static const String baseUrl = 'https://fidha-dating-app.onrender.com';
-  static const String baseUrl = 'http://10.0.2.2:5000';
+  static const String baseUrl = 'https://fidha-dating-app.onrender.com';
+  // For manual local testing, swap in the host's local dev backend via the
+  // Android emulator's loopback alias. Note this is cleartext, so it needs a
+  // debug-only network-security exemption on API 28+.
+  // static const String baseUrl = 'http://10.0.2.2:5000';
 
   // ── Auth — phone + one-time code ────────────────────────────────────
   // There is no register/login endpoint for mobile: `/api/auth/login` is
