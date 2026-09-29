@@ -116,6 +116,20 @@ class _WithdrawViewState extends State<WithdrawView> {
                   style:
                       AppTextStyles.caption.copyWith(color: AppColors.error)),
             ],
+            // Nothing typed yet: the button is disabled, so say what unlocks it
+            // rather than leave a greyed-out button with no explanation.
+            if (_controller.amountCredits.value <= 0) ...[
+              const SizedBox(height: 8),
+              Text(
+                _controller.withdrawable < _controller.policy.value.minimumCredits
+                    ? 'You need at least ${_controller.policy.value.minimumCredits} '
+                        'coins to withdraw — you have ${_controller.withdrawable}.'
+                    : 'Enter an amount between '
+                        '${_controller.policy.value.minimumCredits} and '
+                        '${_controller.withdrawable} coins.',
+                style: AppTextStyles.caption,
+              ),
+            ],
             if (_controller.amountCredits.value > 0 &&
                 _controller.validationError == null) ...[
               const SizedBox(height: 12),

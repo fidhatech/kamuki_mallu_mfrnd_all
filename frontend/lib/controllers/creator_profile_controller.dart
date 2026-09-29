@@ -47,6 +47,7 @@ class CreatorProfileController extends GetxController {
 
   String? _postCursor;
   bool _postsExhausted = false;
+  bool _resetPending = false;
   String _creatorId = '';
 
   String get creatorId => _creatorId;
@@ -60,12 +61,14 @@ class CreatorProfileController extends GetxController {
   Future<void> open(String creatorId) async {
     _creatorId = creatorId;
     await load();
-    unawaitedLoadPosts();
   }
 
-  /// Re-reads the profile. Called on open and whenever the screen regains
-  /// focus — a timed unlock or a subscription can lapse between screens, and
-  /// a locally cached `entitled: true` must never be trusted.
+  /// Re-reads the profile AND its posts. Called on open, whenever the screen
+  /// regains focus, and after subscribing or cancelling — a timed unlock or a
+  /// subscription can lapse between screens, a new one unlocks posts already
+  /// on screen, and a locally cached `entitled: true` must never be trusted.
+  /// Each post carries its own entitlement, so refreshing only the profile
+  /// left subscriber posts showing locked until the screen was reopened.
   Future<void> load() async {
     loading.value = true;
     error.value = null;
@@ -74,6 +77,7 @@ class CreatorProfileController extends GetxController {
       profile.value = fresh;
       if (posts.isEmpty) posts.assignAll(fresh.content);
       gone.value = fresh.isBlocked;
+      if (!fresh.isBlocked) await loadPosts(reset: true);
     } on ApiException catch (e) {
       // 403 blocked · 404 no such creator, or suspended. The app should not
       // distinguish "gone" from "suspended" — both are "isn't available".
@@ -87,16 +91,18 @@ class CreatorProfileController extends GetxController {
     }
   }
 
-  void unawaitedLoadPosts() {
-    loadPosts(reset: true);
-  }
-
   Future<void> loadPosts({bool reset = false}) async {
     if (reset) {
       _postCursor = null;
       _postsExhausted = false;
     }
-    if (_postsExhausted || loadingPosts.value) return;
+    if (loadingPosts.value) {
+      // A reset asked for mid-page (subscribing while scrolling) must still
+      // happen, or the grid keeps the pre-subscription entitlements.
+      if (reset) _resetPending = true;
+      return;
+    }
+    if (_postsExhausted) return;
     loadingPosts.value = true;
     try {
       final page = await _content.byCreator(_creatorId, cursor: _postCursor);
@@ -114,6 +120,10 @@ class CreatorProfileController extends GetxController {
       _postsExhausted = true;
     } finally {
       loadingPosts.value = false;
+    }
+    if (_resetPending) {
+      _resetPending = false;
+      await loadPosts(reset: true);
     }
   }
 
