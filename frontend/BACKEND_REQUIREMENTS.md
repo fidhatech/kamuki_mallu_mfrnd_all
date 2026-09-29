@@ -14,23 +14,17 @@ Everything else degrades gracefully today.
 
 ---
 
-## Gap 1 — Creator withdrawals ⛔ blocking
+## Gap 1 — Creator withdrawals ✅ resolved
 
-**Asked for:** "A secure withdrawal system must be available for creators to
-withdraw their earnings."
+**Was:** *"There is no withdrawal. Credits accumulate; payouts are a later
+phase. Don't build a 'withdraw' button that has nothing behind it."*
 
-**Today:** `creator-profiles.md` is explicit — *"There is no withdrawal. Credits
-accumulate; payouts are a later phase. Don't build a 'withdraw' button that has
-nothing behind it."*
+**Now:** `payoutMethodService`/`payoutService` back the whole flow — a
+`manual` provider (admin marks a request paid by hand) and a `razorpayx`
+provider (RazorpayX Payouts, fully automated), switchable from the admin
+console with no redeploy. `AppConfig.withdrawalsEnabled` is `true`.
 
-**Impact:** Creators earn credits they can never convert to money. This is the
-single largest hole in the product; nobody works for a balance they cannot cash.
-
-**Flag:** `AppConfig.withdrawalsEnabled` · **UI:**
-`lib/views/creator_console/withdraw_view.dart` (form, method picker, validation,
-history — currently showing the honest "not live yet" state)
-
-### Contract the app expects
+### Contract the app is wired against
 
 ```
 GET  /api/provider/me/withdrawals/policy
@@ -41,33 +35,49 @@ GET  /api/provider/me/withdrawals/policy
 GET  /api/provider/me/payout-methods
   → { methods: [ { id, type: "bank_account"|"upi", label, verified, isDefault } ] }
      `label` is masked for display ("•••• 4821", "name@bank").
-     The app must never hold a full account number after submission.
+     The app never holds a full account number after submission — raw details
+     are sealed at rest server-side and never returned by any response.
 
 POST /api/provider/me/payout-methods
-     { type, ...details }  → the created method (unverified)
+     { type, ...details } — flattened alongside type, not nested
+       bank_account: { accountHolderName, ifsc, accountNumber }
+       upi: { vpa }
+  → the created method (verified immediately on `manual`; run through
+     RazorpayX Fund Account Validation on `razorpayx`)
 
 POST /api/provider/me/withdrawals
      { credits, payoutMethodId }
   → 201 { id, credits, amountMinor, currency, status:"pending",
           payoutMethodLabel, requestedAt }
+     400 below the policy minimum, or a non-integer credits value
      402 not enough spendable balance
+     404 payout method not found
      409 an unverified payout method
 
 GET  /api/provider/me/withdrawals?cursor=&limit=
   → { withdrawals: [ { id, credits, amountMinor, currency, status,
                        payoutMethodLabel, rejectionReason, requestedAt,
                        settledAt } ], nextCursor }
-     status: pending | approved | paid | rejected | cancelled
+     status: pending | processing | paid | rejected | failed | cancelled
+       (revised from the original proposal below — there is no separate
+       "approved" state, since approving a request *is* sending it; a
+       processing request has been sent and is awaiting a terminal RazorpayX
+       outcome, and a post-send decline lands as "failed" rather than
+       "rejected" — that name is reserved for an admin declining pre-send)
 ```
 
-**Critical semantic:** the request must **debit and hold** the credits
-immediately, not at settlement. Otherwise a creator can request the same balance
-twice while the first payout is pending. A rejection returns them
-(`withdrawal_refund` in the ledger). The app already computes
-`withdrawable = balance − held` on this assumption.
+**Critical semantic, confirmed as built:** the request **debits and holds**
+the credits immediately, not at settlement — `withdrawable = balance − held`
+now treats `pending` and `processing` as held (not `pending`/`approved`, since
+`approved` no longer exists). A rejection, a post-send failure, or a
+cancellation all return the hold via a `withdrawal_refund` ledger entry.
 
-**Admin side needed too:** list pending requests, approve, mark paid, reject
-with a reason.
+**Admin side:** `GET /api/admin/withdrawals` (queue), `POST
+.../:id/send` (approve = send, one action), `POST .../:id/mark-paid`
+(manual-provider settlement), `POST .../:id/reject` (reason required, pending
+only), `POST .../:id/reconcile` (razorpayx, polls a stuck `processing`
+request), plus `GET/PATCH /api/admin/payout-settings` and
+`/api/admin/payout-policy`.
 
 ---
 
