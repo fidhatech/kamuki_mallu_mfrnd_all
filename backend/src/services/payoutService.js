@@ -1,0 +1,346 @@
+import mongoose from "mongoose";
+import WithdrawalRequest from "../models/WithdrawalRequest.js";
+import PayoutMethod from "../models/PayoutMethod.js";
+import PayoutPolicy from "../models/PayoutPolicy.js";
+import PayoutSetting from "../models/PayoutSetting.js";
+import { applyTransaction } from "./walletService.js";
+import { getActiveProvider } from "./payoutMethodService.js";
+import { getProvider } from "./payout/providers/index.js";
+import { AppError } from "../utils/AppError.js";
+import { paginate, parseLimit } from "../utils/cursor.js";
+import appLogger from "../utils/appLogger.js";
+
+const requirePolicy = async () =>
+  PayoutPolicy.findOneAndUpdate(
+    { singleton: "singleton" },
+    {},
+    { upsert: true, setDefaultsOnInsert: true, returnDocument: "after" }
+  );
+
+const payoutMinorFor = (policy, credits) => Math.max(0, credits * policy.creditToMinor - policy.feeMinor);
+
+export const getPolicy = async () => {
+  const policy = await requirePolicy();
+  const provider = await getActiveProvider().catch(() => null);
+  return {
+    minimumCredits: policy.minimumCredits,
+    creditToMinor: policy.creditToMinor,
+    currency: policy.currency,
+    feeMinor: policy.feeMinor,
+    available: Boolean(provider),
+  };
+};
+
+const serialize = (req) => ({
+  id: req._id.toString(),
+  userId: req.userId?.toString?.() ?? String(req.userId),
+  credits: req.credits,
+  amountMinor: req.amountMinor,
+  currency: req.currency,
+  provider: req.provider,
+  status: req.status,
+  payoutMethodLabel: req.payoutMethodLabel,
+  rejectionReason: req.rejectionReason ?? null,
+  requestedAt: req.requestedAt,
+  settledAt: req.settledAt ?? null,
+});
+
+export const createRequest = async (userId, { credits, payoutMethodId }) => {
+  if (!Number.isInteger(credits) || credits <= 0) {
+    throw new AppError(400, "credits must be a positive integer");
+  }
+  const policy = await requirePolicy();
+  if (credits < policy.minimumCredits) {
+    throw new AppError(400, `minimum withdrawal is ${policy.minimumCredits} credits`);
+  }
+
+  const method = await PayoutMethod.findOne({ _id: payoutMethodId, userId });
+  if (!method) throw new AppError(404, "payout method not found");
+  if (!method.verified) throw new AppError(409, "payout method is not verified");
+
+  const provider = await getActiveProvider();
+  const amountMinor = payoutMinorFor(policy, credits);
+  const requestId = new mongoose.Types.ObjectId();
+
+  const session = await mongoose.startSession();
+  let created;
+  try {
+    await session.withTransaction(async () => {
+      await applyTransaction(userId, "withdrawal_debit", -credits, requestId.toString(), session);
+      [created] = await WithdrawalRequest.create(
+        [
+          {
+            _id: requestId,
+            userId,
+            credits,
+            amountMinor,
+            currency: policy.currency,
+            payoutMethodId: method._id,
+            payoutMethodLabel: method.label,
+            provider: provider.name,
+            status: "pending",
+            idempotencyKey: requestId.toString(),
+          },
+        ],
+        { session }
+      );
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  return serialize(created);
+};
+
+export const listHistory = async (userId, { cursor, limit } = {}) => {
+  const page = await paginate(WithdrawalRequest, { userId }, { cursor, limit: parseLimit(limit) });
+  return { withdrawals: page.rows.map(serialize), nextCursor: page.nextCursor };
+};
+
+const STATUSES = ["pending", "processing", "paid", "rejected", "failed", "cancelled"];
+
+export const listAdmin = async ({ cursor, limit, status } = {}) => {
+  const filter = {};
+  if (status !== undefined) {
+    if (!STATUSES.includes(status)) {
+      throw new AppError(400, `status must be one of: ${STATUSES.join(", ")}`);
+    }
+    filter.status = status;
+  }
+  const page = await paginate(WithdrawalRequest, filter, { cursor, limit: parseLimit(limit) });
+  return { withdrawals: page.rows.map(serialize), nextCursor: page.nextCursor };
+};
+
+/** Approve = send: the one admin action that moves `pending` straight to the provider call
+ * (or, for `manual`, straight into "an admin will move this money by hand now"). */
+export const send = async (requestId, _adminId) => {
+  const request = await WithdrawalRequest.findById(requestId);
+  if (!request) throw new AppError(404, "withdrawal request not found");
+  if (request.status !== "pending") {
+    throw new AppError(409, `request is "${request.status}", not "pending"`);
+  }
+
+  const provider = getProvider(request.provider);
+  if (!provider) throw new AppError(503, `unknown payout provider "${request.provider}"`);
+
+  if (request.provider === "razorpayx") {
+    const method = await PayoutMethod.findById(request.payoutMethodId);
+    if (!method?.providerFundAccountId) {
+      throw new AppError(409, "payout method has no linked razorpayx fund account");
+    }
+    const { providerPayoutId } = await provider.sendPayout({
+      withdrawalId: request._id.toString(),
+      fundAccountId: method.providerFundAccountId,
+      amountMinor: request.amountMinor,
+      currency: request.currency,
+      idempotencyKey: request.idempotencyKey,
+    });
+    // A sendPayout failure throws before this update ever runs, so a failed send leaves the
+    // request "pending" — nothing was sent, so it's simply retryable, no reconciliation needed.
+    const updated = await WithdrawalRequest.findOneAndUpdate(
+      { _id: request._id, status: "pending" },
+      { status: "processing", providerPayoutId },
+      { returnDocument: "after" }
+    );
+    if (!updated) throw new AppError(409, "request was already sent by a concurrent request");
+    return serialize(updated);
+  }
+
+  const updated = await WithdrawalRequest.findOneAndUpdate(
+    { _id: request._id, status: "pending" },
+    { status: "processing" },
+    { returnDocument: "after" }
+  );
+  if (!updated) throw new AppError(409, "request was already sent by a concurrent request");
+  return serialize(updated);
+};
+
+export const markManualPaid = async (requestId, _adminId) => {
+  const request = await WithdrawalRequest.findById(requestId);
+  if (!request) throw new AppError(404, "withdrawal request not found");
+  if (request.provider !== "manual") throw new AppError(400, "not a manual-provider request");
+  if (request.status !== "processing") {
+    throw new AppError(409, `request is "${request.status}", not "processing"`);
+  }
+  const updated = await WithdrawalRequest.findOneAndUpdate(
+    { _id: request._id, status: "processing" },
+    { status: "paid", settledAt: new Date() },
+    { returnDocument: "after" }
+  );
+  if (!updated) throw new AppError(409, "request was already settled");
+  return serialize(updated);
+};
+
+export const reject = async (requestId, _adminId, reason) => {
+  if (!reason || !reason.trim()) throw new AppError(400, "reason is required");
+
+  const request = await WithdrawalRequest.findById(requestId);
+  if (!request) throw new AppError(404, "withdrawal request not found");
+  if (request.status !== "pending") {
+    throw new AppError(409, `request is "${request.status}", not "pending" — cannot reject`);
+  }
+
+  const session = await mongoose.startSession();
+  let updated;
+  try {
+    await session.withTransaction(async () => {
+      const claimed = await WithdrawalRequest.findOneAndUpdate(
+        { _id: request._id, status: "pending" },
+        { status: "rejected", rejectionReason: reason.trim(), settledAt: new Date() },
+        { session, returnDocument: "after" }
+      );
+      if (!claimed) throw new AppError(409, "request was already acted on");
+      await applyTransaction(request.userId, "withdrawal_refund", request.credits, request._id.toString(), session);
+      updated = claimed;
+    });
+  } finally {
+    await session.endSession();
+  }
+  return serialize(updated);
+};
+
+/** Shared idempotent core: the first caller to land a `processing -> terminal` transition wins;
+ * a replayed webhook or a racing reconcile poll is a safe no-op. `processed` maps to "paid" (no
+ * wallet movement — the hold already represents genuinely spent credits); `reversed` maps to
+ * "failed" (refunds, same as an outright failure) since RazorpayX can reverse a payout it
+ * already reported as processed. */
+export const applyTerminalOutcome = async (requestId, { status, providerPayoutId, failureReason }) => {
+  const terminalStatus =
+    status === "processed" ? "paid" : status === "reversed" ? "failed" : status;
+  if (!["paid", "failed", "rejected"].includes(terminalStatus)) {
+    return { credited: false, request: null };
+  }
+
+  const update = { status: terminalStatus, settledAt: new Date() };
+  if (providerPayoutId) update.providerPayoutId = providerPayoutId;
+  if (failureReason) update.rejectionReason = failureReason;
+
+  if (terminalStatus === "paid") {
+    const claimed = await WithdrawalRequest.findOneAndUpdate(
+      { _id: requestId, status: "processing" },
+      update,
+      { returnDocument: "after" }
+    );
+    return { credited: false, request: claimed ? serialize(claimed) : null };
+  }
+
+  const session = await mongoose.startSession();
+  let claimed;
+  try {
+    await session.withTransaction(async () => {
+      claimed = await WithdrawalRequest.findOneAndUpdate(
+        { _id: requestId, status: "processing" },
+        update,
+        { session, returnDocument: "after" }
+      );
+      if (claimed) {
+        await applyTransaction(claimed.userId, "withdrawal_refund", claimed.credits, claimed._id.toString(), session);
+      }
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  if (!claimed) {
+    appLogger.info(`Ignored duplicate terminal outcome for withdrawal ${requestId}`, "PAYOUT");
+    return { credited: false, request: null };
+  }
+  return { credited: true, request: serialize(claimed) };
+};
+
+/** The "webhook never arrives" escape hatch — admin-triggered, polls RazorpayX's own fetch
+ * rather than only waiting on the webhook. A no-op if RazorpayX still reports it in-flight. */
+export const reconcile = async (requestId, _adminId) => {
+  const request = await WithdrawalRequest.findById(requestId);
+  if (!request) throw new AppError(404, "withdrawal request not found");
+  if (request.provider !== "razorpayx") throw new AppError(400, "reconcile only applies to razorpayx requests");
+  if (request.status !== "processing") {
+    throw new AppError(409, `request is "${request.status}", not "processing"`);
+  }
+  if (!request.providerPayoutId) throw new AppError(409, "request has no provider payout id yet");
+
+  const provider = getProvider("razorpayx");
+  const { status, failureReason } = await provider.fetchPayout({ providerPayoutId: request.providerPayoutId });
+  const { request: updated } = await applyTerminalOutcome(requestId, {
+    status,
+    providerPayoutId: request.providerPayoutId,
+    failureReason,
+  });
+  return updated ?? serialize(request);
+};
+
+export const handleWebhook = async (payload, { rawBody, headers } = {}) => {
+  const provider = getProvider("razorpayx");
+  if (!provider) throw new AppError(503, "razorpayx provider not available");
+  const { providerPayoutId, status, failureReason } = await provider.parseWebhook({ rawBody, headers });
+
+  if (status === "ignored" || !providerPayoutId) {
+    return { credited: false, request: null };
+  }
+
+  const request = await WithdrawalRequest.findOne({ provider: "razorpayx", providerPayoutId });
+  if (!request) {
+    appLogger.warn(`RazorpayX webhook for unknown payout ${providerPayoutId}`, "PAYOUT");
+    return { credited: false, request: null };
+  }
+
+  return applyTerminalOutcome(request._id, { status, providerPayoutId, failureReason });
+};
+
+// ── Admin settings ──────────────────────────────────────────────────────
+
+export const getSettings = async () => {
+  const setting = await PayoutSetting.findOneAndUpdate(
+    { singleton: "singleton" },
+    {},
+    { upsert: true, setDefaultsOnInsert: true, returnDocument: "after" }
+  );
+  return {
+    provider: setting.provider,
+    availableProviders: ["manual", "razorpayx"].filter((n) => getProvider(n)?.isConfigured()),
+  };
+};
+
+export const setProvider = async (provider, adminId) => {
+  if (!["manual", "razorpayx"].includes(provider)) {
+    throw new AppError(400, 'provider must be "manual" or "razorpayx"');
+  }
+  const p = getProvider(provider);
+  if (!p?.isConfigured()) throw new AppError(422, `cannot switch to ${provider} — it is not configured`);
+  const setting = await PayoutSetting.findOneAndUpdate(
+    { singleton: "singleton" },
+    { provider, updatedBy: adminId ?? null },
+    { upsert: true, setDefaultsOnInsert: true, returnDocument: "after" }
+  );
+  return { provider: setting.provider };
+};
+
+export const getPolicySettings = async () => {
+  const policy = await requirePolicy();
+  return {
+    minimumCredits: policy.minimumCredits,
+    creditToMinor: policy.creditToMinor,
+    currency: policy.currency,
+    feeMinor: policy.feeMinor,
+  };
+};
+
+export const setPolicy = async (updates, adminId) => {
+  const { minimumCredits, creditToMinor, feeMinor } = updates;
+  for (const [key, value] of Object.entries({ minimumCredits, creditToMinor, feeMinor })) {
+    if (value !== undefined && (!Number.isInteger(value) || value < 0)) {
+      throw new AppError(400, `${key} must be a non-negative integer`);
+    }
+  }
+  const set = { updatedBy: adminId ?? null };
+  if (minimumCredits !== undefined) set.minimumCredits = minimumCredits;
+  if (creditToMinor !== undefined) set.creditToMinor = creditToMinor;
+  if (feeMinor !== undefined) set.feeMinor = feeMinor;
+
+  await PayoutPolicy.findOneAndUpdate(
+    { singleton: "singleton" },
+    set,
+    { upsert: true, setDefaultsOnInsert: true, returnDocument: "after" }
+  );
+  return getPolicySettings();
+};
