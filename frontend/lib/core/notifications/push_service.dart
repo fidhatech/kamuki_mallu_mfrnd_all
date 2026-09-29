@@ -226,6 +226,12 @@ class PushService {
     _refreshSub = null;
     _foregroundSub = null;
     active.value = false;
+    // The previous account's tray entries and anything queued from a tap are
+    // theirs, not the next account's.
+    _pendingOpen = null;
+    _answerOnRing = null;
+    openThreadId = null;
+    await CallNotificationService.instance.cancelAll();
 
     final token = _token;
     final api = _api;

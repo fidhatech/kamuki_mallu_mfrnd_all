@@ -225,6 +225,14 @@ class CallNotificationService {
     }
   }
 
+  /// Everything this app has in the tray — on sign-out, so the next account
+  /// never sees (or replies to) the previous one's messages.
+  Future<void> cancelAll() async {
+    try {
+      await _plugin.cancelAll();
+    } catch (_) {}
+  }
+
   Future<void> cancelMessage(String groupKey) async {
     try {
       await _plugin.cancel(id: idFor(groupKey));
