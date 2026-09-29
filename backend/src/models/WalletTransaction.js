@@ -21,6 +21,8 @@ const walletTransactionSchema = new mongoose.Schema(
         "content_credit",
         "subscription_debit",
         "subscription_credit",
+        "withdrawal_debit",
+        "withdrawal_refund",
       ],
       required: true,
     },

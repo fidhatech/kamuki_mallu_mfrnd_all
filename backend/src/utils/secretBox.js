@@ -12,7 +12,10 @@ const ALGORITHM = "aes-256-gcm";
 // A dedicated key is preferred, but deriving one from JWT_SECRET via HKDF means the app works
 // out of the box without operators having to provision a second secret. The `info` string
 // domain-separates this key from any other use of JWT_SECRET.
-const getKey = () => {
+// `domain` HKDF-separates keys between unrelated uses of the same JWT_SECRET/OTP_ENCRYPTION_KEY
+// (OTP codes vs. payout method bank/UPI details, so far) — defaults to the original OTP domain
+// so every existing call site keeps working unchanged.
+const getKey = (domain = "fidha-otp-v1") => {
   const explicit = process.env.OTP_ENCRYPTION_KEY;
   if (explicit) {
     const buf = Buffer.from(explicit, explicit.length === 64 ? "hex" : "base64");
@@ -24,25 +27,25 @@ const getKey = () => {
 
   const base = process.env.JWT_SECRET;
   if (!base) {
-    throw new Error("Set OTP_ENCRYPTION_KEY or JWT_SECRET to encrypt OTP codes");
+    throw new Error("Set OTP_ENCRYPTION_KEY or JWT_SECRET to encrypt secrets");
   }
-  return Buffer.from(crypto.hkdfSync("sha256", Buffer.from(base), Buffer.alloc(0), "fidha-otp-v1", 32));
+  return Buffer.from(crypto.hkdfSync("sha256", Buffer.from(base), Buffer.alloc(0), domain, 32));
 };
 
-export const seal = (plaintext) => {
+export const seal = (plaintext, domain) => {
   const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv(ALGORITHM, getKey(), iv);
+  const cipher = crypto.createCipheriv(ALGORITHM, getKey(domain), iv);
   const ct = Buffer.concat([cipher.update(String(plaintext), "utf8"), cipher.final()]);
   const tag = cipher.getAuthTag();
   return `v1:${iv.toString("base64")}:${tag.toString("base64")}:${ct.toString("base64")}`;
 };
 
-export const open = (sealed) => {
+export const open = (sealed, domain) => {
   const [version, ivB64, tagB64, ctB64] = String(sealed).split(":");
   if (version !== "v1" || !ivB64 || !tagB64 || !ctB64) {
     throw new Error("malformed sealed value");
   }
-  const decipher = crypto.createDecipheriv(ALGORITHM, getKey(), Buffer.from(ivB64, "base64"));
+  const decipher = crypto.createDecipheriv(ALGORITHM, getKey(domain), Buffer.from(ivB64, "base64"));
   decipher.setAuthTag(Buffer.from(tagB64, "base64"));
   return Buffer.concat([decipher.update(Buffer.from(ctB64, "base64")), decipher.final()]).toString("utf8");
 };

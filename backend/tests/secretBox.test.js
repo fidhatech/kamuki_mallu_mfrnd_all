@@ -22,6 +22,20 @@ describe("secretBox", () => {
   });
 });
 
+describe("domain separation", () => {
+  it("different domains produce non-interchangeable ciphertext", () => {
+    const sealedA = seal("12345", "fidha-otp-v1");
+    const sealedB = seal("12345", "fidha-payout-v1");
+    expect(open(sealedA, "fidha-otp-v1")).toBe("12345");
+    expect(() => open(sealedA, "fidha-payout-v1")).toThrow();
+  });
+
+  it("defaults to the original OTP domain when no domain is passed, for existing call sites", () => {
+    const sealed = seal("54321");
+    expect(open(sealed)).toBe("54321");
+  });
+});
+
 describe("safeEqual", () => {
   it("matches identical strings", () => {
     expect(safeEqual("123456", "123456")).toBe(true);
