@@ -23,11 +23,14 @@ GitHub holds no secrets: it assumes an IAM role via OIDC, restricted to this rep
   Elastic IP, pulls the build named in `s3://<artifacts>/backend/LATEST`, and runs
   `bootstrap-instance.sh` (node 24, nginx, Let's Encrypt, coturn, systemd unit).
   `LATEST` only moves after a healthy deploy, so a replacement never boots a broken build.
-- **Hostname:** `https://ec2-<eip-dashed>.ap-south-1.compute.amazonaws.com`. Stable
-  because the Elastic IP lives outside the stack.
+- **Hostname:** `https://13-207-173-124.sslip.io` (sslip.io is free wildcard DNS that
+  resolves to the embedded IP; Let's Encrypt refuses `*.compute.amazonaws.com` names).
+  Stable because the Elastic IP lives outside the stack. With a real domain: point an A
+  record at the EIP and change `DOMAIN` in `bootstrap-instance.sh` and `PUBLIC_BASE_URL`.
 - **Deploys restart the process** (a few seconds; sockets reconnect, and startup's
   stale-call reconciliation cleans up). Zero-downtime needs >1 instance — see below.
-- **DB** is only reachable from the backend security group. Mongo is a single-node
+- **DB** runs Amazon Linux 2023 (Ubuntu 24.04's 7.x kernel is one MongoDB 8.0 refuses),
+  with its AMI pinned at first deploy. It is only reachable from the backend security group. Mongo is a single-node
   replica set because billing uses transactions. Its instance has a public IP for
   outbound package installs only (cheaper than a NAT gateway); no inbound ports.
 

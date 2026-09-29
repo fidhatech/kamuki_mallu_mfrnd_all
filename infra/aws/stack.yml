@@ -31,6 +31,12 @@ Parameters:
   DbPrivateIp:
     Type: String
     Default: 10.20.1.10
+  DbAmiId:
+    Type: AWS::EC2::Image::Id
+    Description: >
+      Amazon Linux 2023 arm64, pinned by bootstrap.sh at first deploy. Pinned because the DB
+      has a fixed private IP, so a replacement can't be created before the old one is gone.
+      Not Ubuntu: 24.04's current kernel (7.x) is one MongoDB 8.0 refuses to start on.
   AmiId:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
     Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id
@@ -294,7 +300,7 @@ Resources:
     Type: AWS::EC2::Instance
     DependsOn: DefaultRoute
     Properties:
-      ImageId: !Ref AmiId
+      ImageId: !Ref DbAmiId
       InstanceType: !Ref DbInstanceType
       SubnetId: !Ref Subnet
       PrivateIpAddress: !Ref DbPrivateIp
@@ -302,7 +308,7 @@ Resources:
       IamInstanceProfile: !Ref DbProfile
       MetadataOptions: { HttpTokens: required }
       BlockDeviceMappings:
-        - DeviceName: /dev/sda1
+        - DeviceName: /dev/xvda
           Ebs: { VolumeSize: 20, VolumeType: gp3, Encrypted: true }
       Tags: [{ Key: Name, Value: !Sub "fidha-${Stage}-mongo" }]
       UserData:
@@ -310,16 +316,15 @@ Resources:
           #!/bin/bash
           set -euxo pipefail
           exec > >(tee -a /var/log/fidha-db-bootstrap.log) 2>&1
-          export DEBIAN_FRONTEND=noninteractive
-          apt-get update
-          apt-get install -y gnupg curl jq xfsprogs
-          snap install aws-cli --classic
-          export PATH="$PATH:/snap/bin"
-
-          curl -fsSL https://www.mongodb.org/static/pgp/server-8.0.asc | gpg --dearmor -o /usr/share/keyrings/mongodb-server-8.0.gpg
-          echo "deb [ arch=arm64 signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg ] https://repo.mongodb.org/apt/ubuntu noble/mongodb-org/8.0 multiverse" > /etc/apt/sources.list.d/mongodb-org-8.0.list
-          apt-get update
-          apt-get install -y mongodb-org
+          cat > /etc/yum.repos.d/mongodb-org-8.0.repo <<'EOF'
+          [mongodb-org-8.0]
+          name=MongoDB Repository
+          baseurl=https://repo.mongodb.org/yum/amazon/2023/mongodb-org/8.0/aarch64/
+          gpgcheck=1
+          enabled=1
+          gpgkey=https://pgp.mongodb.com/server-8.0.asc
+          EOF
+          dnf install -y mongodb-org jq
 
           # The data volume is attached after boot; wait for it, format only if blank.
           VOL="${DbDataVolume}"
@@ -327,15 +332,15 @@ Resources:
           for i in $(seq 1 60); do [ -e "$DEV" ] && break; sleep 5; done
           blkid "$DEV" || mkfs.xfs "$DEV"
           UUID="$(blkid -s UUID -o value "$DEV")"
-          grep -q "$UUID" /etc/fstab || echo "UUID=$UUID /var/lib/mongodb xfs defaults,nofail 0 2" >> /etc/fstab
-          mkdir -p /var/lib/mongodb && mount -a
-          chown -R mongodb:mongodb /var/lib/mongodb
+          grep -q "$UUID" /etc/fstab || echo "UUID=$UUID /var/lib/mongo xfs defaults,nofail 0 2" >> /etc/fstab
+          mkdir -p /var/lib/mongo && mount -a
+          chown -R mongod:mongod /var/lib/mongo
 
           [ -f /etc/mongod.key ] || openssl rand -base64 756 > /etc/mongod.key
-          chown mongodb:mongodb /etc/mongod.key && chmod 400 /etc/mongod.key
+          chown mongod:mongod /etc/mongod.key && chmod 400 /etc/mongod.key
           cat > /etc/mongod.conf <<EOF
           storage:
-            dbPath: /var/lib/mongodb
+            dbPath: /var/lib/mongo
           systemLog:
             destination: file
             path: /var/log/mongodb/mongod.log
@@ -354,7 +359,7 @@ Resources:
 
           # First boot on a blank volume only: initiate the set and create users. The
           # marker lives on the data volume, so a replaced instance keeps its data and users.
-          if [ ! -f /var/lib/mongodb/.fidha-initialized ]; then
+          if [ ! -f /var/lib/mongo/.fidha-initialized ]; then
             S="$(aws secretsmanager get-secret-value --region ${AWS::Region} --secret-id fidha/db/${Stage} --query SecretString --output text)"
             ADMIN_PW="$(echo "$S" | jq -r .MONGO_ADMIN_PASSWORD)"
             APP_PW="$(echo "$S" | jq -r .MONGO_APP_PASSWORD)"
@@ -363,7 +368,7 @@ Resources:
             mongosh --quiet admin --eval "db.createUser({user:'admin',pwd:'$ADMIN_PW',roles:['root']})"
             mongosh --quiet -u admin -p "$ADMIN_PW" --authenticationDatabase admin fidha \
               --eval "db.createUser({user:'app',pwd:'$APP_PW',roles:[{role:'readWrite',db:'fidha'}]})"
-            touch /var/lib/mongodb/.fidha-initialized
+            touch /var/lib/mongo/.fidha-initialized
           fi
 
   DbDataAttach:

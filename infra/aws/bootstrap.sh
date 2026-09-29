@@ -34,7 +34,7 @@ if [ "$ALLOC" = "None" ]; then
     "ResourceType=elastic-ip,Tags=[{Key=Name,Value=fidha-$STAGE-backend}]" --query AllocationId --output text)"
 fi
 EIP="$(aws ec2 describe-addresses --allocation-ids "$ALLOC" --query 'Addresses[0].PublicIp' --output text)"
-DOMAIN="ec2-${EIP//./-}.$REGION.compute.amazonaws.com"
+DOMAIN="${EIP//./-}.sslip.io"
 echo "    $EIP ($DOMAIN)"
 
 echo "==> secrets"
@@ -50,7 +50,7 @@ if ! aws secretsmanager describe-secret --secret-id "fidha/backend/$STAGE" >/dev
   aws secretsmanager create-secret --name "fidha/backend/$STAGE" --secret-string "$(jq -n \
     --arg mongo "mongodb://app:$APP_PW@$DB_IP:27017/fidha?replicaSet=rs0&authSource=fidha" \
     --arg jwt "$(rand)" --arg turn "$(rand)" --arg adminpw "$(rand)" \
-    --arg base "https://$DOMAIN" --arg host "$DOMAIN" \
+    --arg base "https://$DOMAIN" --arg host "$EIP" \
     --arg bucket "$MEDIA_BUCKET" --arg mregion "$MEDIA_REGION" \
     '{MONGO_URI:$mongo, JWT_SECRET:$jwt, TURN_SECRET:$turn, TURN_HOST:$host,
       PUBLIC_BASE_URL:$base, ADMIN_BOOTSTRAP_EMAIL:"admin@fidha.local",
@@ -67,10 +67,17 @@ if ! aws s3api head-object --bucket "$BUCKET" --key backend/LATEST >/dev/null 2>
 fi
 
 echo "==> stack $STACK"
+# Pin the DB AMI on first create; afterwards keep whatever the stack already runs.
+DB_AMI="$(aws cloudformation describe-stacks --stack-name "$STACK" \
+  --query "Stacks[0].Parameters[?ParameterKey=='DbAmiId'].ParameterValue" --output text 2>/dev/null || true)"
+if [ -z "$DB_AMI" ] || [ "$DB_AMI" = "None" ]; then
+  DB_AMI="$(aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-6.12-arm64 \
+    --query Parameter.Value --output text)"
+fi
 aws cloudformation deploy --stack-name "$STACK" --template-file infra/aws/stack.yml \
   --capabilities CAPABILITY_NAMED_IAM --no-fail-on-empty-changeset \
   --parameter-overrides Stage="$STAGE" ArtifactBucket="$BUCKET" EipAllocationId="$ALLOC" \
-    EipPublicIp="$EIP" MediaBucket="$MEDIA_BUCKET" DbPrivateIp="$DB_IP"
+    EipPublicIp="$EIP" DbAmiId="$DB_AMI" MediaBucket="$MEDIA_BUCKET" DbPrivateIp="$DB_IP"
 ROLE="$(aws cloudformation describe-stacks --stack-name "$STACK" \
   --query "Stacks[0].Outputs[?OutputKey=='DeployRoleArn'].OutputValue" --output text)"
 

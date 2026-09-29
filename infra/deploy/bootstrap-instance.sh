@@ -20,7 +20,9 @@ aws ec2 associate-address --region "$AWS_REGION" --allocation-id "$EIP_ALLOCATIO
   --instance-id "$INSTANCE_ID" --allow-reassociation
 until [ "$(imds public-ipv4 || true)" = "$EIP" ]; do sleep 2; done
 PRIVATE_IP="$(imds local-ipv4)"
-DOMAIN="ec2-${EIP//./-}.${AWS_REGION}.compute.amazonaws.com"
+# Let's Encrypt refuses *.compute.amazonaws.com names by policy; sslip.io resolves
+# <ip-dashed>.sslip.io to that IP. Swap for a real domain when there is one.
+DOMAIN="${EIP//./-}.sslip.io"
 
 echo "==> packages"
 apt-get update
@@ -63,8 +65,9 @@ ln -sf /etc/nginx/sites-available/fidha-backend /etc/nginx/sites-enabled/fidha-b
 rm -f /etc/nginx/sites-enabled/default
 nginx -t && systemctl reload nginx
 # A replaced instance re-issues; Let's Encrypt allows 5 duplicate certs a week.
+# Non-fatal: without a cert the app still serves on :80, and nothing else here depends on TLS.
 certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos \
-  --register-unsafely-without-email --redirect
+  --register-unsafely-without-email --redirect || echo "warning: TLS certificate not issued" >&2
 
 echo "==> coturn"
 TURN_SECRET="$(aws secretsmanager get-secret-value --region "$AWS_REGION" --secret-id "$SECRET_NAME" \
