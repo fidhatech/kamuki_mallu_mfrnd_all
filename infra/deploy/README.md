@@ -63,7 +63,8 @@ Mongo passwords are in `fidha/db/prod`. Admin console login is
 
 ## Operating
 
-- Shell: `aws ssm start-session --target <instance-id>` (needs the Session Manager plugin).
+- Live app logs: `AWS_PROFILE=puneet bash infra/aws/logs.sh` (`shell` for a shell, `mongo`
+  for the DB log). Needs the Session Manager plugin (`yay -S aws-session-manager-plugin`).
 - Logs: `journalctl -u fidha-backend -f`, boot log `/var/log/fidha-bootstrap.log`,
   DB boot log `/var/log/fidha-db-bootstrap.log`.
 - Roll back: re-run the workflow on an older commit, or on the box
