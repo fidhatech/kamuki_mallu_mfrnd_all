@@ -6,17 +6,10 @@ import '../data/models/withdrawal_model.dart';
 import '../data/repositories/withdrawal_repository.dart';
 import 'provider_console_controller.dart';
 
-/// Cashing out creator earnings.
-///
-/// **The backend has none of this yet** — `creator-profiles.md` says plainly
-/// "There is no withdrawal. Credits accumulate; payouts are a later phase."
-/// The whole flow is built and wired against the contract proposed in
-/// `BACKEND_REQUIREMENTS.md`, and [AppConfig.withdrawalsEnabled] decides
-/// whether the user sees the working screen or an honest "not available yet".
-///
-/// Building it this way rather than stubbing it means the day the routes land
-/// the change is one boolean, and in the meantime nobody ships a button with
-/// nothing behind it.
+/// Cashing out creator earnings, backed by the live RazorpayX/manual payout
+/// backend. [AppConfig.withdrawalsEnabled] is still the single switch that
+/// decides whether the creator sees this screen or the "not available yet"
+/// state — flipped once the whole flow has been verified end to end.
 class WithdrawalController extends GetxController {
   WithdrawalController({
     required WithdrawalRepository repository,
@@ -45,12 +38,12 @@ class WithdrawalController extends GetxController {
   /// lower than all-time earnings whenever they have spent anything.
   int get balance => _console.earnings.value.balance;
 
-  /// A pending request already holds its credits, so they must not be
-  /// offered again.
+  /// A pending or sent-but-not-yet-settled request already holds its
+  /// credits, so they must not be offered again.
   int get held => history
       .where((w) =>
           w.status == WithdrawalStatus.pending ||
-          w.status == WithdrawalStatus.approved)
+          w.status == WithdrawalStatus.processing)
       .fold<int>(0, (sum, w) => sum + w.credits);
 
   int get withdrawable => (balance - held).clamp(0, 1 << 62);

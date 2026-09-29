@@ -1,23 +1,30 @@
-/// Creator payouts.
-///
-/// **None of this exists server-side yet.** `creator-profiles.md` is explicit:
-/// "There is no withdrawal. Credits accumulate; payouts are a later phase."
-/// The screens and this model are written against the contract proposed in
-/// `BACKEND_REQUIREMENTS.md` (Gap 1) and are gated behind
-/// `AppConfig.withdrawalsEnabled` so nothing ships a button with nothing
-/// behind it.
-enum WithdrawalStatus { pending, approved, paid, rejected, cancelled, unknown }
+/// Creator payouts, backed by RazorpayX Payouts (or a manual admin transfer)
+/// on the server. There is no separate "approve" step — an admin action
+/// sends the request straight to the provider, which is why `processing`
+/// exists between `pending` and a terminal state instead of an `approved`
+/// that used to sit there.
+enum WithdrawalStatus {
+  pending,
+  processing,
+  paid,
+  rejected,
+  failed,
+  cancelled,
+  unknown,
+}
 
 WithdrawalStatus withdrawalStatusFrom(String? raw) {
   switch (raw) {
     case 'pending':
       return WithdrawalStatus.pending;
-    case 'approved':
-      return WithdrawalStatus.approved;
+    case 'processing':
+      return WithdrawalStatus.processing;
     case 'paid':
       return WithdrawalStatus.paid;
     case 'rejected':
       return WithdrawalStatus.rejected;
+    case 'failed':
+      return WithdrawalStatus.failed;
     case 'cancelled':
       return WithdrawalStatus.cancelled;
     default:
@@ -88,11 +95,12 @@ class WithdrawalRequest {
   final DateTime? requestedAt;
   final DateTime? settledAt;
 
-  /// A rejected payout returns the credits to the wallet; that is the whole
-  /// reason the request debits up front rather than at settlement.
+  /// A rejected or failed payout returns the credits to the wallet; that is
+  /// the whole reason the request debits up front rather than at settlement.
   bool get isTerminal =>
       status == WithdrawalStatus.paid ||
       status == WithdrawalStatus.rejected ||
+      status == WithdrawalStatus.failed ||
       status == WithdrawalStatus.cancelled;
 
   String get amountLabel {

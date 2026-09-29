@@ -11,14 +11,11 @@ import '../../core/widgets/app_snackbar.dart';
 import '../../core/widgets/gradient_button.dart';
 import '../../core/widgets/state_views.dart';
 import '../../data/models/withdrawal_model.dart';
+import 'add_payout_method_view.dart';
 
-/// Cashing out.
-///
-/// **The backend has no payout endpoints yet.** Rather than hide the feature
-/// or ship a dead button, the whole flow is built against the contract
-/// proposed in `BACKEND_REQUIREMENTS.md` and gated on one flag. Until that
-/// flag flips, this screen tells the creator exactly where their money stands
-/// and what is missing — which is the honest version of "coming soon".
+/// Cashing out — the withdrawal request form, method picker, validation and
+/// history, gated on [AppConfig.withdrawalsEnabled] until the whole flow has
+/// been verified end to end against the live backend.
 class WithdrawView extends StatefulWidget {
   const WithdrawView({super.key});
 
@@ -40,6 +37,10 @@ class _WithdrawViewState extends State<WithdrawView> {
   void dispose() {
     _amount.dispose();
     super.dispose();
+  }
+
+  void _openAddMethod() {
+    Get.to(() => const AddPayoutMethodView());
   }
 
   @override
@@ -141,15 +142,28 @@ class _WithdrawViewState extends State<WithdrawView> {
               ),
             ],
             const SizedBox(height: 22),
-            Text('Where it goes',
-                style: AppTextStyles.label.copyWith(fontSize: 15)),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('Where it goes',
+                    style: AppTextStyles.label.copyWith(fontSize: 15)),
+                if (_controller.methods.isNotEmpty)
+                  TextButton.icon(
+                    onPressed: _openAddMethod,
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Add method'),
+                  ),
+              ],
+            ),
             const SizedBox(height: 10),
             if (_controller.methods.isEmpty)
-              const EmptyState(
+              EmptyState(
                 icon: Icons.account_balance_rounded,
                 title: 'No payout method',
                 message: 'Add a bank account or UPI id to withdraw.',
                 compact: true,
+                actionLabel: 'Add payout method',
+                onAction: _openAddMethod,
               )
             else
               ..._controller.methods.map(
@@ -325,9 +339,10 @@ class _HistoryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final (label, color) = switch (request.status) {
       WithdrawalStatus.pending => ('Pending', AppColors.coral),
-      WithdrawalStatus.approved => ('Approved', AppColors.violet),
+      WithdrawalStatus.processing => ('Processing', AppColors.violet),
       WithdrawalStatus.paid => ('Paid', AppColors.success),
       WithdrawalStatus.rejected => ('Rejected', AppColors.error),
+      WithdrawalStatus.failed => ('Failed', AppColors.error),
       WithdrawalStatus.cancelled => ('Cancelled', AppColors.textSecondary),
       WithdrawalStatus.unknown => ('—', AppColors.textSecondary),
     };
