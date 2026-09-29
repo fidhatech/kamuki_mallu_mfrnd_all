@@ -4,7 +4,11 @@ import http from "node:http";
 import { createApp } from "./app.js";
 import { loadSecrets } from "./config/secrets.js";
 import { connectDB } from "./config/database.js";
-import { ensureUserIndexes, ensureWalletTransactionIndexes } from "./config/indexes.js";
+import {
+  ensureUserIndexes,
+  ensureWalletTransactionIndexes,
+  ensurePayoutIndexes,
+} from "./config/indexes.js";
 import { migrateProviderPricing } from "./config/migrations.js";
 import appLogger from "./utils/appLogger.js";
 import { asciiLogger } from "./utils/asciiLogger.js";
@@ -43,6 +47,10 @@ const startServer = async () => {
     // compound indexes on any database that already has this collection — see
     // config/indexes.js for why this can't just rely on Mongoose's default autoIndex.
     await ensureWalletTransactionIndexes();
+
+    // Indexes the new payout collections for their actual query shape (status filter + cursor
+    // pagination) from day one, per the same discipline the previous migration was added for.
+    await ensurePayoutIndexes();
 
     // Phase 5 moved the creator's flat rates into pricing.*. Must run before anything reads
     // a profile, or a pre-Phase-5 creator's rates read back as 0 and their calls go free.

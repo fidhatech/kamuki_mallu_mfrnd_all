@@ -50,3 +50,14 @@ export const ensureWalletTransactionIndexes = async () => {
 
   await mongoose.model("WalletTransaction").syncIndexes();
 };
+
+// New collections for creator payouts. Nothing to migrate away from yet, but indexed from day
+// one via the same syncIndexes() migration every other collection here uses, rather than
+// relying on autoIndex to build them lazily on first write — same discipline the index audit
+// that added ensureWalletTransactionIndexes() called out for whatever this task added.
+export const ensurePayoutIndexes = async () => {
+  await mongoose.model("PayoutMethod").syncIndexes();
+  await mongoose.model("WithdrawalRequest").syncIndexes();
+  await mongoose.model("PayoutSetting").syncIndexes();
+  await mongoose.model("PayoutPolicy").syncIndexes();
+};

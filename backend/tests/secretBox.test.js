@@ -25,7 +25,7 @@ describe("secretBox", () => {
 describe("domain separation", () => {
   it("different domains produce non-interchangeable ciphertext", () => {
     const sealedA = seal("12345", "fidha-otp-v1");
-    const sealedB = seal("12345", "fidha-payout-v1");
+    seal("12345", "fidha-payout-v1");
     expect(open(sealedA, "fidha-otp-v1")).toBe("12345");
     expect(() => open(sealedA, "fidha-payout-v1")).toThrow();
   });
