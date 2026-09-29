@@ -8,6 +8,17 @@ import 'package:fidha_dating_app/data/repositories/withdrawal_repository.dart';
 
 /// Covers the repository call the new Add Payout Method screen drives —
 /// no widget pump needed, mirrors topup_razorpay_flow_test.dart's style.
+
+/// `http.Response(String)` only accepts Latin-1 — a masked bank label like
+/// "•••• 6789" throws "Contains invalid characters". Every mock response
+/// body here goes through this instead, exactly like a real HTTP response
+/// with a UTF-8 body would arrive.
+http.Response jsonResponse(Object body, int statusCode) => http.Response.bytes(
+      utf8.encode(jsonEncode(body)),
+      statusCode,
+      headers: {'content-type': 'application/json; charset=utf-8'},
+    );
+
 void main() {
   group('WithdrawalRepository.addMethod', () {
     test('POSTs type and details, parses the created method', () async {
@@ -15,16 +26,13 @@ void main() {
       final api = ApiClient(
         httpClient: MockClient((request) async {
           requests.add(request);
-          return http.Response(
-            jsonEncode({
-              'id': 'm1',
-              'type': 'upi',
-              'label': 'creator@okhdfcbank',
-              'verified': true,
-              'isDefault': true,
-            }),
-            200,
-          );
+          return jsonResponse({
+            'id': 'm1',
+            'type': 'upi',
+            'label': 'creator@okhdfcbank',
+            'verified': true,
+            'isDefault': true,
+          }, 200);
         }),
       );
 
@@ -48,16 +56,13 @@ void main() {
       final api = ApiClient(
         httpClient: MockClient((request) async {
           requests.add(request);
-          return http.Response(
-            jsonEncode({
-              'id': 'm2',
-              'type': 'bank_account',
-              'label': '•••• 6789',
-              'verified': true,
-              'isDefault': false
-            }),
-            200,
-          );
+          return jsonResponse({
+            'id': 'm2',
+            'type': 'bank_account',
+            'label': '•••• 6789',
+            'verified': true,
+            'isDefault': false,
+          }, 200);
         }),
       );
 
