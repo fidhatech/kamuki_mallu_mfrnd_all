@@ -70,7 +70,11 @@ export const getPayoutMethods = async (req, res) => {
 };
 
 export const postPayoutMethod = async (req, res) => {
-  res.status(200).json(await addPayoutMethod(req.user.id, req.body));
+  // Wire contract is flattened ({ type, ...details }, per BACKEND_REQUIREMENTS.md and the
+  // Flutter repository this was built against) — reconstruct the nested shape
+  // payoutMethodService.add expects.
+  const { type, ...details } = req.body;
+  res.status(200).json(await addPayoutMethod(req.user.id, { type, details }));
 };
 
 export const postWithdrawal = async (req, res) => {

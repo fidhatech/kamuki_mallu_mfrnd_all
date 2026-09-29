@@ -444,12 +444,16 @@ router.get("/me/withdrawals/policy", getWithdrawalPolicy);
  *         application/json:
  *           schema:
  *             type: object
- *             required: [type, details]
+ *             required: [type]
+ *             description: >
+ *               Details are flattened alongside type, not nested — for bank_account:
+ *               accountHolderName, ifsc, accountNumber. For upi: vpa.
  *             properties:
  *               type: { type: string, enum: [bank_account, upi] }
- *               details:
- *                 type: object
- *                 description: "For bank_account: accountHolderName, ifsc, accountNumber. For upi: vpa."
+ *               accountHolderName: { type: string }
+ *               ifsc: { type: string }
+ *               accountNumber: { type: string }
+ *               vpa: { type: string }
  *     responses:
  *       200:
  *         description: The created method.

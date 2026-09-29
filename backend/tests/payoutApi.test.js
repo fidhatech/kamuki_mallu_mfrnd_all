@@ -47,7 +47,7 @@ describe("POST /api/provider/me/payout-methods", () => {
   it("adds a UPI method, verified immediately on the manual provider", async () => {
     const res = await asCreator(request(app).post(`${BASE}/payout-methods`)).send({
       type: "upi",
-      details: { vpa: "creator@okhdfcbank" },
+      vpa: "creator@okhdfcbank",
     });
     expect(res.status).toBe(200);
     expect(res.body.verified).toBe(true);
@@ -55,10 +55,22 @@ describe("POST /api/provider/me/payout-methods", () => {
     expect(res.body).not.toHaveProperty("detailsSealed");
   });
 
+  it("adds a bank_account method with the wire contract's flattened field shape", async () => {
+    const res = await asCreator(request(app).post(`${BASE}/payout-methods`)).send({
+      type: "bank_account",
+      accountHolderName: "A Creator",
+      ifsc: "HDFC0000123",
+      accountNumber: "000123456789",
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.verified).toBe(true);
+    expect(res.body.label).toBe("\u2022\u2022\u2022\u2022 6789");
+  });
+
   it("400s a malformed UPI id", async () => {
     const res = await asCreator(request(app).post(`${BASE}/payout-methods`)).send({
       type: "upi",
-      details: { vpa: "not-a-vpa" },
+      vpa: "not-a-vpa",
     });
     expect(res.status).toBe(400);
   });
@@ -66,7 +78,7 @@ describe("POST /api/provider/me/payout-methods", () => {
 
 describe("GET /api/provider/me/payout-methods", () => {
   it("lists methods newest first", async () => {
-    await asCreator(request(app).post(`${BASE}/payout-methods`)).send({ type: "upi", details: { vpa: "a@bank" } });
+    await asCreator(request(app).post(`${BASE}/payout-methods`)).send({ type: "upi", vpa: "a@bank" });
     const res = await asCreator(request(app).get(`${BASE}/payout-methods`));
     expect(res.status).toBe(200);
     expect(res.body.methods).toHaveLength(1);
@@ -77,7 +89,7 @@ describe("POST /api/provider/me/withdrawals", () => {
   const addMethod = async () => {
     const res = await asCreator(request(app).post(`${BASE}/payout-methods`)).send({
       type: "upi",
-      details: { vpa: "creator@okhdfcbank" },
+      vpa: "creator@okhdfcbank",
     });
     return res.body.id;
   };
@@ -125,7 +137,7 @@ describe("GET /api/provider/me/withdrawals", () => {
     await Wallet.updateOne({ userId: creator._id }, { $set: { balance: 1000 } });
     const methodRes = await asCreator(request(app).post(`${BASE}/payout-methods`)).send({
       type: "upi",
-      details: { vpa: "creator@okhdfcbank" },
+      vpa: "creator@okhdfcbank",
     });
     await asCreator(request(app).post(`${BASE}/withdrawals`)).send({ credits: 200, payoutMethodId: methodRes.body.id });
 
