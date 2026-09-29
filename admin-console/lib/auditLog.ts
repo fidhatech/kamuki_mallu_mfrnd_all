@@ -8,6 +8,11 @@ const ACTION_LABELS: Record<string, string> = {
   admin_override_creator: "Creator overridden",
   admin_razorpay_mode_change: "Payment mode switched",
   admin_topup_refund: "Top-up refunded",
+  admin_payout_send: "Payout sent",
+  admin_payout_reject: "Payout rejected",
+  admin_payout_reconcile: "Payout reconciled",
+  admin_payout_provider_change: "Payout provider switched",
+  admin_payout_policy_change: "Payout policy updated",
 };
 
 /** Falls back to a title-cased version of the raw action so a new action type introduced

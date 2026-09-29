@@ -18,6 +18,9 @@ import type {
   MediaView,
   PaymentGatewayMode,
   PaymentSettings,
+  PayoutPolicy,
+  PayoutProvider,
+  PayoutSettings,
   PlatformStats,
   Pricing,
   SessionUser,
@@ -26,6 +29,8 @@ import type {
   TopupOrder,
   TopupOrderStatus,
   UserSort,
+  WithdrawalRequest,
+  WithdrawalStatus,
 } from "./types";
 
 export interface ApiResult<T> {
@@ -371,4 +376,38 @@ export const api = {
 
   refundTopupOrder: (id: string) =>
     request<TopupOrder>(`/api/admin/topup/orders/${id}/refund`, { method: "POST" }),
+
+  /* ───────────── Admin: payouts (creator withdrawals) ───────────── */
+
+  payoutSettings: () => request<PayoutSettings>("/api/admin/payout-settings"),
+
+  setPayoutProvider: (provider: PayoutProvider) =>
+    request<{ provider: PayoutProvider }>("/api/admin/payout-settings", {
+      method: "PATCH",
+      body: JSON.stringify({ provider }),
+    }),
+
+  payoutPolicy: () => request<PayoutPolicy>("/api/admin/payout-policy"),
+
+  setPayoutPolicy: (policy: Partial<PayoutPolicy>) =>
+    request<PayoutPolicy>("/api/admin/payout-policy", { method: "PATCH", body: JSON.stringify(policy) }),
+
+  withdrawals: (p: { cursor?: Cursor; limit?: number; status?: WithdrawalStatus } = {}) =>
+    request<{ withdrawals: WithdrawalRequest[]; nextCursor: Cursor }>(
+      `/api/admin/withdrawals${qs({ cursor: p.cursor, limit: p.limit, status: p.status })}`,
+    ),
+
+  sendWithdrawal: (id: string) => request<WithdrawalRequest>(`/api/admin/withdrawals/${id}/send`, { method: "POST" }),
+
+  markPaidWithdrawal: (id: string) =>
+    request<WithdrawalRequest>(`/api/admin/withdrawals/${id}/mark-paid`, { method: "POST" }),
+
+  rejectWithdrawal: (id: string, reason: string) =>
+    request<WithdrawalRequest>(`/api/admin/withdrawals/${id}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+
+  reconcileWithdrawal: (id: string) =>
+    request<WithdrawalRequest>(`/api/admin/withdrawals/${id}/reconcile`, { method: "POST" }),
 };

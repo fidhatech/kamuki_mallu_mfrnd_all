@@ -10,6 +10,7 @@ import {
   UserRound,
   Image as ImageIcon,
   Wallet,
+  Banknote,
   KeyRound,
   ScrollText,
   LogOut,
@@ -54,6 +55,7 @@ const NAV = [
   { href: "/users", label: "Users", icon: UserRound },
   { href: "/content", label: "Content", icon: ImageIcon },
   { href: "/payments", label: "Payments", icon: Wallet },
+  { href: "/payouts", label: "Payouts", icon: Banknote },
   { href: "/bypass-numbers", label: "Bypass numbers", icon: KeyRound },
   { href: "/audit-log", label: "Audit log", icon: ScrollText },
 ];

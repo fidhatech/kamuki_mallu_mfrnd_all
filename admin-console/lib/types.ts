@@ -352,3 +352,37 @@ export interface TopupOrder {
   refundedAt: string | null;
   createdAt: string;
 }
+
+/* ---------- Payouts (creator withdrawals) ---------- */
+
+export type PayoutProvider = "manual" | "razorpayx";
+
+export interface PayoutSettings {
+  provider: PayoutProvider;
+  /** Which providers are actually usable — manual always is; razorpayx only once its env vars
+   * are set. The console disables switching into one that isn't in this list. */
+  availableProviders: PayoutProvider[];
+}
+
+export interface PayoutPolicy {
+  minimumCredits: number;
+  creditToMinor: number;
+  currency: string;
+  feeMinor: number;
+}
+
+export type WithdrawalStatus = "pending" | "processing" | "paid" | "rejected" | "failed" | "cancelled";
+
+export interface WithdrawalRequest {
+  id: string;
+  userId: string;
+  credits: number;
+  amountMinor: number;
+  currency: string;
+  provider: PayoutProvider;
+  status: WithdrawalStatus;
+  payoutMethodLabel: string;
+  rejectionReason: string | null;
+  requestedAt: string;
+  settledAt: string | null;
+}
