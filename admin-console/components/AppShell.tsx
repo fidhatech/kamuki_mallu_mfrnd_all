@@ -110,14 +110,14 @@ export function AppShell({
     <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen}>
       <Sidebar>
         <SidebarHeader>
-          <Link href="/" aria-label="Malli Frnd admin — dashboard" className="flex items-center gap-2.5 rounded-lg px-1.5 py-1">
+          <Link href="/" aria-label="Mallu Frnd admin — dashboard" className="flex items-center gap-2.5 rounded-lg px-1.5 py-1">
             {/* Two cut-outs of the same emblem: the silhouettes are ink on light and paper on
              * dark, since a black couple disappears into the dark sidebar. */}
             <Image src="/brand/mark-light.png" alt="" width={40} height={40} priority className="size-10 dark:hidden" />
             <Image src="/brand/mark-dark.png" alt="" width={40} height={40} priority className="hidden size-10 dark:block" />
             <span className="flex flex-col leading-none">
               <span className="font-heading text-lg font-semibold tracking-tight">
-                Malli <span className="text-brand">Frnd</span>
+                Mallu <span className="text-brand">Frnd</span>
               </span>
               <span className="mt-1 text-[0.625rem] font-medium tracking-[0.18em] text-muted-foreground uppercase">
                 Admin console

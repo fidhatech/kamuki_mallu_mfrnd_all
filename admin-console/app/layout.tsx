@@ -34,8 +34,8 @@ const plexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Malli Frnd Admin",
-  description: "Admin console for the Malli Frnd creator platform.",
+  title: "Mallu Frnd Admin",
+  description: "Admin console for the Mallu Frnd creator platform.",
 };
 
 export default function RootLayout({

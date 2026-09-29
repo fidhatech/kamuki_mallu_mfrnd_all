@@ -313,7 +313,7 @@ function CreatorsList() {
           <div>
             <h1 className="font-heading text-2xl font-semibold tracking-tight">Creators</h1>
             <p className="mt-1 max-w-prose text-sm text-muted-foreground">
-              Everyone who sells calls, chat and content on Malli Frnd. Creators are live from signup;
+              Everyone who sells calls, chat and content on Mallu Frnd. Creators are live from signup;
               suspend one to hide them and everything they&apos;ve posted.
             </p>
           </div>

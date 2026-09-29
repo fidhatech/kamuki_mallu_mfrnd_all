@@ -270,7 +270,7 @@ function PhonePreview({ title, body, sentKey }: { title: string; body: string; s
             >
               <div className="flex items-center gap-1.5 text-[0.6rem] text-[#141216]/60">
                 <Image src="/icon.svg" alt="" width={14} height={14} className="size-3.5 rounded-[4px]" />
-                <span className="flex-1">Malli Frnd</span>
+                <span className="flex-1">Mallu Frnd</span>
                 <span>now</span>
               </div>
               <p className="mt-1 truncate text-[0.75rem] font-semibold">{title || "Test notification"}</p>

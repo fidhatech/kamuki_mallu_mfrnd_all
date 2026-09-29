@@ -122,7 +122,7 @@ export function AuthGate({ onAuthed }: { onAuthed: (user: SessionUser) => void }
               <Image src="/brand/mark-light.png" alt="" width={168} height={168} priority className="size-40" />
             </div>
           </div>
-          <p className="mt-10 font-heading text-4xl font-semibold tracking-tight">Malli Frnd</p>
+          <p className="mt-10 font-heading text-4xl font-semibold tracking-tight">Mallu Frnd</p>
           <p className="mt-2 text-base text-white/75">Moderation, payouts and platform health.</p>
         </div>
       </aside>
@@ -133,13 +133,13 @@ export function AuthGate({ onAuthed }: { onAuthed: (user: SessionUser) => void }
             <div className="flex items-center gap-3 lg:hidden">
               <Image src="/brand/mark-light.png" alt="" width={48} height={48} className="size-12 dark:hidden" />
               <Image src="/brand/mark-dark.png" alt="" width={48} height={48} className="hidden size-12 dark:block" />
-              <span className="font-heading text-xl font-semibold tracking-tight">Malli Frnd</span>
+              <span className="font-heading text-xl font-semibold tracking-tight">Mallu Frnd</span>
             </div>
             <h1 className="mt-8 font-heading text-3xl font-semibold tracking-tight text-balance lg:mt-0">
               Sign in to the admin console
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              For the team running Malli Frnd. Creators and users sign in on the app with their phone number.
+              For the team running Mallu Frnd. Creators and users sign in on the app with their phone number.
             </p>
           </BlurFade>
 
