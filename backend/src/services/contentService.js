@@ -9,6 +9,7 @@ import { getViewUrl, requireUsableMedia } from "./storageService.js";
 import { AppError } from "../utils/AppError.js";
 import { paginate, parseLimit } from "../utils/cursor.js";
 import { requireObjectId } from "../utils/objectId.js";
+import { notifyNewContent } from "./pushService.js";
 
 const VISIBILITIES = ["public", "subscribers", "paid"];
 const UNLOCK_MODES = ["permanent", "timed"];
@@ -166,6 +167,9 @@ export const createContent = async (creatorId, body) => {
   });
 
   await recountContent(creatorId);
+
+  // Fan-out to every subscriber runs in the background; the creator's publish returns now.
+  notifyNewContent({ creatorId, contentId: content._id });
 
   // Live immediately — moderation is reactive, so there is no pending state to wait through.
   return serializeContent(content, { viewerId: creatorId, entitlement: { entitled: true, reason: null } });

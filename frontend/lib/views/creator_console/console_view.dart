@@ -97,7 +97,9 @@ class _ConsoleViewState extends State<ConsoleView> {
               const SizedBox(height: 16),
               _AvailabilityCard(console: _console, profile: profile),
               const SizedBox(height: 16),
-              if (_console.mustStayInForeground) const _ForegroundNotice(),
+              Obx(() => _console.mustStayInForeground
+                  ? const _ForegroundNotice()
+                  : const SizedBox.shrink()),
               const SizedBox(height: 8),
               _Tile(
                 icon: Icons.person_outline_rounded,
@@ -407,8 +409,10 @@ class _AvailabilityCard extends StatelessWidget {
   }
 }
 
-/// The honest warning. Push notifications are not built, and a socket dies
-/// when the OS suspends the app — so a backgrounded phone cannot ring.
+/// The honest warning, shown while this phone is not registered for push
+/// (no Firebase config in the build, or notifications denied). A socket dies
+/// when the OS suspends the app, so without push a backgrounded phone cannot
+/// ring.
 class _ForegroundNotice extends StatelessWidget {
   const _ForegroundNotice();
 
@@ -426,8 +430,9 @@ class _ForegroundNotice extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                'Keep this app open to receive calls. Incoming calls can\'t '
-                'ring a phone where the app is closed or in the background.',
+                'Keep this app open to receive calls. Notifications are off, '
+                'so a call can\'t ring this phone while the app is closed or '
+                'in the background.',
                 style: AppTextStyles.caption,
               ),
             ),

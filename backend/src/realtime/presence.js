@@ -4,8 +4,12 @@ export const markOnline = (userId, socketId) => {
   onlineUsers.set(userId.toString(), socketId);
 };
 
-export const markOffline = (userId) => {
-  onlineUsers.delete(userId.toString());
+// Only forget the user if `socketId` is still the one on record. A reconnect registers the new
+// socket before the old one's disconnect fires, and that late disconnect must not mark a
+// connected user offline. Called without a socketId it removes unconditionally.
+export const markOffline = (userId, socketId) => {
+  const id = userId.toString();
+  if (socketId === undefined || onlineUsers.get(id) === socketId) onlineUsers.delete(id);
 };
 
 export const isOnline = (userId) => onlineUsers.has(userId.toString());

@@ -8,7 +8,12 @@ import {
   ensureUserIndexes,
   ensureWalletTransactionIndexes,
   ensurePayoutIndexes,
+  ensurePushIndexes,
 } from "./config/indexes.js";
+import {
+  expireLapsedSubscriptions,
+  notifyExpiringSubscriptions,
+} from "./services/subscriptionService.js";
 import { migrateProviderPricing } from "./config/migrations.js";
 import appLogger from "./utils/appLogger.js";
 import { asciiLogger } from "./utils/asciiLogger.js";
@@ -52,6 +57,9 @@ const startServer = async () => {
     // pagination) from day one, per the same discipline the previous migration was added for.
     await ensurePayoutIndexes();
 
+    // The unique token index is what keeps device registration idempotent.
+    await ensurePushIndexes();
+
     // Phase 5 moved the creator's flat rates into pricing.*. Must run before anything reads
     // a profile, or a pre-Phase-5 creator's rates read back as 0 and their calls go free.
     await migrateProviderPricing();
@@ -76,6 +84,26 @@ const startServer = async () => {
         "SERVER"
       );
     }
+
+    // The only platform-wide periodic job: relabel lapsed subscriptions and push the
+    // expiring-soon warning. Hourly rather than daily so a 24h warning lands roughly 24h out,
+    // not anywhere from 0 to 24. Both halves are idempotent, so a restart re-running it is
+    // harmless. ponytail: in-process timer, runs on every instance — the claim in
+    // notifyExpiringSubscriptions keeps that correct; move to a real scheduler if jobs multiply.
+    const runSubscriptionSweep = async () => {
+      try {
+        await expireLapsedSubscriptions();
+        const notified = await notifyExpiringSubscriptions();
+        if (notified) appLogger.info(`Sent ${notified} subscription-expiring push(es)`, "SWEEP");
+      } catch (err) {
+        appLogger.error("Subscription sweep failed", "SWEEP", err);
+      }
+    };
+    runSubscriptionSweep();
+    setInterval(
+      runSubscriptionSweep,
+      Number(process.env.SUBSCRIPTION_SWEEP_INTERVAL_MS) || 60 * 60 * 1000
+    ).unref();
 
     httpServer.listen(PORT, () => {
       appLogger.info(`Server listening on http://localhost:${PORT}`, "SERVER");

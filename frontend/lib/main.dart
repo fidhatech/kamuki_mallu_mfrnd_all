@@ -4,11 +4,15 @@ import 'package:get/get.dart';
 
 import 'core/di/app_binding.dart';
 import 'core/constants/app_branding.dart';
+import 'core/notifications/push_service.dart';
 import 'core/theme/app_colors.dart';
 import 'views/splash/splash_view.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Before runApp: registers FCM's background handler, and reads which
+  // notification (if any) cold-started the app so the shell can open it.
+  await PushService.instance.init();
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(statusBarColor: Colors.transparent),
   );

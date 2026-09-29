@@ -24,6 +24,8 @@ const authAuditLogSchema = new mongoose.Schema(
         "admin_payout_reconcile",
         "admin_payout_provider_change",
         "admin_payout_policy_change",
+        "admin_test_push",
+        "admin_device_removed",
       ],
       required: true,
     },

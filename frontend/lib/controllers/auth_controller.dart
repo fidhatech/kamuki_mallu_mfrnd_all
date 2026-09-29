@@ -4,6 +4,7 @@ import '../core/network/api_client.dart';
 import '../core/network/api_exception.dart';
 import '../core/network/socket_service.dart';
 import '../core/notifications/call_notification_service.dart';
+import '../core/notifications/push_service.dart';
 import '../core/storage/auth_storage.dart';
 import '../core/storage/challenge_storage.dart';
 import '../data/models/otp_models.dart';
@@ -132,11 +133,16 @@ class AuthController extends GetxController {
     user.value = account;
     status.value = AuthStatus.authenticated;
     _connectRealtime(token);
+    // Not awaited: registering a push token must never hold up sign-in.
+    PushService.instance.register(_api, isCreator: account.isServiceProvider);
   }
 
   /// Tears everything session-shaped down: socket, token, cached user and any
   /// half-finished sign-in.
   Future<void> _clearSession() async {
+    // First, while the bearer token is still set: a phone that changes hands
+    // must stop receiving this account's notifications.
+    await PushService.instance.unregister();
     _socket.disconnect();
     _api.setAuthToken(null);
     user.value = null;

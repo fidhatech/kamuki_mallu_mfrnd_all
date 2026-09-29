@@ -22,6 +22,7 @@ Two apps consume this backend — a user app and a creator app. The backend for 
 | [chat.md](chat.md) | 1:1 chat: REST inbox and history, the `chat:*` socket protocol, per-minute billed sessions, optimistic sending and reconciliation, reconnect and backfill, expiring attachments. |
 | [media-uploads.md](media-uploads.md) | The one upload pipeline everything else uses: presigned direct-to-S3 PUT, confirm, view URLs, size and type limits, progress and retry, the 24-hour rule for chat media. |
 | [calling.md](calling.md) | Socket.IO signaling, presence, the call lifecycle, TURN/STUN credentials. **Updated in Phase 5** — calls now run the same access check as chat and content. |
+| [push-notifications.md](push-notifications.md) | FCM device registration, the eight data-only push types, how a backgrounded creator is rung and re-delivered the ring, deep links. |
 | [billing.md](billing.md) | Per-minute wallet debit/credit during a call, live billing pushes, force-end on insufficient balance. Chat is billed by the same machinery. |
 | [auth-and-wallet.md](auth-and-wallet.md) | Roles and RBAC, the wallet ledger, dev seeding. Its *auth flow* section is superseded by `auth-otp.md`, and its provider-rate section by `creator-profiles.md`. |
 

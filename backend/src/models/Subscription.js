@@ -22,12 +22,17 @@ const subscriptionSchema = new mongoose.Schema(
     expiresAt: { type: Date, required: true },
     autoRenew: { type: Boolean, default: false },
     cancelledAt: { type: Date },
+    // Set by the daily expiring-soon sweep so one period is announced once. Cleared on renewal,
+    // because the renewed period is a new one to warn about.
+    expiryNotifiedAt: { type: Date },
   },
   { timestamps: { createdAt: true, updatedAt: true } }
 );
 
 subscriptionSchema.index({ userId: 1, createdAt: -1 });
 subscriptionSchema.index({ creatorId: 1, createdAt: -1 });
+// The expiring-soon sweep: live rows ending inside the warning window, not yet announced.
+subscriptionSchema.index({ expiresAt: 1, status: 1 });
 
 // One ACTIVE subscription per pair, enforced by the database rather than by a read-then-write
 // race in the service. Partial, so the expired and cancelled history of the same pair is

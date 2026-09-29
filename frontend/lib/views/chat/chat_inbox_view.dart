@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../controllers/chat_inbox_controller.dart';
 import '../../controllers/home_shell_controller.dart';
+import '../../core/notifications/push_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/utils/after_build.dart';
@@ -108,7 +109,9 @@ class _ChatInboxViewState extends State<ChatInboxView>
                 ],
               ),
               const SizedBox(height: 8),
-              _PushWarning(),
+              Obx(() => PushService.instance.active.value
+                  ? const SizedBox.shrink()
+                  : _PushWarning()),
               const SizedBox(height: 12),
               if (_inbox.error.value != null && _inbox.threads.isEmpty)
                 ErrorStateView(
@@ -152,8 +155,8 @@ class _ChatInboxViewState extends State<ChatInboxView>
   }
 }
 
-/// Push notifications are not built, and a socket dies when the OS suspends
-/// the app. Saying so is better than a user concluding the product is broken
+/// Shown while this phone is not registered for push. A socket dies when the
+/// OS suspends the app. Saying so is better than a user concluding the product is broken
 /// when a message they were sent never arrived.
 class _PushWarning extends StatelessWidget {
   @override
@@ -170,8 +173,8 @@ class _PushWarning extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'Messages only arrive while the app is open. Keep it in the '
-                'foreground to stay reachable.',
+                'Notifications are off, so messages only arrive while the '
+                'app is open. Keep it in the foreground to stay reachable.',
                 style: AppTextStyles.caption,
               ),
             ),

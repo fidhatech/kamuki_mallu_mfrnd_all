@@ -5,6 +5,7 @@ import {
   getThreads,
   getThreadMessages,
   postThreadRead,
+  postThreadMessage,
   getChatSession,
 } from "../controllers/chat.controller.js";
 
@@ -145,6 +146,52 @@ router.get("/threads/:id/messages", getThreadMessages);
  *         description: No such thread, or the caller is not a participant.
  */
 router.post("/threads/:id/read", postThreadRead);
+
+/**
+ * @swagger
+ * /api/chat/threads/{id}/messages:
+ *   post:
+ *     summary: Send a message without a socket
+ *     description: >
+ *       What an inline reply typed into a notification calls. Same rules as
+ *       `chat:message:send` — the access check on every message, and a paid chat still needs a
+ *       live billed session (409 otherwise; a creator can always reply inside the session the
+ *       user is paying for). The peer receives it over their socket and by push as usual.
+ *       Idempotent on `clientMessageId`.
+ *     tags: [Chat]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [body]
+ *             properties:
+ *               body: { type: string }
+ *               clientMessageId: { type: string }
+ *     responses:
+ *       201:
+ *         description: "{ messageId, clientMessageId, createdAt, duplicate: false }"
+ *       200:
+ *         description: A retry of a message already sent — the original, with duplicate true.
+ *       400:
+ *         description: Empty or invalid message.
+ *       402:
+ *         description: Wallet can't cover a minute of this chat.
+ *       403:
+ *         description: Blocked, creator unavailable, or a subscription is required.
+ *       404:
+ *         description: No such thread, or the caller is not in it.
+ *       409:
+ *         description: Paid chat with no live session — open the app to start one.
+ */
+router.post("/threads/:id/messages", postThreadMessage);
 
 /**
  * @swagger

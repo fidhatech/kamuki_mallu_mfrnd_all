@@ -13,6 +13,8 @@ const ACTION_LABELS: Record<string, string> = {
   admin_payout_reconcile: "Payout reconciled",
   admin_payout_provider_change: "Payout provider switched",
   admin_payout_policy_change: "Payout policy updated",
+  admin_test_push: "Test notification sent",
+  admin_device_removed: "Push device removed",
 };
 
 /** Falls back to a title-cased version of the raw action so a new action type introduced

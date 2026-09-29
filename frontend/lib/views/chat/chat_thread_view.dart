@@ -11,6 +11,7 @@ import '../../controllers/wallet_controller.dart';
 import '../../core/media/mime_types.dart';
 import '../../core/media/upload_service.dart';
 import '../../core/network/socket_service.dart';
+import '../../core/notifications/push_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/widgets/app_snackbar.dart';
@@ -73,6 +74,9 @@ class _ChatThreadViewState extends State<ChatThreadView> {
       ),
       tag: widget.threadId,
     );
+    // Its messages are on screen now: no notification for them, and any
+    // already in the tray goes away.
+    PushService.instance.threadOpened(widget.threadId);
 
     _scroll.addListener(() {
       // The transcript is descending on the wire, so "older" is up.
@@ -92,6 +96,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
 
   @override
   void dispose() {
+    PushService.instance.threadClosed(widget.threadId);
     _scroll.dispose();
     Get.delete<ChatThreadController>(tag: widget.threadId);
     super.dispose();

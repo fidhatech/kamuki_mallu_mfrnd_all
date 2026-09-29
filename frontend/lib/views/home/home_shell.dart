@@ -7,6 +7,7 @@ import '../../controllers/home_shell_controller.dart';
 import '../../controllers/my_content_controller.dart';
 import '../../controllers/provider_console_controller.dart';
 import '../../core/media/upload_service.dart';
+import '../../core/notifications/push_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/repositories/content_repository.dart';
 import '../chat/chat_inbox_view.dart';
@@ -74,6 +75,11 @@ class _HomeShellState extends State<HomeShell> {
         ),
       );
     }
+
+    // A notification tapped while signed out or before the shell existed
+    // (including the one that cold-started the app) opens once we're up.
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => PushService.instance.consumePendingOpen());
   }
 
   @override

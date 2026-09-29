@@ -311,7 +311,18 @@ store-billed product because the platforms will insist on it.
 
 ---
 
-## Gap 9 — Push notifications ⛔ blocking
+## Gap 9 — Push notifications ✅ resolved (Android; iOS VoIP push deferred)
+
+**Now:** `POST /api/devices`, `DELETE /api/devices/{token}` and eight data-only
+push types exist — see `implementation-guide/push-notifications.md`. A creator
+with no live socket but a registered device is rung by push, and the ring is
+re-delivered over the socket when the app connects. The client registers on
+sign-in/start/token refresh, unregisters on sign-out, and draws every push via
+`CallNotificationService`; the "keep the app open" warnings now show only while
+`PushService.instance.active` is false. Needs `android/app/google-services.json`
+in the build and `FIREBASE_*` on the server to actually deliver.
+
+### Original gap (kept for history)
 
 **Asked for:** implicitly, by "creators can receive one-to-one calls".
 

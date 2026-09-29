@@ -23,6 +23,11 @@ import type {
   PayoutSettings,
   PlatformStats,
   Pricing,
+  PushDevice,
+  PushLogEntry,
+  PushStatus,
+  PushTestResult,
+  PushType,
   SessionUser,
   SubscriberSort,
   SubscribersResponse,
@@ -410,4 +415,22 @@ export const api = {
 
   reconcileWithdrawal: (id: string) =>
     request<WithdrawalRequest>(`/api/admin/withdrawals/${id}/reconcile`, { method: "POST" }),
+
+  /* ───────────── Admin: push notifications ───────────── */
+
+  pushStatus: () => request<PushStatus>("/api/admin/push/status"),
+
+  pushLog: (p: { cursor?: Cursor; limit?: number; type?: PushType; userId?: string } = {}) =>
+    request<{ entries: PushLogEntry[]; nextCursor: Cursor }>(
+      `/api/admin/push/log${qs({ cursor: p.cursor, limit: p.limit, type: p.type, userId: p.userId })}`,
+    ),
+
+  sendTestPush: (body: { userId: string; title?: string; body?: string }) =>
+    request<PushTestResult>("/api/admin/push/test", { method: "POST", body: JSON.stringify(body) }),
+
+  userDevices: (userId: string) =>
+    request<{ devices: PushDevice[] }>(`/api/admin/users/${userId}/devices`),
+
+  removeDevice: (deviceId: string) =>
+    request<void>(`/api/admin/devices/${deviceId}`, { method: "DELETE" }),
 };

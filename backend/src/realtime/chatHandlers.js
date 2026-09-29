@@ -22,6 +22,7 @@ import {
 } from "../services/chatService.js";
 import { canAccess } from "../services/accessService.js";
 import { startBilling, stopBilling } from "../services/sessionBillingService.js";
+import { notifyChatMessage } from "../services/pushService.js";
 import { AppError } from "../utils/AppError.js";
 import appLogger from "../utils/appLogger.js";
 
@@ -97,6 +98,77 @@ const touchSession = (io, sessionId) => {
       );
     }, idleTimeoutMs())
   );
+};
+
+/** A refusal with a socket error code, which the REST route maps to an HTTP status. */
+export class ChatSendError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/**
+ * The one send path — the `chat:message:send` socket event and
+ * `POST /api/chat/threads/:id/messages` (a reply typed into a notification, with no socket)
+ * both come through here, so neither can skip the access check or the paid-session rule.
+ * `senderSocket`, when given, gets the sender's copy of the broadcast; without one the sender's
+ * live socket (if any) does. `onPersisted` runs between persisting and broadcasting — the
+ * socket path acks there, because the client reconciles its optimistic row on the ack and
+ * must see it before the broadcast copy.
+ */
+export const sendMessage = async (io, accountId, payload = {}, { senderSocket, onPersisted } = {}) => {
+  const { threadId, type = "text", body, mediaId, clientMessageId } = payload;
+  if (!threadId) throw new ChatSendError("invalid_payload", "threadId is required");
+
+  const { thread, role } = await requireThread(accountId, threadId);
+  const creatorId = thread.creatorId.toString();
+  const userId = thread.userId.toString();
+
+  // Checked on EVERY message, not just at session start: a block, a lapsed
+  // subscription, or an empty wallet must stop the next message, not the next session.
+  const verdict = await canAccess({ userId, creatorId, feature: "chat" });
+  if (!verdict.allowed) throw new ChatSendError(verdict.reason, ACCESS_MESSAGES[verdict.reason]);
+
+  // A paid chat needs a live billed session. Without this, a user could hold an entire
+  // conversation between sessions and never be charged.
+  let sessionId = getSessionIdForThread(thread._id);
+  if (verdict.rate > 0 && !sessionId) {
+    // The creator may always reply inside a session the user is paying for, but neither
+    // side may talk without one.
+    const active = await findActiveSession(thread._id);
+    if (!active) {
+      throw new ChatSendError("session_inactive", "start a chat session before sending messages");
+    }
+    sessionId = active._id.toString();
+  }
+
+  const { message, duplicate } = await persistMessage({
+    threadId: thread._id,
+    senderId: accountId,
+    type,
+    body,
+    mediaId,
+    sessionId: sessionId || undefined,
+    clientMessageId,
+  });
+  onPersisted?.(message, duplicate);
+  if (duplicate) return { message, duplicate };
+
+  // Persist first, broadcast second: a message the sender has seen is a message that exists.
+  const peerId = role === "user" ? creatorId : userId;
+  if (io) {
+    const serializedForSender = await serializeMessage(message, accountId);
+    const serializedForPeer = await serializeMessage(message, peerId);
+    if (senderSocket) senderSocket.emit("chat:message:new", serializedForSender);
+    else io.to(getSocketId(accountId)).emit("chat:message:new", serializedForSender);
+    io.to(getSocketId(peerId)).emit("chat:message:new", serializedForPeer);
+  }
+  // Pushed regardless of the peer's socket; the app drops it if that thread is on screen.
+  notifyChatMessage({ recipientId: peerId, senderId: accountId, threadId: thread._id, message });
+
+  if (sessionId && io) touchSession(io, sessionId);
+  return { message, duplicate };
 };
 
 export const registerChatHandlers = (io, socket) => {
@@ -198,71 +270,21 @@ export const registerChatHandlers = (io, socket) => {
   });
 
   socket.on("chat:message:send", async (payload = {}) => {
-    const { threadId, type = "text", body, mediaId, clientMessageId } = payload;
-
     try {
-      if (!threadId) return emitError(socket, "invalid_payload", "threadId is required");
-
-      const { thread, role } = await requireThread(accountId, threadId);
-      const creatorId = thread.creatorId.toString();
-      const userId = thread.userId.toString();
-
-      // Checked on EVERY message, not just at session start: a block, a lapsed
-      // subscription, or an empty wallet must stop the next message, not the next session.
-      const verdict = await canAccess({ userId, creatorId, feature: "chat" });
-      if (!verdict.allowed) {
-        return emitError(socket, verdict.reason, ACCESS_MESSAGES[verdict.reason]);
-      }
-
-      // A paid chat needs a live billed session. Without this, a user could hold an entire
-      // conversation between sessions and never be charged.
-      let sessionId = getSessionIdForThread(thread._id);
-      if (verdict.rate > 0 && !sessionId) {
-        // The creator may always reply inside a session the user is paying for, but neither
-        // side may talk without one.
-        const active = await findActiveSession(thread._id);
-        if (!active) {
-          return emitError(
-            socket,
-            "session_inactive",
-            "start a chat session before sending messages"
-          );
-        }
-        sessionId = active._id.toString();
-      }
-
-      const { message, duplicate } = await persistMessage({
-        threadId: thread._id,
-        senderId: accountId,
-        type,
-        body,
-        mediaId,
-        sessionId: sessionId || undefined,
-        clientMessageId,
+      await sendMessage(io, accountId, payload, {
+        senderSocket: socket,
+        // The ack carries the server id and timestamp so the client can reconcile the
+        // optimistic row it already drew. A duplicate acks the ORIGINAL message.
+        onPersisted: (message, duplicate) =>
+          socket.emit("chat:message:ack", {
+            clientMessageId: payload.clientMessageId ?? null,
+            messageId: message._id.toString(),
+            createdAt: message.createdAt,
+            duplicate,
+          }),
       });
-
-      // The ack carries the server id and timestamp so the client can reconcile the
-      // optimistic row it already drew. A duplicate acks the ORIGINAL message.
-      socket.emit("chat:message:ack", {
-        clientMessageId: clientMessageId ?? null,
-        messageId: message._id.toString(),
-        createdAt: message.createdAt,
-        duplicate,
-      });
-
-      if (duplicate) return;
-
-      // Persist first, broadcast second: a message the sender has seen is a message that
-      // exists.
-      const peerId = role === "user" ? creatorId : userId;
-      const serializedForSender = await serializeMessage(message, accountId);
-      const serializedForPeer = await serializeMessage(message, peerId);
-
-      socket.emit("chat:message:new", serializedForSender);
-      io.to(getSocketId(peerId)).emit("chat:message:new", serializedForPeer);
-
-      if (sessionId) touchSession(io, sessionId);
     } catch (err) {
+      if (err instanceof ChatSendError) return emitError(socket, err.code, err.message);
       if (err instanceof AppError) {
         const code =
           err.status === 404 ? "not_found" : err.status === 403 ? "forbidden" : "invalid_payload";
@@ -309,6 +331,8 @@ export const registerChatHandlers = (io, socket) => {
   });
 
   socket.on("disconnect", async () => {
+    // A stale socket dropping after the same account has reconnected ends nothing.
+    if (getSocketId(accountId) && getSocketId(accountId) !== socket.id) return;
     // A dropped socket ends any session this account was paying for or being paid for.
     // Leaving it running would bill a user whose phone just lost signal.
     for (const { sessionId } of findSessionsForUser(accountId)) {

@@ -9,6 +9,7 @@ import { getProvider } from "./payout/providers/index.js";
 import { AppError } from "../utils/AppError.js";
 import { paginate, parseLimit } from "../utils/cursor.js";
 import appLogger from "../utils/appLogger.js";
+import { notifyWithdrawalUpdate } from "./pushService.js";
 
 const requirePolicy = async () =>
   PayoutPolicy.findOneAndUpdate(
@@ -179,6 +180,7 @@ export const markManualPaid = async (requestId, _adminId) => {
     { returnDocument: "after" }
   );
   if (!updated) throw new AppError(409, "request was already settled");
+  notifyWithdrawalUpdate(updated);
   return serialize(updated);
 };
 
@@ -207,6 +209,7 @@ export const reject = async (requestId, _adminId, reason) => {
   } finally {
     await session.endSession();
   }
+  notifyWithdrawalUpdate(updated);
   return serialize(updated);
 };
 
@@ -232,6 +235,7 @@ export const applyTerminalOutcome = async (requestId, { status, providerPayoutId
       update,
       { returnDocument: "after" }
     );
+    if (claimed) notifyWithdrawalUpdate(claimed);
     return { credited: false, request: claimed ? serialize(claimed) : null };
   }
 
@@ -256,6 +260,9 @@ export const applyTerminalOutcome = async (requestId, { status, providerPayoutId
     appLogger.info(`Ignored duplicate terminal outcome for withdrawal ${requestId}`, "PAYOUT");
     return { credited: false, request: null };
   }
+  // After the commit and not awaited — the only-once transition above is what makes this fire
+  // exactly once per request, even under a replayed webhook.
+  notifyWithdrawalUpdate(claimed);
   return { credited: true, request: serialize(claimed) };
 };
 

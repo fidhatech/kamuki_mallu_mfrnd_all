@@ -39,6 +39,8 @@ class ApiConstants {
   static const String turnCredentials = '/api/turn-credentials';
   static const String calls = '/api/calls';
   static String call(String id) => '/api/calls/$id';
+  // Decline without a socket — the Decline button on an incoming-call notification.
+  static String callReject(String id) => '/api/calls/$id/reject';
 
   // ── Discovery / creator profiles ────────────────────────────────────
   static const String creators = '/api/creators';
@@ -85,6 +87,12 @@ class ApiConstants {
   // ── Blocking ────────────────────────────────────────────────────────
   static const String blocks = '/api/blocks';
   static String unblock(String id) => '/api/blocks/$id';
+
+  // ── Push devices ────────────────────────────────────────────────────
+  static const String devices = '/api/devices';
+  // FCM tokens carry ':' and can carry '/', so the path segment is encoded.
+  static String device(String token) =>
+      '/api/devices/${Uri.encodeComponent(token)}';
 
   // ── Withdrawals (PROPOSED — not implemented server-side yet) ────────
   // Guarded by AppConfig.withdrawalsEnabled. See BACKEND_REQUIREMENTS.md.

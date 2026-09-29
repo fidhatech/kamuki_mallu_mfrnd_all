@@ -5,8 +5,10 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:get/get.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../core/config/app_config.dart';
 import '../core/network/socket_service.dart';
 import '../core/notifications/call_notification_service.dart';
+import '../core/notifications/push_service.dart';
 import '../core/webrtc/webrtc_service.dart';
 import '../data/repositories/call_repository.dart';
 import '../views/call/call_view.dart';
@@ -302,12 +304,26 @@ class CallController extends GetxController {
     ratePerMinute.value = providerRateResolver?.call(callType.value) ?? 0;
     phase.value = CallPhase.incoming;
 
+    // Answered from the notification before this ring arrived: skip the
+    // ringing screen and pick straight up.
+    if (_callId != null && PushService.instance.takeAnswer(_callId!)) {
+      _openCallView();
+      acceptCall();
+      return;
+    }
+
     CallNotificationService.instance.showIncoming(
       callerName: peerName.value,
       isVideo: isVideo,
+      callId: _callId,
+      timeout: AppConfig.ringTimeout,
     );
     _openCallView();
   }
+
+  /// Whether [callId] is the call ringing on screen right now.
+  bool isRingingFor(String callId) =>
+      phase.value == CallPhase.incoming && _callId == callId;
 
   /// Provider accepts the incoming call.
   Future<void> acceptCall() async {

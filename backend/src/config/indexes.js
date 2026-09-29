@@ -61,3 +61,10 @@ export const ensurePayoutIndexes = async () => {
   await mongoose.model("PayoutSetting").syncIndexes();
   await mongoose.model("PayoutPolicy").syncIndexes();
 };
+
+// Push devices and the push send log. The Device unique-token index is what makes
+// POST /api/devices idempotent, so it must exist before the first registration, not lazily.
+export const ensurePushIndexes = async () => {
+  await mongoose.model("Device").syncIndexes();
+  await mongoose.model("PushLog").syncIndexes();
+};

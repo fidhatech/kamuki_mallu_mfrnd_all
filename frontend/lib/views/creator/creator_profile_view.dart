@@ -226,8 +226,10 @@ class _CreatorProfileViewState extends State<CreatorProfileView>
           if (!profile.online && profile.availability.acceptingCalls) ...[
             const SizedBox(height: 6),
             Text(
-              '${profile.displayName} is offline — a call won\'t connect until '
-              'they open the app.',
+              // A creator with the app closed is rung by push notification
+              // (Gap 9); one who can't be reached answers provider_offline.
+              '${profile.displayName} isn\'t in the app right now — calling '
+              'rings their phone, so it may take a moment to connect.',
               style: AppTextStyles.caption,
             ),
           ],

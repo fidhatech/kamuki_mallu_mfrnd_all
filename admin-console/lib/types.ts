@@ -386,3 +386,59 @@ export interface WithdrawalRequest {
   requestedAt: string;
   settledAt: string | null;
 }
+
+/* ---------- Admin: push notifications ---------- */
+
+export type PushType =
+  | "call"
+  | "call_ended"
+  | "chat_message"
+  | "new_subscriber"
+  | "subscription_expiring"
+  | "withdrawal_update"
+  | "new_content"
+  | "test";
+
+export type PushOutcome = "sent" | "no_devices" | "unconfigured" | "error";
+
+export interface PushStatus {
+  configured: boolean;
+  provider: string;
+  projectId: string | null;
+  devices: { total: number; usersWithDevices: number; byPlatform: Record<string, number> };
+  last7Days: {
+    byOutcome: Partial<Record<PushOutcome, { sends: number; delivered: number; failed: number; pruned: number }>>;
+    byType: { type: PushType; sends: number; delivered: number }[];
+  };
+}
+
+export interface PushLogEntry {
+  id: string;
+  type: PushType;
+  outcome: PushOutcome;
+  user: { id: string; name: string; phone: string | null; role: string } | null;
+  recipientCount: number;
+  tokenCount: number;
+  successCount: number;
+  failureCount: number;
+  prunedCount: number;
+  error: string | null;
+  createdAt: string;
+}
+
+export interface PushDevice {
+  id: string;
+  userId: string;
+  platform: "android" | "ios";
+  tokenPreview: string;
+  lastSeenAt: string;
+  createdAt: string;
+}
+
+export interface PushTestResult {
+  outcome: PushOutcome;
+  tokenCount: number;
+  successCount?: number;
+  failureCount?: number;
+  prunedCount?: number;
+}

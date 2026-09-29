@@ -69,6 +69,12 @@ dependencies:
   # hardcoded — so a test/live switch in the admin console needs no app rebuild.
   razorpay_flutter: ^1.4.6
 
+  # Push notifications (FCM). Every push is data-only and drawn by
+  # flutter_local_notifications above. Needs android/app/google-services.json;
+  # without it Firebase init fails, is caught, and push simply stays off.
+  firebase_core: ^4.15.0
+  firebase_messaging: ^16.7.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

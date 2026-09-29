@@ -12,6 +12,7 @@ import {
 } from "./callRegistry.js";
 import { canAccess } from "../services/accessService.js";
 import { startBilling, stopBilling } from "../services/sessionBillingService.js";
+import { canWake, notifyIncomingCall, notifyCallEnded } from "../services/pushService.js";
 
 const RING_TIMEOUT_MS = Number(process.env.RING_TIMEOUT_MS) || 30_000;
 
@@ -26,13 +27,50 @@ const emitError = (socket, code, message) => {
   socket.emit("call:error", { code, message });
 };
 
+/**
+ * A ringing call just stopped ringing (answered, declined, missed, cancelled). Tell every
+ * device the ring was pushed to, so a phone that never came to the foreground stops showing a
+ * full-screen incoming call for a call that no longer exists.
+ */
+const clearRing = (callId, entry, reason) => {
+  if (entry?.status === "ringing") {
+    notifyCallEnded({ callId, providerId: entry.providerId, reason });
+  }
+};
+
+const ringPayload = (callId, entry) => ({
+  callId,
+  callerId: entry.callerId,
+  callerName: entry.callerName,
+  callType: entry.callType,
+});
+
 const endCall = async (io, callId, entry, reason) => {
+  clearRing(callId, entry, reason);
   clearTimeout(entry.timeoutHandle);
   stopBilling(callId);
   await Call.findByIdAndUpdate(callId, { status: "ended", endReason: reason, endedAt: new Date() });
   io.to(getSocketId(entry.callerId)).emit("call:ended", { callId, reason });
   io.to(getSocketId(entry.providerId)).emit("call:ended", { callId, reason });
   removeCall(callId);
+};
+
+/**
+ * The creator declines a ringing call. Shared by the `call:reject` socket event and
+ * `POST /api/calls/:id/reject` — the Decline button on an incoming-call notification, which
+ * runs with no socket at all. Returns false if there is no such ringing call for this creator.
+ */
+export const rejectCall = async (io, callId, providerId) => {
+  const entry = getCall(callId);
+  if (!entry || entry.providerId !== String(providerId) || entry.status !== "ringing") {
+    return false;
+  }
+  clearRing(callId, entry, "rejected");
+  clearTimeout(entry.timeoutHandle);
+  removeCall(callId);
+  await Call.findByIdAndUpdate(callId, { status: "rejected" });
+  io?.to(getSocketId(entry.callerId)).emit("call:rejected", { callId });
+  return true;
 };
 
 export const registerCallHandlers = (io, socket) => {
@@ -51,7 +89,10 @@ export const registerCallHandlers = (io, socket) => {
       return emitError(socket, "not_found", "provider not found");
     }
 
-    if (!isOnline(providerId)) {
+    // A creator whose app is backgrounded has no live socket, but can still be woken by a
+    // push — that is the whole point of registering a device. Only a creator reachable by
+    // neither is offline.
+    if (!isOnline(providerId) && !(await canWake(providerId))) {
       return emitError(socket, "provider_offline", "provider is not online");
     }
 
@@ -80,18 +121,18 @@ export const registerCallHandlers = (io, socket) => {
     });
     const callId = call._id.toString();
 
-    registerCall(callId, { callerId: userId, providerId });
+    const callerName = caller ? caller.name : "Unknown";
+    registerCall(callId, { callerId: userId, providerId, callerName, callType });
 
-    io.to(getSocketId(providerId)).emit("call:ring", {
-      callId,
-      callerId: userId,
-      callerName: caller ? caller.name : "Unknown",
-      callType,
-    });
+    io.to(getSocketId(providerId)).emit("call:ring", ringPayload(callId, getCall(callId)));
+    // Always pushed, even to an online creator: "online" can be a backgrounded socket the OS
+    // is about to kill. The app ignores a call push while it is in the foreground.
+    notifyIncomingCall({ callId, providerId, callerId: userId, callerName, callType });
 
     const timeoutHandle = setTimeout(async () => {
       const entry = getCall(callId);
       if (!entry || entry.status !== "ringing") return;
+      clearRing(callId, entry, "missed");
       await Call.findByIdAndUpdate(callId, { status: "missed" });
       io.to(getSocketId(entry.callerId)).emit("call:missed", { callId });
       removeCall(callId);
@@ -107,6 +148,7 @@ export const registerCallHandlers = (io, socket) => {
       return emitError(socket, "forbidden", "not the provider for this call");
     }
 
+    clearRing(callId, entry, "answered");
     clearTimeout(entry.timeoutHandle);
     setStatus(callId, "ongoing");
     const call = await Call.findByIdAndUpdate(
@@ -143,15 +185,9 @@ export const registerCallHandlers = (io, socket) => {
   });
 
   socket.on("call:reject", async ({ callId }) => {
-    const entry = getCall(callId);
-    if (!entry || entry.providerId !== userId) {
+    if (!(await rejectCall(io, callId, userId))) {
       return emitError(socket, "forbidden", "not the provider for this call");
     }
-
-    clearTimeout(entry.timeoutHandle);
-    await Call.findByIdAndUpdate(callId, { status: "rejected" });
-    io.to(getSocketId(entry.callerId)).emit("call:rejected", { callId });
-    removeCall(callId);
   });
 
   const relay = (eventName) => async ({ callId, payload }) => {
@@ -183,14 +219,23 @@ export const registerCallHandlers = (io, socket) => {
   });
 
   socket.on("disconnect", async () => {
+    // A phone woken by a push opens a NEW socket while the old, backgrounded one is still
+    // waiting out its ping timeout. When that stale socket finally drops, it must not tear
+    // down the call the new socket is in.
+    if (getSocketId(userId) && getSocketId(userId) !== socket.id) return;
+
     const found = findCallByUser(userId);
     if (!found) return;
 
     const { callId, entry } = found;
 
     if (entry.status === "ringing") {
-      clearTimeout(entry.timeoutHandle);
       const isCaller = entry.callerId === userId;
+      // The OS killing a backgrounded creator's socket mid-ring is not a decline: the push is
+      // still ringing their phone, so let the ring timeout decide instead.
+      if (!isCaller && (await canWake(userId))) return;
+      clearRing(callId, entry, isCaller ? "cancelled" : "missed");
+      clearTimeout(entry.timeoutHandle);
       const otherUserId = isCaller ? entry.providerId : entry.callerId;
       await Call.findByIdAndUpdate(callId, { status: isCaller ? "cancelled" : "missed" });
       io.to(getSocketId(otherUserId)).emit(isCaller ? "call:cancelled" : "call:missed", { callId });
@@ -199,4 +244,11 @@ export const registerCallHandlers = (io, socket) => {
       await endCall(io, callId, entry, "ended_by_participant");
     }
   });
+
+  // A creator who just opened the app — typically by tapping the incoming-call push — gets the
+  // ring over the socket like any foreground ring, so the app has one incoming-call path.
+  const pending = findCallByUser(userId);
+  if (pending && pending.entry.providerId === userId && pending.entry.status === "ringing") {
+    socket.emit("call:ring", ringPayload(pending.callId, pending.entry));
+  }
 };

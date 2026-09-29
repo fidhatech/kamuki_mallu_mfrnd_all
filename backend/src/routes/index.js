@@ -15,6 +15,8 @@ import creatorsRouter from "./creators.route.js";
 import blockRouter from "./block.route.js";
 import chatRouter from "./chat.route.js";
 import callsRouter from "./calls.route.js";
+import deviceRouter from "./device.route.js";
+import adminPushRouter from "./adminPush.route.js";
 
 const router = express.Router();
 
@@ -26,6 +28,7 @@ router.use("/turn-credentials", turnRouter);
 router.use("/wallet", walletRouter);
 router.use("/admin", adminRouter);
 router.use("/admin", adminPayoutsRouter);
+router.use("/admin", adminPushRouter);
 router.use("/webhooks", webhooksRouter);
 router.use("/media", mediaRouter);
 router.use("/subscriptions", subscriptionRouter);
@@ -34,5 +37,6 @@ router.use("/creators", creatorsRouter);
 router.use("/blocks", blockRouter);
 router.use("/chat", chatRouter);
 router.use("/calls", callsRouter);
+router.use("/devices", deviceRouter);
 
 export default router;

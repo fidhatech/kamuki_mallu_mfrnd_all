@@ -1,9 +1,12 @@
 const activeCalls = new Map();
 
-export const registerCall = (callId, { callerId, providerId }) => {
+export const registerCall = (callId, { callerId, providerId, callerName, callType }) => {
   activeCalls.set(callId, {
     callerId: callerId.toString(),
     providerId: providerId.toString(),
+    // Kept so a ring can be re-delivered to a creator whose app connects mid-ring.
+    callerName,
+    callType,
     status: "ringing",
     timeoutHandle: null,
   });

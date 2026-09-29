@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:get/get.dart';
 
 import '../core/config/app_config.dart';
+import '../core/notifications/push_service.dart';
 import '../core/media/upload_service.dart';
 import '../core/network/api_exception.dart';
 import '../data/models/creator_model.dart';
@@ -80,7 +81,7 @@ class ProviderConsoleController extends GetxController {
   /// The honest warning the console owes a creator: with push notifications
   /// unbuilt, a backgrounded app is a dead socket and an incoming call cannot
   /// ring the phone. Nothing the app does works around that.
-  bool get mustStayInForeground => !AppConfig.pushNotificationsEnabled;
+  bool get mustStayInForeground => !PushService.instance.active.value;
 
   // The first fetch belongs in onReady, not onInit: onInit runs synchronously
   // inside the build phase, and the `loading = true` below it would mark a

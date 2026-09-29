@@ -78,3 +78,11 @@ flutter {
 dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
 }
+
+// Push notifications. The google-services plugin FAILS the build when google-services.json is
+// missing, so it is applied only once that file is dropped into android/app/. Until then the app
+// builds and runs normally; Firebase.initializeApp() fails at startup, is caught, and push stays
+// off (the "keep the app open" notices stay up) — see core/notifications/push_service.dart.
+if (file("google-services.json").exists()) {
+    apply plugin: "com.google.gms.google-services"
+}

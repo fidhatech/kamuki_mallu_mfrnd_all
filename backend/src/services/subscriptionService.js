@@ -11,6 +11,7 @@ import { assertAccess, findActiveSubscription } from "./accessService.js";
 import { AppError } from "../utils/AppError.js";
 import { paginate, parseLimit } from "../utils/cursor.js";
 import { requireObjectId } from "../utils/objectId.js";
+import { notifyNewSubscriber, notifySubscriptionExpiring } from "./pushService.js";
 
 const periodDays = () => Number(process.env.SUBSCRIPTION_PERIOD_DAYS) || 7;
 const periodMs = () => periodDays() * 86_400_000;
@@ -163,6 +164,10 @@ export const subscribe = async (userId, { creatorId }) => {
     await session.endSession();
   }
 
+  // After the commit, never inside it, and not awaited: a push must not hold up or fail a
+  // purchase that already happened.
+  notifyNewSubscriber({ creatorId, userId, subscriptionId: subscription._id });
+
   return withCreator(subscription);
 };
 
@@ -258,7 +263,7 @@ export const renewSubscription = async (userId, subscriptionId) => {
           status: "active",
           priceCredits,
           expiresAt,
-          $unset: { cancelledAt: "" },
+          $unset: { cancelledAt: "", expiryNotifiedAt: "" },
         },
         { session }
       );
@@ -468,4 +473,42 @@ export const expireLapsedSubscriptions = async () => {
     { status: "expired" }
   );
   return result.modifiedCount;
+};
+
+const expiryWarningMs = () =>
+  (Number(process.env.SUBSCRIPTION_EXPIRY_WARNING_HOURS) || 24) * 60 * 60 * 1000;
+
+/**
+ * Warn every subscriber whose period ends inside the warning window — cancelled rows too,
+ * since they still run to expiry. Nothing auto-renews yet (`autoRenew` is stored, never acted
+ * on), so every live row is one that will lapse. Each row is claimed with a conditional update before its push goes out, so two sweeps (a
+ * restart, two instances) can never announce the same period twice.
+ */
+export const notifyExpiringSubscriptions = async () => {
+  const now = new Date();
+  const candidates = await Subscription.find({
+    status: { $in: ["active", "cancelled"] },
+    expiresAt: { $gt: now, $lte: new Date(now.getTime() + expiryWarningMs()) },
+    expiryNotifiedAt: { $exists: false },
+  })
+    .select("_id")
+    .lean();
+
+  let notified = 0;
+  for (const { _id } of candidates) {
+    const claimed = await Subscription.findOneAndUpdate(
+      { _id, expiryNotifiedAt: { $exists: false } },
+      { expiryNotifiedAt: now },
+      { returnDocument: "after" }
+    );
+    if (!claimed) continue;
+    notified += 1;
+    notifySubscriptionExpiring({
+      userId: claimed.userId,
+      creatorId: claimed.creatorId,
+      subscriptionId: claimed._id,
+      expiresAt: claimed.expiresAt,
+    });
+  }
+  return notified;
 };

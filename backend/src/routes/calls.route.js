@@ -1,6 +1,6 @@
 import express from "express";
 import { requireAuth } from "../middlewares/auth.js";
-import { getCalls, getCallDetail } from "../controllers/calls.controller.js";
+import { getCalls, getCallDetail, postRejectCall } from "../controllers/calls.controller.js";
 
 const router = express.Router();
 
@@ -61,5 +61,32 @@ router.get("/", getCalls);
  *         description: No such call, or the caller was not a participant.
  */
 router.get("/:id", getCallDetail);
+
+/**
+ * @swagger
+ * /api/calls/{id}/reject:
+ *   post:
+ *     summary: Decline a ringing call without a socket
+ *     description: >
+ *       What the Decline button on an incoming-call notification calls — the app may not be
+ *       running, so there is no socket to send `call:reject` on. Same effect: the caller gets
+ *       `call:rejected`, the call is recorded as rejected, and every other device of the
+ *       creator stops ringing.
+ *     tags: [Calls]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       204:
+ *         description: Declined.
+ *       401:
+ *         description: Missing or invalid token.
+ *       404:
+ *         description: No call with that id is ringing for the caller (already answered, missed, cancelled, or not theirs).
+ */
+router.post("/:id/reject", postRejectCall);
 
 export default router;
