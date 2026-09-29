@@ -66,7 +66,18 @@ export const createRequest = async (userId, { credits, payoutMethodId }) => {
   let created;
   try {
     await session.withTransaction(async () => {
-      await applyTransaction(userId, "withdrawal_debit", -credits, requestId.toString(), session);
+      try {
+        await applyTransaction(userId, "withdrawal_debit", -credits, requestId.toString(), session);
+      } catch (err) {
+        // applyTransaction's generic "insufficient balance" is 422 everywhere else in the app;
+        // the withdrawal contract the client is built against specifically expects 402 for
+        // this case (BACKEND_REQUIREMENTS.md Gap 1) — translate at this one call site rather
+        // than changing applyTransaction's behavior for every other caller.
+        if (err instanceof AppError && err.status === 422) {
+          throw new AppError(402, "insufficient wallet balance");
+        }
+        throw err;
+      }
       [created] = await WithdrawalRequest.create(
         [
           {

@@ -42,10 +42,10 @@ describe("payoutService.createRequest", () => {
     });
   });
 
-  it("422s on insufficient balance and leaves no request row", async () => {
+  it("402s on insufficient balance and leaves no request row", async () => {
     const { userId, method } = await seed();
     await expect(createRequest(userId, { credits: 5000, payoutMethodId: method.id })).rejects.toMatchObject({
-      status: 422,
+      status: 402,
     });
     expect(await WithdrawalRequest.countDocuments({ userId })).toBe(0);
   });

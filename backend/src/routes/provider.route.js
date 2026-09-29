@@ -12,6 +12,11 @@ import {
   getMyEarnings,
   getMySubscribers,
   setRate,
+  getWithdrawalPolicy,
+  getPayoutMethods,
+  postPayoutMethod,
+  postWithdrawal,
+  getWithdrawals,
 } from "../controllers/provider.controller.js";
 
 const router = express.Router();
@@ -388,5 +393,132 @@ router.get("/me/subscribers", getMySubscribers);
  *         description: Caller is not a service provider.
  */
 router.patch("/rate", setRate);
+
+/**
+ * @swagger
+ * /api/provider/me/withdrawals/policy:
+ *   get:
+ *     summary: The current payout policy (minimum, conversion rate, fee)
+ *     description: >
+ *       Read fresh on every call — an admin-editable DB setting, not a client constant.
+ *       `available` is false when no payout provider is configured (e.g. right after first
+ *       deploy, before an admin enables one).
+ *     tags: [Creator payouts]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200:
+ *         description: "{ minimumCredits, creditToMinor, currency, feeMinor, available }"
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not a service provider.
+ */
+router.get("/me/withdrawals/policy", getWithdrawalPolicy);
+
+/**
+ * @swagger
+ * /api/provider/me/payout-methods:
+ *   get:
+ *     summary: The creator's payout methods
+ *     description: Raw bank/UPI details are never returned — only the masked label.
+ *     tags: [Creator payouts]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200:
+ *         description: "{ methods: [{ id, type, label, verified, isDefault }] }"
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not a service provider.
+ *   post:
+ *     summary: Add a payout method
+ *     description: >
+ *       Validated via RazorpayX Fund Account Validation when that provider is active, or
+ *       verified immediately when the active provider is manual. Raw account details are
+ *       sealed at rest and never returned by any API response.
+ *     tags: [Creator payouts]
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [type, details]
+ *             properties:
+ *               type: { type: string, enum: [bank_account, upi] }
+ *               details:
+ *                 type: object
+ *                 description: "For bank_account: accountHolderName, ifsc, accountNumber. For upi: vpa."
+ *     responses:
+ *       200:
+ *         description: The created method.
+ *       400:
+ *         description: Invalid type or malformed details.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not a service provider.
+ */
+router.get("/me/payout-methods", getPayoutMethods);
+router.post("/me/payout-methods", postPayoutMethod);
+
+/**
+ * @swagger
+ * /api/provider/me/withdrawals:
+ *   post:
+ *     summary: Request a payout
+ *     description: >
+ *       Debits and holds the credits immediately — a rejection or provider failure returns
+ *       them. 402 if the wallet balance can't cover it, 409 if the payout method isn't
+ *       verified.
+ *     tags: [Creator payouts]
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [credits, payoutMethodId]
+ *             properties:
+ *               credits: { type: integer, minimum: 1 }
+ *               payoutMethodId: { type: string }
+ *     responses:
+ *       201:
+ *         description: The created withdrawal request, status "pending".
+ *       400:
+ *         description: Non-integer credits, or below the minimum.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not a service provider.
+ *       404:
+ *         description: Payout method not found.
+ *       409:
+ *         description: Payout method is not verified.
+ *       422:
+ *         description: Insufficient wallet balance.
+ *   get:
+ *     summary: The creator's withdrawal history
+ *     tags: [Creator payouts]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: query
+ *         name: cursor
+ *         schema: { type: string }
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+ *     responses:
+ *       200:
+ *         description: One page of withdrawal requests and nextCursor.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not a service provider.
+ */
+router.post("/me/withdrawals", postWithdrawal);
+router.get("/me/withdrawals", getWithdrawals);
 
 export default router;

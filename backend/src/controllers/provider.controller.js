@@ -11,6 +11,8 @@ import {
   setLegacyRates,
 } from "../services/providerProfileService.js";
 import { listSubscribers } from "../services/subscriptionService.js";
+import { list as listPayoutMethods, add as addPayoutMethod } from "../services/payoutMethodService.js";
+import { getPolicy, createRequest, listHistory } from "../services/payoutService.js";
 
 export const getMe = async (req, res) => {
   res.status(200).json(await getOwnProfile(req.user.id));
@@ -57,4 +59,25 @@ export const getMySubscribers = async (req, res) => {
 // Legacy alias, kept so the test-frontend keeps working against the new pricing shape.
 export const setRate = async (req, res) => {
   res.status(200).json(await setLegacyRates(req.user.id, req.body));
+};
+
+export const getWithdrawalPolicy = async (req, res) => {
+  res.status(200).json(await getPolicy());
+};
+
+export const getPayoutMethods = async (req, res) => {
+  res.status(200).json({ methods: await listPayoutMethods(req.user.id) });
+};
+
+export const postPayoutMethod = async (req, res) => {
+  res.status(200).json(await addPayoutMethod(req.user.id, req.body));
+};
+
+export const postWithdrawal = async (req, res) => {
+  res.status(201).json(await createRequest(req.user.id, req.body));
+};
+
+export const getWithdrawals = async (req, res) => {
+  const { cursor, limit } = req.query;
+  res.status(200).json(await listHistory(req.user.id, { cursor, limit }));
 };
