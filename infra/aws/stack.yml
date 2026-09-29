@@ -1,0 +1,406 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Fidha backend - single AZ. Backend in a 1-instance ASG (self-healing, Elastic IP
+  re-attached on boot), MongoDB single-node replica set on its own instance, GitHub
+  OIDC deploy role. Deployed by infra/aws/bootstrap.sh; see infra/deploy/README.md.
+
+Parameters:
+  Stage:
+    Type: String
+    Default: prod
+  GitHubRepo:
+    Type: String
+    Default: BeyonderSS/fidha_dating_app
+  ArtifactBucket:
+    Type: String
+    Description: Created by bootstrap.sh so the first build can be uploaded before the box boots.
+  EipAllocationId:
+    Type: String
+    Description: Allocated by bootstrap.sh so the hostname survives stack deletion.
+  EipPublicIp:
+    Type: String
+  MediaBucket:
+    Type: String
+    Default: fidhatech-media
+  InstanceType:
+    Type: String
+    Default: t4g.small
+  DbInstanceType:
+    Type: String
+    Default: t4g.small
+  DbPrivateIp:
+    Type: String
+    Default: 10.20.1.10
+  AmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id
+
+Resources:
+  # ── Network ────────────────────────────────────────────────
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.20.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{ Key: Name, Value: !Sub "fidha-${Stage}" }]
+
+  Igw:
+    Type: AWS::EC2::InternetGateway
+
+  IgwAttach:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: { VpcId: !Ref Vpc, InternetGatewayId: !Ref Igw }
+
+  # ponytail: one public subnet in one AZ. Multi-AZ = add a second subnet here and in the ASG.
+  Subnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: true
+      Tags: [{ Key: Name, Value: !Sub "fidha-${Stage}-public" }]
+
+  RouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties: { VpcId: !Ref Vpc }
+
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: IgwAttach
+    Properties:
+      RouteTableId: !Ref RouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref Igw
+
+  SubnetRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref Subnet, RouteTableId: !Ref RouteTable }
+
+  S3Endpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.s3"
+      RouteTableIds: [!Ref RouteTable]
+
+  # ── Security groups ────────────────────────────────────────
+  BackendSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Fidha backend - HTTP(S) and TURN. No SSH, use SSM Session Manager.
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 3478, ToPort: 3478, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: udp, FromPort: 3478, ToPort: 3478, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 5349, ToPort: 5349, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: udp, FromPort: 5349, ToPort: 5349, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: udp, FromPort: 49160, ToPort: 49200, CidrIp: 0.0.0.0/0 }
+      Tags: [{ Key: Name, Value: !Sub "fidha-${Stage}-backend" }]
+
+  DbSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Fidha MongoDB - reachable only from the backend.
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 27017, ToPort: 27017, SourceSecurityGroupId: !Ref BackendSg }
+      Tags: [{ Key: Name, Value: !Sub "fidha-${Stage}-db" }]
+
+  # ── IAM ────────────────────────────────────────────────────
+  BackendRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore]
+      Policies:
+        - PolicyName: backend
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:fidha/backend/${Stage}-*"
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "arn:aws:s3:::${ArtifactBucket}/backend/*"
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub "arn:aws:s3:::${MediaBucket}/*"
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub "arn:aws:s3:::${MediaBucket}"
+              # ponytail: AssociateAddress can't be scoped to one EIP by resource; it's this or nothing.
+              - Effect: Allow
+                Action: ec2:AssociateAddress
+                Resource: "*"
+
+  BackendProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: { Roles: [!Ref BackendRole] }
+
+  DbRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore]
+      Policies:
+        - PolicyName: db
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:fidha/db/${Stage}-*"
+
+  DbProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: { Roles: [!Ref DbRole] }
+
+  GitHubOidc:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+      ThumbprintList: [6938fd4d98bab03faadb97b34396831e3780aea1]
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "fidha-${Stage}-github-deploy"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Federated: !Ref GitHubOidc }
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub "repo:${GitHubRepo}:ref:refs/heads/main"
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "arn:aws:s3:::${ArtifactBucket}/backend/*"
+              - Effect: Allow
+                Action: ssm:SendCommand
+                Resource: !Sub "arn:aws:ssm:${AWS::Region}::document/AWS-RunShellScript"
+              - Effect: Allow
+                Action: ssm:SendCommand
+                Resource: !Sub "arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:instance/*"
+                Condition:
+                  StringEquals: { "ssm:resourceTag/fidha-role": !Sub "backend-${Stage}" }
+              - Effect: Allow
+                Action: [ssm:ListCommands, ssm:ListCommandInvocations]
+                Resource: "*"
+
+  # ── Backend ────────────────────────────────────────────────
+  BackendLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: !Ref AmiId
+        InstanceType: !Ref InstanceType
+        IamInstanceProfile: { Arn: !GetAtt BackendProfile.Arn }
+        SecurityGroupIds: [!Ref BackendSg]
+        MetadataOptions: { HttpTokens: required, HttpPutResponseHopLimit: 2 }
+        BlockDeviceMappings:
+          - DeviceName: /dev/sda1
+            Ebs: { VolumeSize: 20, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true }
+        TagSpecifications:
+          - ResourceType: instance
+            Tags:
+              - { Key: Name, Value: !Sub "fidha-${Stage}-backend" }
+              - { Key: fidha-role, Value: !Sub "backend-${Stage}" }
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            # Everything past fetching the first build lives in the build itself
+            # (infra/deploy/bootstrap-instance.sh), so it changes with a push, not a stack update.
+            set -euxo pipefail
+            exec > >(tee -a /var/log/fidha-bootstrap.log) 2>&1
+            snap install aws-cli --classic
+            mkdir -p /etc/fidha
+            cat > /etc/fidha/instance.env <<EOF
+            STAGE=${Stage}
+            AWS_REGION=${AWS::Region}
+            ARTIFACT_BUCKET=${ArtifactBucket}
+            EIP_ALLOCATION_ID=${EipAllocationId}
+            EIP=${EipPublicIp}
+            SECRET_NAME=fidha/backend/${Stage}
+            EOF
+            cat > /usr/local/bin/fidha-release <<'EOF'
+            #!/bin/bash
+            # fidha-release <sha> — fetch that build from S3 and make it live.
+            # Called by user-data on boot and by CI (via SSM) on every push to main.
+            set -euo pipefail
+            export PATH="$PATH:/snap/bin" HOME="${!HOME:-/root}"
+            set -a; . /etc/fidha/instance.env; set +a
+            SHA="$1"
+            D="/opt/fidha/releases/$SHA"
+            rm -rf "$D"; mkdir -p "$D"
+            aws s3 cp "s3://$ARTIFACT_BUCKET/backend/$SHA.tgz" - | tar xz -C "$D"
+            [ -f /etc/fidha/.bootstrapped ] || bash "$D/infra/deploy/bootstrap-instance.sh"
+            bash "$D/infra/deploy/deploy.sh" "$D"
+            EOF
+            chmod 755 /usr/local/bin/fidha-release
+            /usr/local/bin/fidha-release "$(aws s3 cp s3://${ArtifactBucket}/backend/LATEST - | tr -d '[:space:]')"
+
+  BackendAsg:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn: [DbInstance, DefaultRoute]
+    Properties:
+      # ponytail: max 1 — the realtime registries live in process memory. Raise only after
+      # the Redis refactor (infra/deploy/README.md "Scaling later").
+      MinSize: "1"
+      MaxSize: "1"
+      VPCZoneIdentifier: [!Ref Subnet]
+      LaunchTemplate:
+        LaunchTemplateId: !Ref BackendLaunchTemplate
+        Version: !GetAtt BackendLaunchTemplate.LatestVersionNumber
+      HealthCheckType: EC2
+      HealthCheckGracePeriod: 600
+    UpdatePolicy:
+      AutoScalingRollingUpdate: { MinInstancesInService: 0, MaxBatchSize: 1 }
+
+  # ── Database ───────────────────────────────────────────────
+  DbDataVolume:
+    Type: AWS::EC2::Volume
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      AvailabilityZone: !GetAtt Subnet.AvailabilityZone
+      Size: 20
+      VolumeType: gp3
+      Encrypted: true
+      Tags:
+        - { Key: Name, Value: !Sub "fidha-${Stage}-mongo-data" }
+        - { Key: fidha-backup, Value: daily }
+
+  DbInstance:
+    Type: AWS::EC2::Instance
+    DependsOn: DefaultRoute
+    Properties:
+      ImageId: !Ref AmiId
+      InstanceType: !Ref DbInstanceType
+      SubnetId: !Ref Subnet
+      PrivateIpAddress: !Ref DbPrivateIp
+      SecurityGroupIds: [!Ref DbSg]
+      IamInstanceProfile: !Ref DbProfile
+      MetadataOptions: { HttpTokens: required }
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs: { VolumeSize: 20, VolumeType: gp3, Encrypted: true }
+      Tags: [{ Key: Name, Value: !Sub "fidha-${Stage}-mongo" }]
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euxo pipefail
+          exec > >(tee -a /var/log/fidha-db-bootstrap.log) 2>&1
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y gnupg curl jq xfsprogs
+          snap install aws-cli --classic
+          export PATH="$PATH:/snap/bin"
+
+          curl -fsSL https://www.mongodb.org/static/pgp/server-8.0.asc | gpg --dearmor -o /usr/share/keyrings/mongodb-server-8.0.gpg
+          echo "deb [ arch=arm64 signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg ] https://repo.mongodb.org/apt/ubuntu noble/mongodb-org/8.0 multiverse" > /etc/apt/sources.list.d/mongodb-org-8.0.list
+          apt-get update
+          apt-get install -y mongodb-org
+
+          # The data volume is attached after boot; wait for it, format only if blank.
+          VOL="${DbDataVolume}"
+          DEV="/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${!VOL//-/}"
+          for i in $(seq 1 60); do [ -e "$DEV" ] && break; sleep 5; done
+          blkid "$DEV" || mkfs.xfs "$DEV"
+          UUID="$(blkid -s UUID -o value "$DEV")"
+          grep -q "$UUID" /etc/fstab || echo "UUID=$UUID /var/lib/mongodb xfs defaults,nofail 0 2" >> /etc/fstab
+          mkdir -p /var/lib/mongodb && mount -a
+          chown -R mongodb:mongodb /var/lib/mongodb
+
+          [ -f /etc/mongod.key ] || openssl rand -base64 756 > /etc/mongod.key
+          chown mongodb:mongodb /etc/mongod.key && chmod 400 /etc/mongod.key
+          cat > /etc/mongod.conf <<EOF
+          storage:
+            dbPath: /var/lib/mongodb
+          systemLog:
+            destination: file
+            path: /var/log/mongodb/mongod.log
+            logAppend: true
+          net:
+            port: 27017
+            bindIp: 127.0.0.1,${DbPrivateIp}
+          replication:
+            replSetName: rs0
+          security:
+            keyFile: /etc/mongod.key
+            authorization: enabled
+          EOF
+          systemctl enable --now mongod
+          until mongosh --quiet --eval 'db.runCommand({ping:1})' >/dev/null 2>&1; do sleep 2; done
+
+          # First boot on a blank volume only: initiate the set and create users. The
+          # marker lives on the data volume, so a replaced instance keeps its data and users.
+          if [ ! -f /var/lib/mongodb/.fidha-initialized ]; then
+            S="$(aws secretsmanager get-secret-value --region ${AWS::Region} --secret-id fidha/db/${Stage} --query SecretString --output text)"
+            ADMIN_PW="$(echo "$S" | jq -r .MONGO_ADMIN_PASSWORD)"
+            APP_PW="$(echo "$S" | jq -r .MONGO_APP_PASSWORD)"
+            mongosh --quiet --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"${DbPrivateIp}:27017"}]})'
+            until mongosh --quiet --eval 'db.hello().isWritablePrimary' | grep -q true; do sleep 2; done
+            mongosh --quiet admin --eval "db.createUser({user:'admin',pwd:'$ADMIN_PW',roles:['root']})"
+            mongosh --quiet -u admin -p "$ADMIN_PW" --authenticationDatabase admin fidha \
+              --eval "db.createUser({user:'app',pwd:'$APP_PW',roles:[{role:'readWrite',db:'fidha'}]})"
+            touch /var/lib/mongodb/.fidha-initialized
+          fi
+
+  DbDataAttach:
+    Type: AWS::EC2::VolumeAttachment
+    Properties:
+      InstanceId: !Ref DbInstance
+      VolumeId: !Ref DbDataVolume
+      Device: /dev/sdf
+
+  DlmRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: dlm.amazonaws.com }, Action: sts:AssumeRole }
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AWSDataLifecycleManagerServiceRole]
+
+  DbSnapshots:
+    Type: AWS::DLM::LifecyclePolicy
+    Properties:
+      Description: !Sub "fidha-${Stage} nightly mongo data snapshots"
+      State: ENABLED
+      ExecutionRoleArn: !GetAtt DlmRole.Arn
+      PolicyDetails:
+        ResourceTypes: [VOLUME]
+        TargetTags: [{ Key: fidha-backup, Value: daily }]
+        Schedules:
+          - Name: nightly
+            CopyTags: true
+            CreateRule: { Interval: 24, IntervalUnit: HOURS, Times: ["20:30"] } # 02:00 IST
+            RetainRule: { Count: 7 }
+
+Outputs:
+  DeployRoleArn:
+    Value: !GetAtt DeployRole.Arn
+  BackendAsgName:
+    Value: !Ref BackendAsg
+  DbPrivateIp:
+    Value: !Ref DbPrivateIp

@@ -1,0 +1,81 @@
+name: Deploy Backend
+
+# Test, then roll the backend out to AWS on every push to main. Auth is GitHub OIDC
+# (no AWS keys stored here), delivery is S3 + SSM (no SSH). One-time setup:
+# infra/aws/bootstrap.sh. See infra/deploy/README.md.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "infra/deploy/**"
+      - "infra/coturn/**"
+      - ".github/workflows/deploy-backend.yml"
+  workflow_dispatch: {}
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      BUCKET: ${{ vars.ARTIFACT_BUCKET }}
+      STAGE: ${{ vars.DEPLOY_STAGE }}
+      SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Upload build
+        run: |
+          bash infra/deploy/package.sh "$SHA" "/tmp/$SHA.tgz"
+          aws s3 cp "/tmp/$SHA.tgz" "s3://$BUCKET/backend/$SHA.tgz"
+
+      - name: Release on the instance
+        run: |
+          set -euo pipefail
+          CMD_ID="$(aws ssm send-command \
+            --document-name AWS-RunShellScript \
+            --targets "Key=tag:fidha-role,Values=backend-$STAGE" \
+            --parameters "commands=[\"/usr/local/bin/fidha-release $SHA\"],executionTimeout=[\"900\"]" \
+            --comment "deploy $SHA" --query Command.CommandId --output text)"
+          echo "SSM command $CMD_ID"
+          for i in $(seq 1 100); do
+            STATUS="$(aws ssm list-commands --command-id "$CMD_ID" --query 'Commands[0].Status' --output text)"
+            case "$STATUS" in Pending|InProgress|Delayed) sleep 10 ;; *) break ;; esac
+          done
+          aws ssm list-command-invocations --command-id "$CMD_ID" --details \
+            --query 'CommandInvocations[].CommandPlugins[].Output' --output text
+          echo "status: $STATUS"
+          [ "$STATUS" = "Success" ]
+
+      # Only after a healthy release: this is what a replacement instance boots.
+      - name: Mark as latest
+        run: echo "$SHA" | aws s3 cp - "s3://$BUCKET/backend/LATEST"
