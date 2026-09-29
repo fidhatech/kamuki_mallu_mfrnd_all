@@ -1,8 +1,10 @@
 import express from "express";
 import cors from "cors";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import swaggerUi from "swagger-ui-express";
+import mongoose from "mongoose";
 
 import swaggerSpec from "./config/swagger.js";
 import appLogger from "./utils/appLogger.js";
@@ -44,8 +46,30 @@ export const createApp = () => {
     app.use("/api/seed", seedRoutes);
   }
 
+  // Status page and deploy health check (infra/deploy/deploy.sh curls it and rolls back on a
+  // non-2xx), so it reports 503 when Mongo is unreachable rather than a cheerful 200.
+  // REVISION is written into the build by infra/deploy/package.sh; absent in local dev.
+  let release = null;
+  try {
+    release = fs.readFileSync(path.join(__dirname, "../../REVISION"), "utf8").trim();
+  } catch {
+    // not a packaged build
+  }
+  const DB_STATES = ["disconnected", "connected", "connecting", "disconnecting"];
   app.get("/", (req, res) => {
-    res.json({ message: `Welcome to the backend API! ✨` });
+    const database = DB_STATES[mongoose.connection.readyState] ?? "unknown";
+    const ok = database === "connected";
+    res.status(ok ? 200 : 503).json({
+      status: ok ? "ok" : "degraded",
+      message: ok
+        ? "Fidha backend is online and all systems are operational."
+        : "Fidha backend is up but cannot reach its database.",
+      database,
+      uptimeSeconds: Math.round(process.uptime()),
+      release,
+      docs: "/api-docs",
+      time: new Date().toISOString(),
+    });
   });
 
   // Global error handler. Express 5 forwards rejected async handlers here automatically.
