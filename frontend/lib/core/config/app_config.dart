@@ -10,11 +10,11 @@ class AppConfig {
 
   // ── Gaps the backend has not filled ─────────────────────────────────
 
-  /// Gap 1 — creator payouts. `GET/POST /api/provider/me/withdrawals` and
-  /// the payout-method routes do not exist. The withdrawal screens are built
-  /// and wired; this only controls whether the entry point is live or shows
-  /// the honest "not available yet" state.
-  static const bool withdrawalsEnabled = false;
+  /// Gap 1 (resolved) — creator payouts, backed by RazorpayX Payouts or a
+  /// manual admin transfer. `GET/POST /api/provider/me/withdrawals` and the
+  /// payout-method routes exist; [WithdrawView] and
+  /// [AddPayoutMethodView] are wired against them.
+  static const bool withdrawalsEnabled = true;
 
   /// Gap 2 — who owns the rate card. Today a creator sets their own prices
   /// (`PATCH /api/provider/me/pricing`). The product wants admin-set rates.
@@ -37,10 +37,13 @@ class AppConfig {
   /// backend build is ever fronted by an older server.
   static const bool callHistoryEndpointExists = true;
 
-  /// Gap 6 — push notifications. A backgrounded socket is a dead socket, so
-  /// an incoming call cannot ring a phone that is not in the foreground.
-  /// Drives the honest warning on the creator console.
-  static const bool pushNotificationsEnabled = false;
+  /// Gap 9 (resolved) — push notifications. `POST/DELETE /api/devices` exist
+  /// and the backend pushes calls, chat, subscriptions, withdrawals and new
+  /// posts. This flag only says the build *tries* push; whether it actually
+  /// works on this phone (google-services.json present, permission granted,
+  /// device registered) is `PushService.instance.active`, and that is what
+  /// the "keep the app open" warnings read.
+  static const bool pushNotificationsEnabled = true;
 
   // ── Product constants the client may rely on ────────────────────────
 
