@@ -419,7 +419,9 @@ function TestSend({ configured, onSent }: { configured: boolean; onSent: () => v
             />
           </div>
           {results.length > 0 && (
-            <ul className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-lg border border-border bg-popover shadow-md animate-in fade-in slide-in-from-top-1 duration-150">
+            // In the flow, not a floating dropdown: this card clips its overflow (for the border
+            // beam), which cut an absolutely positioned list off below the search field.
+            <ul className="mt-2 divide-y divide-border overflow-hidden rounded-lg border border-border bg-popover animate-in fade-in slide-in-from-top-1 duration-150">
               {results.map((p) => (
                 <li key={`${p.role}-${p.id}`}>
                   <button
