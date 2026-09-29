@@ -15,6 +15,7 @@ import { clientIp } from "../services/auditService.js";
 import { normalizePhone } from "../utils/phone.js";
 import User from "../models/User.js";
 import { AppError } from "../utils/AppError.js";
+import { clearSessionCookie, setSessionCookie } from "../utils/authCookie.js";
 
 export const getChannels = (req, res) => {
   res.status(200).json({ channels: availableChannels(), default: DEFAULT_CHANNEL });
@@ -56,7 +57,14 @@ export const signupComplete = async (req, res) => {
 export const login = async (req, res) => {
   const { email, password } = req.body;
   const result = await loginAdmin({ email, password, ip: clientIp(req) });
+  setSessionCookie(res, result.token);
   res.status(200).json(result);
+};
+
+/** Ends a cookie session. An HttpOnly cookie can't be removed by page script, so this has to. */
+export const logout = (req, res) => {
+  clearSessionCookie(res);
+  res.status(204).end();
 };
 
 export const me = async (req, res) => {

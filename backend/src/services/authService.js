@@ -201,24 +201,105 @@ export const updateOwnProfile = async (userId, { profilePhotoId, dateOfBirth } =
   return await sanitizeUser(updated);
 };
 
+/* ───────────── Admin login throttle ───────────── */
+
+// The login answers with the exact reason it failed (see loginAdmin), which on its own would let
+// anyone confirm an admin email and then guess its password forever. Two counters close that:
+// wrong passwords per email, and every failure per IP (which caps probing for emails too).
+// ponytail: in-process Maps, correct only while the API runs as one instance (the prod ASG is
+// max 1 until Redis lands) — move these to Redis alongside presence when it scales out.
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const MAX_PASSWORD_FAILURES = 5;
+const MAX_IP_FAILURES = 20;
+const failures = new Map(); // key -> { count, firstAt }
+
+const failuresFor = (key, now) => {
+  const entry = failures.get(key);
+  if (!entry || now - entry.firstAt > LOGIN_WINDOW_MS) return null;
+  return entry;
+};
+
+const recordFailure = (key, now) => {
+  const entry = failuresFor(key, now) ?? { count: 0, firstAt: now };
+  entry.count += 1;
+  failures.set(key, entry);
+  return entry;
+};
+
+const retryAfterMinutes = (entry, now) => Math.max(1, Math.ceil((entry.firstAt + LOGIN_WINDOW_MS - now) / 60000));
+
+/** Test hook: the throttle is process state, so each test starts from a clean slate. */
+export const resetLoginThrottle = () => failures.clear();
+
 /**
  * Email + password login, restricted to admins. Regular accounts have no password at all —
  * this exists so the admin panel stays reachable when SMS delivery is not.
+ *
+ * Every failure carries a `code` and a message that says exactly what is wrong, because an
+ * operator locked out of the console needs to know whether to fix the email, the password or
+ * the account. The throttle above is what makes that specificity safe to hand out.
  */
 export const loginAdmin = async ({ email, password, ip }) => {
   if (!email || !password) {
-    throw new AppError(400, "email and password are required");
+    throw new AppError(
+      400,
+      !email && !password ? "Enter your email and password." : !email ? "Enter your email." : "Enter your password.",
+      "MISSING_FIELDS",
+    );
   }
 
-  const user = await User.findOne({ email: email.toLowerCase() }).select("+passwordHash");
-  // Same error for "no such account" and "wrong password" — don't confirm which emails exist.
-  if (!user || user.role !== "admin" || !user.passwordHash) {
-    throw new AppError(401, "invalid credentials");
+  const now = Date.now();
+  const normalizedEmail = String(email).trim().toLowerCase();
+  const emailKey = `email:${normalizedEmail}`;
+  const ipKey = `ip:${ip ?? "unknown"}`;
+
+  for (const [key, max] of [
+    [emailKey, MAX_PASSWORD_FAILURES],
+    [ipKey, MAX_IP_FAILURES],
+  ]) {
+    const entry = failuresFor(key, now);
+    if (entry && entry.count >= max) {
+      const minutes = retryAfterMinutes(entry, now);
+      throw new AppError(
+        429,
+        `Too many failed sign-ins ${key === emailKey ? "for this email" : "from this network"}. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`,
+        "TOO_MANY_ATTEMPTS",
+        { retryAfterMinutes: minutes },
+      );
+    }
+  }
+
+  const fail = (status, message, code, details) => {
+    recordFailure(ipKey, now);
+    return new AppError(status, message, code, details);
+  };
+
+  const user = await User.findOne({ email: normalizedEmail }).select("+passwordHash");
+  if (!user) {
+    throw fail(401, `No account uses ${normalizedEmail}. Check the spelling, or use the email the admin account was created with.`, "NO_ACCOUNT");
+  }
+  if (user.role !== "admin") {
+    const kind = user.role === "service_provider" ? "a creator" : "a user";
+    throw fail(403, `${normalizedEmail} belongs to ${kind} account, not an admin. Creators and users sign in on the app with their phone number.`, "NOT_ADMIN");
+  }
+  if (!user.passwordHash) {
+    throw fail(403, "This admin account has no password set, so it can't sign in here. Ask another admin to set one.", "NO_PASSWORD");
   }
   if (!(await comparePassword(password, user.passwordHash))) {
-    throw new AppError(401, "invalid credentials");
+    const entry = recordFailure(emailKey, now);
+    recordFailure(ipKey, now);
+    const left = MAX_PASSWORD_FAILURES - entry.count;
+    throw new AppError(
+      401,
+      left > 0
+        ? `Wrong password for ${normalizedEmail}. ${left} attempt${left === 1 ? "" : "s"} left before sign-in is paused for 15 minutes.`
+        : "Wrong password. Sign-in for this email is paused for 15 minutes.",
+      "WRONG_PASSWORD",
+      { attemptsLeft: Math.max(0, left) },
+    );
   }
 
+  failures.delete(emailKey);
   await audit({ action: "admin_login", actorId: user._id, meta: { email: user.email }, ip });
   return { token: signToken({ id: user._id, role: user.role }), user: await sanitizeUser(user) };
 };

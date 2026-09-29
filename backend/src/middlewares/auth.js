@@ -1,11 +1,14 @@
 import { verifyToken } from "../services/authService.js";
 import { AppError } from "../utils/AppError.js";
+import { readSessionCookie } from "../utils/authCookie.js";
 
+/** A Bearer header wins when present; otherwise the admin console's HttpOnly session cookie. */
 export const requireAuth = (req, res, next) => {
   const header = req.headers.authorization || "";
-  const [scheme, token] = header.split(" ");
+  const [scheme, bearer] = header.split(" ");
+  const token = scheme === "Bearer" && bearer ? bearer : readSessionCookie(req);
 
-  if (scheme !== "Bearer" || !token) {
+  if (!token) {
     return next(new AppError(401, "missing or invalid authorization header"));
   }
 

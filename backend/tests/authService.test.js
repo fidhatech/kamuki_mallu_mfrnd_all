@@ -18,6 +18,7 @@ import {
   loginAdmin,
   bootstrapAdmin,
   updateOwnProfile,
+  resetLoginThrottle,
 } from "../src/services/authService.js";
 import { AppError } from "../src/utils/AppError.js";
 
@@ -260,6 +261,8 @@ describe("updateOwnProfile", () => {
 });
 
 describe("loginAdmin", () => {
+  beforeEach(() => resetLoginThrottle());
+
   const makeAdmin = async () =>
     User.create({
       email: "admin@fidha.test",
@@ -283,17 +286,25 @@ describe("loginAdmin", () => {
     ).resolves.toBeDefined();
   });
 
-  it("rejects a wrong password", async () => {
+  it("rejects a wrong password and says how many tries are left", async () => {
     await makeAdmin();
     await expect(
       loginAdmin({ email: "admin@fidha.test", password: "nope" })
-    ).rejects.toMatchObject({ status: 401 });
+    ).rejects.toMatchObject({ status: 401, code: "WRONG_PASSWORD", details: { attemptsLeft: 4 } });
   });
 
-  it("rejects an unknown email with the same error as a wrong password", async () => {
+  it("says when no account uses the email", async () => {
     await expect(
       loginAdmin({ email: "ghost@fidha.test", password: "s3cret" })
-    ).rejects.toThrow("invalid credentials");
+    ).rejects.toMatchObject({ status: 401, code: "NO_ACCOUNT" });
+  });
+
+  it("says which field is missing", async () => {
+    await expect(loginAdmin({ email: "admin@fidha.test", password: "" })).rejects.toMatchObject({
+      status: 400,
+      code: "MISSING_FIELDS",
+      message: "Enter your password.",
+    });
   });
 
   // A non-admin must not be able to use the password path even if a hash somehow exists.
@@ -308,7 +319,42 @@ describe("loginAdmin", () => {
 
     await expect(
       loginAdmin({ email: "user@fidha.test", password: "s3cret" })
-    ).rejects.toMatchObject({ status: 401 });
+    ).rejects.toMatchObject({ status: 403, code: "NOT_ADMIN" });
+  });
+
+  // The specific messages above are only safe because guessing is capped.
+  it("pauses an email after five wrong passwords, even with the right one", async () => {
+    await makeAdmin();
+    for (let i = 0; i < 5; i++) {
+      await expect(loginAdmin({ email: "admin@fidha.test", password: "nope", ip: "203.0.113.1" })).rejects.toMatchObject({
+        code: "WRONG_PASSWORD",
+      });
+    }
+    await expect(
+      loginAdmin({ email: "admin@fidha.test", password: "s3cret", ip: "203.0.113.2" })
+    ).rejects.toMatchObject({ status: 429, code: "TOO_MANY_ATTEMPTS" });
+  });
+
+  it("caps failures per IP so emails can't be probed endlessly", async () => {
+    for (let i = 0; i < 20; i++) {
+      await expect(loginAdmin({ email: `ghost${i}@fidha.test`, password: "x", ip: "203.0.113.9" })).rejects.toMatchObject({
+        code: "NO_ACCOUNT",
+      });
+    }
+    await expect(
+      loginAdmin({ email: "ghost-next@fidha.test", password: "x", ip: "203.0.113.9" })
+    ).rejects.toMatchObject({ status: 429, code: "TOO_MANY_ATTEMPTS" });
+  });
+
+  it("clears the email's count after a successful sign-in", async () => {
+    await makeAdmin();
+    for (let i = 0; i < 4; i++) {
+      await loginAdmin({ email: "admin@fidha.test", password: "nope" }).catch(() => {});
+    }
+    await loginAdmin({ email: "admin@fidha.test", password: "s3cret" });
+    await expect(loginAdmin({ email: "admin@fidha.test", password: "nope" })).rejects.toMatchObject({
+      details: { attemptsLeft: 4 },
+    });
   });
 
   it("writes an admin_login audit row", async () => {

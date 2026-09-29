@@ -6,6 +6,7 @@ import {
   verifyOtp,
   signupComplete,
   login,
+  logout,
   me,
   patchMe,
 } from "../controllers/auth.controller.js";
@@ -228,11 +229,38 @@ router.post("/signup/complete", signupComplete);
  *               password: { type: string }
  *     responses:
  *       200:
- *         description: Returns a JWT and the admin user.
+ *         description: >
+ *           Returns a JWT and the admin user, and sets the HttpOnly `fidha_admin_session`
+ *           cookie (SameSite=Strict, Path=/api) that the admin console authenticates with.
+ *       400:
+ *         description: "Email or password missing (`error.code`: MISSING_FIELDS)."
  *       401:
- *         description: Invalid credentials, or the account is not an admin.
+ *         description: >
+ *           No account uses the email (NO_ACCOUNT), or the password is wrong (WRONG_PASSWORD,
+ *           with `error.details.attemptsLeft`).
+ *       403:
+ *         description: The account isn't an admin (NOT_ADMIN) or has no password (NO_PASSWORD).
+ *       429:
+ *         description: >
+ *           Sign-in paused after 5 wrong passwords for an email, or 20 failures from one IP, in
+ *           15 minutes (TOO_MANY_ATTEMPTS, with `error.details.retryAfterMinutes`).
  */
 router.post("/login", login);
+
+/**
+ * @swagger
+ * /api/auth/logout:
+ *   post:
+ *     summary: End an admin console session
+ *     description: >
+ *       Clears the HttpOnly `fidha_admin_session` cookie that `/login` sets. Bearer tokens are
+ *       stateless and unaffected; a client holding one just discards it.
+ *     tags: [Auth]
+ *     responses:
+ *       204:
+ *         description: The session cookie was cleared.
+ */
+router.post("/logout", logout);
 
 /**
  * @swagger

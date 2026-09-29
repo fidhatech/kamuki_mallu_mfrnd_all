@@ -28,6 +28,14 @@ describe("requireAuth", () => {
     expect(next.calledWith[0].status).toBe(401);
   });
 
+  it("falls back to the admin session cookie when there's no Authorization header", () => {
+    const token = signToken({ id: "admin1", role: "admin" });
+    const req = { headers: { cookie: `theme=dark; fidha_admin_session=${token}` } };
+    requireAuth(req, mockRes(), next);
+    expect(req.user).toEqual({ id: "admin1", role: "admin" });
+    expect(next.calledWith).toEqual([]);
+  });
+
   it("rejects a malformed token", () => {
     const req = { headers: { authorization: "Bearer not-a-real-token" } };
     requireAuth(req, mockRes(), next);
