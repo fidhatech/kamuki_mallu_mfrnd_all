@@ -97,7 +97,7 @@ const parsePriceBound = (raw, name) => {
  * request asks for. Pricing lives directly on the profile (unlike earnings, which has to be
  * summed from the wallet ledger), so a range filter here is a plain, indexable Mongo range —
  * no leaderboard-style computation needed. */
-export const buildCreatorFilter = ({
+export const buildCreatorFilter = async ({
   state,
   q,
   category,
@@ -110,7 +110,23 @@ export const buildCreatorFilter = ({
     throw new AppError(400, `state must be one of: ${CREATOR_STATES.join(", ")}`);
   }
   const filter = state ? { "verification.state": state } : {};
-  if (q) filter.displayName = { $regex: escapeRegex(q), $options: "i" };
+  if (q) {
+    // A creator is found by the name on their profile OR the name/phone on their account —
+    // many creators (every bypass-created one, to start) never set a display name, and an
+    // admin looking someone up usually has their phone number.
+    const pattern = { $regex: escapeRegex(q), $options: "i" };
+    const accounts = await User.find({
+      role: "service_provider",
+      $or: [{ name: pattern }, { phone: pattern }],
+    })
+      .select("_id")
+      .lean();
+    // Inside $and, because paginate() adds its own top-level $or for the cursor and would
+    // otherwise silently replace this one from page two on.
+    filter.$and = [
+      { $or: [{ displayName: pattern }, { userId: { $in: accounts.map((a) => a._id) } }] },
+    ];
+  }
   if (category) filter.categories = category;
   if (language) filter.languages = language;
 
@@ -133,10 +149,8 @@ export const buildCreatorFilter = ({
 };
 
 /** Every creator, newest activity first by default. `state` narrows it — e.g. `rejected` for
- * takedowns. `q` matches `displayName` only when it can be resolved without a second
- * collection scan — name/phone matching would require a $lookup join since `phone` lives on
- * `User`, not `ServiceProviderProfile`, and that's out of scope here. `category`/`language`
- * are exact-match against the already-indexed array fields. */
+ * takedowns. `q` matches the profile's `displayName` or the account's name or phone.
+ * `category`/`language` are exact-match against the already-indexed array fields. */
 export const listCreators = async ({
   cursor,
   limit,
@@ -152,7 +166,7 @@ export const listCreators = async ({
   if (!CREATOR_SORT_FIELDS[sort]) {
     throw new AppError(400, `sort must be one of: ${Object.keys(CREATOR_SORT_FIELDS).join(", ")}`);
   }
-  const filter = buildCreatorFilter({ state, q, category, language, priceField, minPrice, maxPrice });
+  const filter = await buildCreatorFilter({ state, q, category, language, priceField, minPrice, maxPrice });
 
   const page = await paginate(ServiceProviderProfile, filter, {
     cursor,

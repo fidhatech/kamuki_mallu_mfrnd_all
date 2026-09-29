@@ -149,12 +149,26 @@ describe("GET /api/admin/creators", () => {
       { userId: other._id },
       { displayName: "Someone Else" }
     );
+    // q also matches the account name, so the other creator's account must differ too.
+    await User.updateOne({ _id: other._id }, { name: "Someone Else" });
 
     const res = await asAdmin(request(app).get(`${BASE}/creators?q=Live%20One`));
 
     expect(res.status).toBe(200);
     expect(res.body.creators).toHaveLength(1);
     expect(res.body.creators[0].userId).toBe(account._id.toString());
+  });
+
+  it("q also finds a creator with no displayName, by account name or phone", async () => {
+    const account = await provisionUser({ phone: "+919812345678", name: "Female", role: "service_provider" });
+    await ServiceProviderProfile.updateOne({ userId: account._id }, { $unset: { displayName: "" } });
+    await makeCreator(); // "Live One" — must not match either search
+
+    for (const q of ["female", "12345678"]) {
+      const res = await asAdmin(request(app).get(`${BASE}/creators?q=${q}`));
+      expect(res.status).toBe(200);
+      expect(res.body.creators.map((c) => c.userId)).toEqual([account._id.toString()]);
+    }
   });
 
   it("q matches case-insensitively", async () => {

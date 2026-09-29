@@ -82,7 +82,7 @@ const listCreatorsLeaderboard = async ({
   sort,
   limit,
 }) => {
-  const filter = buildCreatorFilter({ state, q, category, language, priceField, minPrice, maxPrice });
+  const filter = await buildCreatorFilter({ state, q, category, language, priceField, minPrice, maxPrice });
   const profiles = await ServiceProviderProfile.find(filter).limit(LEADERBOARD_CANDIDATE_POOL);
   if (profiles.length === 0) return { creators: [], nextCursor: null };
 
