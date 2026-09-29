@@ -25,8 +25,13 @@ export function NumberTicker({
   const ref = useRef<HTMLSpanElement>(null)
   const motionValue = useMotionValue(direction === "down" ? value : startValue)
   const springValue = useSpring(motionValue, {
-    damping: 60,
+    // Just over critical damping (2·√stiffness = 20): no overshoot, and it actually arrives.
+    // The stock 60 was so overdamped that large figures crawled the last few hundred for seconds.
+    damping: 24,
     stiffness: 100,
+    // The default rest threshold (0.01) let the spring settle a hair short of the target, so
+    // ₹500.00 rendered as ₹499.99. Money has to land exactly.
+    restDelta: 0.00001,
   })
   const isInView = useInView(ref, { once: true, margin: "0px" })
 
@@ -50,7 +55,7 @@ export function NumberTicker({
     () =>
       springValue.on("change", (latest) => {
         if (ref.current) {
-          ref.current.textContent = Intl.NumberFormat("en-US", {
+          ref.current.textContent = Intl.NumberFormat("en-IN", {
             minimumFractionDigits: decimalPlaces,
             maximumFractionDigits: decimalPlaces,
           }).format(Number(latest.toFixed(decimalPlaces)))

@@ -1,4 +1,3 @@
-import { getBaseUrl, getToken } from "./session";
 import type {
   AdminContent,
   AdminCreator,
@@ -43,24 +42,20 @@ export interface ApiResult<T> {
   status: number;
   data?: T;
   error?: string;
+  /** Machine-readable reason from the backend, when it sends one (e.g. "WRONG_PASSWORD"). */
+  code?: string;
+  details?: Record<string, unknown>;
 }
 
-async function request<T>(
-  path: string,
-  init: RequestInit = {},
-  auth = true,
-): Promise<ApiResult<T>> {
+async function request<T>(path: string, init: RequestInit = {}): Promise<ApiResult<T>> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(init.headers as Record<string, string>),
   };
-  if (auth) {
-    const token = getToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
-  }
 
   try {
-    const res = await fetch(`${getBaseUrl()}${path}`, { ...init, headers });
+    // Same-origin through the /api proxy, so the HttpOnly session cookie goes with every call.
+    const res = await fetch(path, { ...init, headers, credentials: "same-origin" });
     const text = await res.text();
     const body = text ? JSON.parse(text) : {};
     if (!res.ok) {
@@ -68,6 +63,8 @@ async function request<T>(
         ok: false,
         status: res.status,
         error: body?.error?.message || body?.message || res.statusText,
+        code: body?.error?.code,
+        details: body?.error?.details,
       };
     }
     return { ok: true, status: res.status, data: body as T };
@@ -92,12 +89,13 @@ const qs = (params: Record<string, string | number | boolean | undefined | null>
 export const api = {
   /* ───────────── Auth ───────────── */
 
+  // Sets the HttpOnly session cookie. The response still carries a token (the app and the
+  // static /admin page use it); the console deliberately ignores it.
   login: (body: { email: string; password: string }) =>
-    request<{ token: string; user: SessionUser }>(
-      "/api/auth/login",
-      { method: "POST", body: JSON.stringify(body) },
-      false,
-    ),
+    request<{ user: SessionUser }>("/api/auth/login", { method: "POST", body: JSON.stringify(body) }),
+
+  /** Clears the session cookie — page script can't, since it's HttpOnly. */
+  logout: () => request<void>("/api/auth/logout", { method: "POST" }),
 
   me: () => request<{ user: SessionUser }>("/api/auth/me"),
 

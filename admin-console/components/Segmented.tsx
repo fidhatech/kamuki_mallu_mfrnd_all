@@ -16,15 +16,18 @@ export function Segmented<T extends string>({
   onChange,
   options,
   className,
+  labelledBy,
 }: {
   value: T;
   onChange: (v: T) => void;
   options: { value: T; label: string }[];
   className?: string;
+  labelledBy?: string;
 }) {
   return (
     <div
       role="radiogroup"
+      aria-labelledby={labelledBy}
       className={cn("inline-flex items-center gap-0.5 rounded-full bg-muted p-0.5", className)}
     >
       {options.map((o) => (

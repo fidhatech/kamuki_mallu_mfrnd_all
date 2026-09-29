@@ -51,7 +51,7 @@ function BreakdownBar({ breakdown, total }: { breakdown: SubscriberRow["spendBre
             <span className="inline-block size-1.5 rounded-full" style={{ background: seg.color }} />
             {seg.label}
             <span className="font-mono tabular-nums text-foreground">
-              {breakdown[seg.key].toLocaleString()}
+              {breakdown[seg.key].toLocaleString("en-IN")}
             </span>
           </div>
         ))}
@@ -91,7 +91,7 @@ function TopSpendersSpotlight({ topSpenders }: { topSpenders: TopSpender[] }) {
             <div className="truncate text-sm font-medium">{t.user.name ?? "Unknown"}</div>
             <div className="flex items-center gap-1 font-mono text-sm tabular-nums">
               <Coins className="size-3.5 text-ring" />
-              {t.totalSpentCredits.toLocaleString()}
+              {t.totalSpentCredits.toLocaleString("en-IN")}
             </div>
           </div>
         </div>
@@ -245,7 +245,7 @@ export function CreatorSubscribersPanel({ creatorId }: { creatorId: string }) {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="font-mono text-sm font-medium tabular-nums">
-                        {s.totalSpentCredits.toLocaleString()}
+                        {s.totalSpentCredits.toLocaleString("en-IN")}
                       </div>
                       <SpendBar value={s.totalSpentCredits} max={maxSpend} className="ml-auto mt-1" />
                     </TableCell>

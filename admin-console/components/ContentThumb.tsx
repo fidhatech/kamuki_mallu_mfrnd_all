@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ImageOff } from "lucide-react";
 import { api } from "../lib/api";
+import { Lens } from "./ui/lens";
 
 /**
  * Resolves a media id to a presigned view URL and renders it filling its
@@ -15,12 +16,16 @@ export function ResolvedMedia({
   mediaId,
   className = "aspect-square",
   controls = false,
+  zoomable = false,
 }: {
   mediaId: string | null;
   className?: string;
   /** Show native playback controls for video — the thumbnail grid wants a silent, inert
    * preview; the full-size dialog wants a real player. */
   controls?: boolean;
+  /** Hovering an image shows a magnifier — for checking detail in a full-size preview. Never
+   * applied to video, where it would sit on top of the player controls. */
+  zoomable?: boolean;
 }) {
   const [url, setUrl] = useState<string | null>(null);
   const [isVideo, setIsVideo] = useState(false);
@@ -68,13 +73,20 @@ export function ResolvedMedia({
             onError={() => setFailed(true)}
           />
         ) : (
-          // eslint-disable-next-line @next/next/no-img-element -- presigned URL, not a static asset Next can optimize
-          <img
-            src={url}
-            alt=""
-            className="h-full w-full object-cover"
-            onError={() => setFailed(true)}
-          />
+          zoomable ? (
+            <Lens zoomFactor={2.2} lensSize={180} ariaLabel="Zoom into image">
+              {/* eslint-disable-next-line @next/next/no-img-element -- presigned URL, not a static asset Next can optimize */}
+              <img src={url} alt="" className="mx-auto block max-h-[65vh] w-auto object-contain" onError={() => setFailed(true)} />
+            </Lens>
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element -- presigned URL, not a static asset Next can optimize
+            <img
+              src={url}
+              alt=""
+              className="h-full w-full object-cover"
+              onError={() => setFailed(true)}
+            />
+          )
         )
       ) : (
         <div className="h-full w-full animate-pulse bg-muted" />

@@ -40,6 +40,7 @@
     --color-card: var(--card);
     --color-foreground: var(--foreground);
     --color-background: var(--background);
+    --color-brand: var(--brand);
     --radius-sm: calc(var(--radius) * 0.6);
     --radius-md: calc(var(--radius) * 0.8);
     --radius-lg: var(--radius);
@@ -47,28 +48,36 @@
     --radius-2xl: calc(var(--radius) * 1.8);
     --radius-3xl: calc(var(--radius) * 2.2);
     --radius-4xl: calc(var(--radius) * 2.6);
+    --animate-ripple: ripple var(--duration,2s) ease calc(var(--i, 0)*.2s) infinite;
+  @keyframes ripple {
+  0%, 100% {
+    transform: translate(-50%, -50%) scale(1);
+        }
+  50% {
+    transform: translate(-50%, -50%) scale(0.9);
+        }
+    }
 }
 
 /* --------------------------------------------------------------------------
- * Fidha admin console — "Ledger"
+ * Malli Frnd admin console — "Jasmine"
  *
- * This console isn't a marketing site wearing dashboard clothes — it's a
- * working ledger for a paid creator economy (credits, per-minute rates,
- * earnings, suspensions) watched by an internal ops team for long stretches.
- * The palette is a warm-neutral ink/paper pair (hue ~75, the family a real
- * ledger page or a burnt-wood desk sits in) instead of the previous cool
- * blue-cast neutral borrowed from a marketing DESIGN.md — plus two rules
- * this console owns because DESIGN.md has no moderation semantics at all:
- *   - RED IS RESERVED. --destructive is the only red in the system and it
- *     only ever means "suspended / taken down". An operator must never have
- *     to ask whether a red control is the dangerous one.
- *   - AMBER IS THE SIGNAL, GREEN IS ALIVE. --ring/--chart-1 (amber) marks
- *     focus and the one figure that matters on a screen; --success (green)
- *     marks a creator or session that is actually live. Neither is ever a
- *     background wash — they're glyphs and rings, not surfaces.
- * Every text/surface pairing below was run through a real WCAG contrast
- * check (relative luminance from oklch, not eyeballed) — see the per-token
- * notes for the numbers. Spot-check in a running browser anyway.
+ * Derived from the Malli Frnd logo (public/brand/): a single hot rose
+ * (#F2275E, oklch 0.625 0.231 13) set against near-black silhouette ink
+ * (#141216, hue ~330) on white. Every neutral here carries a faint trace of
+ * that ink/rose hue (330-355) so paper, cards and rules read as one family
+ * with the mark instead of a generic gray. Rules this console owns:
+ *   - ROSE IS THE BRAND. --primary (solid rose fill) is the one thing an
+ *     operator is invited to press; --ring/--chart-1 (brighter rose) marks
+ *     focus and the one figure that matters on a screen.
+ *   - RED IS STILL RESERVED. --destructive only ever means "suspended / taken
+ *     down". It is pushed to a brick hue (~38) — 25 degrees away from the rose —
+ *     and shadcn renders it as a tinted wash with red text, never a solid fill,
+ *     so shape and hue both separate it from a primary button.
+ *   - GREEN IS ALIVE. --success marks a creator/session that is live, nothing else.
+ * Contrast (WCAG, computed from oklch): white on --primary 5.07:1 (dark 4.66),
+ * --muted-foreground on --card 8.4:1 (dark 7.6), --destructive 6.4:1 (7.6),
+ * --input edge 4.7:1, sidebar active text 6.0:1 (8.9).
  * -------------------------------------------------------------------------- */
 
 :root {
@@ -78,94 +87,81 @@
     --font-heading: var(--font-source-serif), ui-serif, Georgia, serif;
     --font-mono: var(--font-plex-mono), ui-monospace, "SFMono-Regular", monospace;
 
-    --background: oklch(0.97 0.011 75);
-    --foreground: oklch(0.225 0.022 75);
-    --card: oklch(0.995 0.005 75);
-    --card-foreground: oklch(0.225 0.022 75);
-    --popover: oklch(0.995 0.005 75);
-    --popover-foreground: oklch(0.225 0.022 75);
-    --primary: oklch(0.225 0.026 75);
-    --primary-foreground: oklch(0.98 0.006 75);
-    --secondary: oklch(0.93 0.014 75);
-    --secondary-foreground: oklch(0.225 0.026 75);
-    --muted: oklch(0.93 0.014 75);
-    /* Darkened well past a typical "muted gray" — measured 4.58:1 against --card. The
-     * stock shadcn light values (also inherited by the earlier palette here) never actually
-     * cleared 4.5:1 against a near-white card; this is the first pass that does. */
-    --muted-foreground: oklch(0.30 0.02 75);
-    --accent: oklch(0.905 0.017 75);
-    --accent-foreground: oklch(0.225 0.026 75);
-    --destructive: oklch(0.465 0.195 27);
-    /* Green, reserved the same way red is: the only thing --success ever marks is a
-     * creator/session that is actually live right now. 4.75:1 against --card. */
+    --brand: oklch(0.625 0.231 13);
+
+    --background: oklch(0.975 0.008 350);
+    --foreground: oklch(0.2 0.012 330);
+    --card: oklch(0.995 0.003 350);
+    --card-foreground: oklch(0.2 0.012 330);
+    --popover: oklch(0.995 0.003 350);
+    --popover-foreground: oklch(0.2 0.012 330);
+    --primary: oklch(0.56 0.215 13);
+    --primary-foreground: oklch(0.99 0.005 350);
+    --secondary: oklch(0.945 0.014 355);
+    --secondary-foreground: oklch(0.2 0.012 330);
+    --muted: oklch(0.945 0.014 355);
+    --muted-foreground: oklch(0.42 0.02 340);
+    --accent: oklch(0.93 0.03 5);
+    --accent-foreground: oklch(0.2 0.012 330);
+    --destructive: oklch(0.50 0.19 38);
     --success: oklch(0.30 0.13 145);
-    /* Two-tier boundaries, and the gap is deliberate: --border is a quiet decorative
-     * rule (~1.1:1, fine — it's not carrying meaning), while --input is an *interactive*
-     * edge held at >=3:1 against the card so a field boundary passes WCAG 1.4.11. */
-    --border: oklch(0.87 0.015 75);
-    --input: oklch(0.40 0.02 75);
-    --ring: oklch(0.44 0.16 68);
-    --chart-1: oklch(0.60 0.15 68);
-    --chart-2: oklch(0.5 0.03 75);
-    --chart-3: oklch(0.5 0.08 170);
-    --chart-4: oklch(0.46 0.06 260);
-    --chart-5: oklch(0.55 0.02 75);
-    /* A ledger page's corners, not a SaaS bubble's: small and consistent rather than the
-     * 20-30px "pricing card" radius a marketing site reaches for. Every consumer reads this
-     * through the --radius-* multiplier scale in @theme inline above. */
-    --radius: 0.5rem;
-    --sidebar: oklch(0.93 0.014 75);
-    --sidebar-foreground: oklch(0.225 0.022 75);
-    --sidebar-primary: oklch(0.225 0.026 75);
-    --sidebar-primary-foreground: oklch(0.98 0.006 75);
-    --sidebar-accent: oklch(0.89 0.017 75);
-    --sidebar-accent-foreground: oklch(0.225 0.026 75);
-    --sidebar-border: oklch(0.87 0.015 75);
-    --sidebar-ring: oklch(0.44 0.16 68);
+    /* --border is a quiet decorative rule; --input is an interactive edge held >=3:1. */
+    --border: oklch(0.9 0.015 355);
+    --input: oklch(0.56 0.03 350);
+    --ring: oklch(0.62 0.23 13);
+    --chart-1: oklch(0.625 0.231 13);
+    --chart-2: oklch(0.45 0.02 330);
+    --chart-3: oklch(0.55 0.09 185);
+    --chart-4: oklch(0.5 0.1 320);
+    --chart-5: oklch(0.7 0.08 75);
+    --radius: 0.625rem;
+    --sidebar: oklch(0.955 0.014 355);
+    --sidebar-foreground: oklch(0.2 0.012 330);
+    --sidebar-primary: oklch(0.56 0.215 13);
+    --sidebar-primary-foreground: oklch(0.99 0.005 350);
+    --sidebar-accent: oklch(0.925 0.035 5);
+    --sidebar-accent-foreground: oklch(0.47 0.19 13);
+    --sidebar-border: oklch(0.9 0.015 355);
+    --sidebar-ring: oklch(0.62 0.23 13);
 }
 
 .dark {
     color-scheme: dark;
 
-    /* The canvas: warm near-black ink, not a cool blue-black — the surface-lift ladder
-     * (canvas -> card -> secondary/muted -> accent) is the same structural idea as before,
-     * just re-hued into this console's own warm family instead of a marketing site's. */
-    --background: oklch(0.155 0.015 75);
-    --foreground: oklch(0.95 0.013 75);
-    --card: oklch(0.21 0.018 75);
-    --card-foreground: oklch(0.95 0.013 75);
-    --popover: oklch(0.225 0.019 75);
-    --popover-foreground: oklch(0.95 0.013 75);
-    --primary: oklch(0.95 0.013 75);
-    --primary-foreground: oklch(0.225 0.026 75);
-    --secondary: oklch(0.27 0.02 75);
-    --secondary-foreground: oklch(0.95 0.013 75);
-    --muted: oklch(0.27 0.02 75);
-    --muted-foreground: oklch(0.72 0.02 75);
-    --accent: oklch(0.29 0.021 75);
-    --accent-foreground: oklch(0.95 0.013 75);
-    /* 4.70:1 against --card — the "red is reserved" discipline carries over unchanged. */
-    --destructive: oklch(0.78 0.17 24);
-    /* 4.99:1 against --card. The only green in the system; it means "live," full stop. */
+    /* The canvas is the logo's silhouette ink; the lift ladder is
+     * canvas -> card -> secondary/muted -> accent, each a step warmer toward rose. */
+    --background: oklch(0.16 0.012 330);
+    --foreground: oklch(0.96 0.008 350);
+    --card: oklch(0.21 0.015 335);
+    --card-foreground: oklch(0.96 0.008 350);
+    --popover: oklch(0.225 0.016 335);
+    --popover-foreground: oklch(0.96 0.008 350);
+    --primary: oklch(0.58 0.215 13);
+    --primary-foreground: oklch(0.99 0.005 350);
+    --secondary: oklch(0.27 0.018 335);
+    --secondary-foreground: oklch(0.96 0.008 350);
+    --muted: oklch(0.27 0.018 335);
+    --muted-foreground: oklch(0.74 0.02 350);
+    --accent: oklch(0.29 0.03 5);
+    --accent-foreground: oklch(0.96 0.008 350);
+    --destructive: oklch(0.75 0.15 40);
     --success: oklch(0.74 0.13 150);
-    --border: oklch(1 0 0 / 14%);
-    /* Alpha-blended white, unchanged in intent from the prior pass: >=3:1 against --card
-     * so a field boundary reads as interactive, not decorative. */
+    --border: oklch(1 0 0 / 12%);
     --input: oklch(1 0 0 / 40%);
-    --ring: oklch(0.76 0.14 78);
-    --chart-1: oklch(0.76 0.14 78);
-    --chart-2: oklch(0.72 0.025 75);
-    --chart-3: oklch(0.68 0.08 170);
-    --chart-4: oklch(0.62 0.06 260);
-    --chart-5: oklch(0.55 0.015 75);
-    --sidebar: oklch(0.185 0.016 75);
-    --sidebar-foreground: oklch(0.95 0.013 75);
-    --sidebar-primary: oklch(0.95 0.013 75);
-    --sidebar-primary-foreground: oklch(0.225 0.026 75);
-    --sidebar-accent: oklch(0.26 0.02 75);
-    --sidebar-accent-foreground: oklch(0.95 0.013 75);
-    --sidebar-border: oklch(1 0 0 / 14%);
-    --sidebar-ring: oklch(0.76 0.14 78);
+    --ring: oklch(0.72 0.19 10);
+    --chart-1: oklch(0.72 0.19 10);
+    --chart-2: oklch(0.74 0.02 350);
+    --chart-3: oklch(0.7 0.09 185);
+    --chart-4: oklch(0.66 0.1 320);
+    --chart-5: oklch(0.78 0.08 75);
+    --sidebar: oklch(0.185 0.014 330);
+    --sidebar-foreground: oklch(0.96 0.008 350);
+    --sidebar-primary: oklch(0.58 0.215 13);
+    --sidebar-primary-foreground: oklch(0.99 0.005 350);
+    --sidebar-accent: oklch(0.27 0.045 8);
+    --sidebar-accent-foreground: oklch(0.84 0.1 10);
+    --sidebar-border: oklch(1 0 0 / 12%);
+    --sidebar-ring: oklch(0.72 0.19 10);
 }
 
 @layer base {
@@ -181,6 +177,12 @@
   html {
     @apply font-sans;
     }
+}
+
+/* One-shot rose glow for a content tile that arrived since the last poll (app/content). */
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--ring) 70%, transparent); }
+  100% { box-shadow: 0 0 0 14px transparent; }
 }
 
 /* Disables the browser's default cross-fade so it never fights the

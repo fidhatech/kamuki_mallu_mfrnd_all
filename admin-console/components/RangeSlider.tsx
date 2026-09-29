@@ -32,9 +32,9 @@ export function RangeSlider({
       <div className="flex items-center justify-between text-xs">
         <span className="text-muted-foreground">{label}</span>
         <span className="font-mono tabular-nums text-foreground">
-          {lowOpen ? "Any" : value[0].toLocaleString()}
+          {lowOpen ? "Any" : value[0].toLocaleString("en-IN")}
           {" – "}
-          {highOpen ? `${max.toLocaleString()}+` : value[1].toLocaleString()}
+          {highOpen ? `${max.toLocaleString("en-IN")}+` : value[1].toLocaleString("en-IN")}
         </span>
       </div>
       <Slider

@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
+import { motion } from "motion/react";
 import {
   LayoutDashboard,
   Users,
@@ -108,23 +110,34 @@ export function AppShell({
     <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen}>
       <Sidebar>
         <SidebarHeader>
-          <div className="flex items-center gap-2 px-2 py-1.5">
-            <span className="font-heading text-lg font-semibold tracking-tight">
-              Fidha Admin
+          <Link href="/" aria-label="Malli Frnd admin — dashboard" className="flex items-center gap-2.5 rounded-lg px-1.5 py-1">
+            {/* Two cut-outs of the same emblem: the silhouettes are ink on light and paper on
+             * dark, since a black couple disappears into the dark sidebar. */}
+            <Image src="/brand/mark-light.png" alt="" width={40} height={40} priority className="size-10 dark:hidden" />
+            <Image src="/brand/mark-dark.png" alt="" width={40} height={40} priority className="hidden size-10 dark:block" />
+            <span className="flex flex-col leading-none">
+              <span className="font-heading text-lg font-semibold tracking-tight">
+                Malli <span className="text-brand">Frnd</span>
+              </span>
+              <span className="mt-1 text-[0.625rem] font-medium tracking-[0.18em] text-muted-foreground uppercase">
+                Admin console
+              </span>
             </span>
-          </div>
+          </Link>
         </SidebarHeader>
         <SidebarContent>
           <SidebarGroup>
             <SidebarGroupLabel>Platform</SidebarGroupLabel>
             <SidebarGroupContent>
-              <SidebarMenu>
+              <SidebarMenu className="gap-1">
                 {NAV.map(({ href, label, icon: Icon }) => (
                   <SidebarMenuItem key={href}>
                     <SidebarMenuButton
                       render={<Link href={href} />}
                       isActive={isActiveRoute(href, pathname)}
-                      className="rounded-full"
+                      // Hover is a half-strength wash so it never reads as a second
+                      // selected item next to the real one.
+                      className="rounded-full hover:bg-sidebar-accent/50 hover:text-sidebar-foreground data-active:hover:bg-sidebar-accent data-active:hover:text-sidebar-accent-foreground"
                     >
                       <Icon />
                       <span>{label}</span>
@@ -176,7 +189,28 @@ export function AppShell({
             />
           )}
         </header>
-        <div className="flex-1 overflow-auto p-6">{children}</div>
+        <div className="flex-1 overflow-auto p-6">
+          {/* Keyed on the route so each page comes into focus as you move around the console: a
+           * lighter cousin of the sign-in hand-off (less blur, less travel, quicker) so switching
+           * pages feels smooth without slowing anyone down. Enter-only: the App Router swaps the
+           * old page out immediately, so there is nothing to exit. Transform and filter are
+           * cleared at the end because either would re-anchor the page's position:fixed bars. */}
+          <motion.div
+            key={pathname}
+            initial={{ opacity: 0, y: 6, scale: 0.995, filter: "blur(4px)" }}
+            animate={{
+              opacity: 1,
+              y: 0,
+              scale: 1,
+              filter: "blur(0px)",
+              transitionEnd: { transform: "none", filter: "none" },
+            }}
+            transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+            className="origin-top"
+          >
+            {children}
+          </motion.div>
+        </div>
       </SidebarInset>
     </SidebarProvider>
   );

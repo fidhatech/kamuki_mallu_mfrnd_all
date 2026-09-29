@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { motion } from "motion/react";
+import { MotionConfig, motion } from "motion/react";
 import {
   Coins,
   Image as ImageIcon,
@@ -28,12 +28,16 @@ import {
 import { CreatorAvatar } from "../components/CreatorAvatar";
 import { rankClass } from "../components/SpendSignal";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
+import { BlurFade } from "../components/ui/blur-fade";
+import { FlickeringGrid } from "../components/ui/flickering-grid";
 import { MagicCard } from "../components/ui/magic-card";
 import { NumberTicker } from "../components/ui/number-ticker";
 import { Skeleton } from "../components/ui/skeleton";
 import { api } from "../lib/api";
-import { humanizeAction } from "../lib/auditLog";
+import { cacheGet, cacheKey, cacheSet } from "../lib/pageCache";
+import { humanizeAction, iconFor } from "../lib/auditLog";
 import { relativeTime } from "../lib/format";
+import { cn } from "../lib/utils";
 import type { AnalyticsResponse, AuditLogRow, DashboardInsights, PlatformStats } from "../lib/types";
 
 interface Row {
@@ -71,17 +75,17 @@ const GROUPS: { title: string; icon: typeof UsersIcon; rows: Row[] }[] = [
     icon: Wallet,
     rows: [
       { label: "Coins in circulation", read: (s) => s.creditsInCirculation },
-      { label: "Earned · calls", read: (s) => s.creatorEarnings.calls },
-      { label: "Earned · chat", read: (s) => s.creatorEarnings.chat },
-      { label: "Earned · content", read: (s) => s.creatorEarnings.content },
-      { label: "Earned · subscriptions", read: (s) => s.creatorEarnings.subscriptions },
+      { label: "Earned from calls", read: (s) => s.creatorEarnings.calls },
+      { label: "Earned from chat", read: (s) => s.creatorEarnings.chat },
+      { label: "Earned from content", read: (s) => s.creatorEarnings.content },
+      { label: "Earned from subscriptions", read: (s) => s.creatorEarnings.subscriptions },
     ],
   },
 ];
 
 // One mapping, reused everywhere this console breaks earnings down by stream (this page,
 // the creator detail page, the Subscribers tab) — an admin who has seen it once recognizes
-// it everywhere: calls = amber (chart-1), chat = chart-2, content = chart-3, subs = chart-4.
+// it everywhere: calls = rose (chart-1), chat = chart-2, content = chart-3, subs = chart-4.
 const EARNING_SEGMENTS = [
   { key: "calls" as const, label: "calls", color: "var(--chart-1)" },
   { key: "chat" as const, label: "chat", color: "var(--chart-2)" },
@@ -100,6 +104,8 @@ const tooltipStyle = {
   fontFamily: "var(--font-mono)",
   boxShadow: "none",
 };
+
+const compact = (n: number) => new Intl.NumberFormat("en-IN", { notation: "compact" }).format(n);
 
 const axisTick = { fontSize: 11, fontFamily: "var(--font-mono)", fill: "var(--muted-foreground)" };
 
@@ -128,30 +134,37 @@ function LedgerGroup({
   stats: PlatformStats | null;
 }) {
   return (
-    <Card size="sm">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
-          <Icon className="size-3.5" />
+    <MagicCard
+      className="rounded-xl ring-1 ring-border"
+      gradientFrom="var(--ring)"
+      gradientTo="var(--primary)"
+      gradientColor="var(--ring)"
+      gradientOpacity={0.08}
+      gradientSize={240}
+    >
+      <div className="p-5">
+        <h3 className="flex items-center gap-2 text-sm font-semibold">
+          <span className="flex size-6 items-center justify-center rounded-full bg-accent text-sidebar-accent-foreground">
+            <Icon className="size-3.5" />
+          </span>
           {title}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="divide-y divide-border/70">
-        {rows.map((row) => {
-          const value = stats ? row.read(stats) : null;
-          const flagged = row.flagIfPositive && value !== null && value > 0;
-          return (
-            <div key={row.label} className="flex items-baseline justify-between gap-4 py-2 first:pt-0 last:pb-0">
-              <span className="text-sm text-foreground">{row.label}</span>
-              <span
-                className={`font-mono text-sm tabular-nums ${flagged ? "font-semibold text-destructive" : "text-muted-foreground"}`}
-              >
-                {value !== null ? value.toLocaleString() : "···"}
-              </span>
-            </div>
-          );
-        })}
-      </CardContent>
-    </Card>
+        </h3>
+        <dl className="mt-3 divide-y divide-border/70">
+          {rows.map((row) => {
+            const value = stats ? row.read(stats) : null;
+            const flagged = row.flagIfPositive && value !== null && value > 0;
+            return (
+              <div key={row.label} className="flex items-baseline justify-between gap-4 py-2 last:pb-0">
+                <dt className="text-sm text-muted-foreground">{row.label}</dt>
+                <dd className={cn("font-mono text-sm tabular-nums", flagged ? "font-semibold text-destructive" : "text-foreground")}>
+                  {value !== null ? <NumberTicker value={value} className="tracking-normal text-current" /> : "···"}
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
+      </div>
+    </MagicCard>
   );
 }
 
@@ -173,9 +186,22 @@ function ActivityFeed({ rows, newIds }: { rows: AuditLogRow[]; newIds: Set<strin
           initial={newIds.has(row.id) ? { opacity: 0, y: -8 } : false}
           animate={{ opacity: 1, y: 0 }}
           transition={{ type: "spring", stiffness: 350, damping: 40 }}
-          className="flex w-full items-center justify-between gap-2 py-2.5 text-sm first:pt-0 last:pb-0"
+          className="flex w-full items-center gap-3 py-2.5 text-sm first:pt-0 last:pb-0"
         >
-          <span className="text-foreground">{humanizeAction(row.action)}</span>
+          {(() => {
+            const { icon: Icon, tone } = iconFor(row.action);
+            return (
+              <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-full", tone)}>
+                <Icon className="size-3.5" />
+              </span>
+            );
+          })()}
+          <span className="min-w-0 flex-1 truncate text-foreground">
+            {humanizeAction(row.action)}
+            {(row.actorName ?? row.phone) && (
+              <span className="text-muted-foreground"> by {row.actorName ?? row.phone}</span>
+            )}
+          </span>
           <span
             className="font-mono text-xs text-muted-foreground"
             title={new Date(row.createdAt).toLocaleString()}
@@ -191,61 +217,59 @@ function ActivityFeed({ rows, newIds }: { rows: AuditLogRow[]; newIds: Set<strin
 interface KpiSpec {
   label: string;
   icon: LucideIcon;
-  read: (k: DashboardInsights["kpis"]) => string;
+  read: (k: DashboardInsights["kpis"]) => number;
+  decimals?: number;
+  unit: string;
   /** Same reserved-red rule as the ledger rows: a takedown rate above zero is worth flagging. */
   flagIfPositive?: boolean;
-  /** Gold, same as every other coin figure on this page — a monetary tile, not just a count. */
+  /** A coin figure: its glyph takes the brand colour, like every other coin on this page. */
   monetary?: boolean;
 }
 
 const KPI_SPECS: KpiSpec[] = [
-  {
-    label: "Avg. earned / live creator",
-    icon: Coins,
-    read: (k) => `${k.avgRevenuePerLiveCreator.toLocaleString()} coins`,
-    monetary: true,
-  },
-  {
-    label: "Avg. spend / paying user",
-    icon: Coins,
-    read: (k) => `${k.avgSpendPerPayingUser.toLocaleString()} coins`,
-    monetary: true,
-  },
-  {
-    label: "Content takedown rate",
-    icon: Percent,
-    read: (k) => `${(k.contentTakedownRate * 100).toFixed(1)}%`,
-    flagIfPositive: true,
-  },
-  {
-    label: "Avg. call length",
-    icon: Phone,
-    read: (k) => `${k.avgCallMinutes.toFixed(1)} min`,
-  },
-  {
-    label: "Avg. chat length",
-    icon: MessageCircle,
-    read: (k) => `${k.avgChatMinutes.toFixed(1)} min`,
-  },
+  { label: "Average earned per live creator", icon: Coins, read: (k) => k.avgRevenuePerLiveCreator, unit: "coins", monetary: true },
+  { label: "Average spend per paying user", icon: Coins, read: (k) => k.avgSpendPerPayingUser, unit: "coins", monetary: true },
+  { label: "Posts taken down", icon: Percent, read: (k) => k.contentTakedownRate * 100, decimals: 1, unit: "%", flagIfPositive: true },
+  { label: "Average call", icon: Phone, read: (k) => k.avgCallMinutes, decimals: 1, unit: "min" },
+  { label: "Average chat", icon: MessageCircle, read: (k) => k.avgChatMinutes, decimals: 1, unit: "min" },
 ];
 
 function KpiRow({ kpis }: { kpis: DashboardInsights["kpis"] | null }) {
   return (
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
       {KPI_SPECS.map((spec) => {
-        const flagged = spec.flagIfPositive && kpis && kpis.contentTakedownRate > 0;
+        const value = kpis ? spec.read(kpis) : null;
+        const flagged = spec.flagIfPositive && value !== null && value > 0;
         return (
-          <Card key={spec.label} size="sm">
-            <CardContent className="pt-6">
-              <spec.icon className={`size-4 ${spec.monetary ? "text-ring" : "text-muted-foreground"}`} />
-              <p className="mt-2 text-xs text-muted-foreground">{spec.label}</p>
-              <p
-                className={`mt-0.5 font-mono text-lg font-semibold tabular-nums ${flagged ? "text-destructive" : "text-foreground"}`}
+          <MagicCard
+            key={spec.label}
+            className="rounded-xl ring-1 ring-border"
+            gradientFrom="var(--ring)"
+            gradientTo="var(--primary)"
+            gradientColor="var(--ring)"
+            gradientOpacity={0.08}
+            gradientSize={180}
+          >
+            <div className="p-4">
+              <span
+                className={cn(
+                  "flex size-7 items-center justify-center rounded-full",
+                  spec.monetary ? "bg-accent text-sidebar-accent-foreground" : "bg-muted text-muted-foreground",
+                )}
               >
-                {kpis ? spec.read(kpis) : "···"}
+                <spec.icon className="size-3.5" />
+              </span>
+              <p className="mt-3 text-xs text-muted-foreground">{spec.label}</p>
+              <p className={cn("mt-1 font-heading text-2xl font-semibold tracking-tight", flagged ? "text-destructive" : "text-foreground")}>
+                {value !== null ? (
+                  <NumberTicker value={value} decimalPlaces={spec.decimals ?? 0} className="tracking-tight text-current" />
+                ) : (
+                  "···"
+                )}
+                <span className="ml-1 font-sans text-sm font-normal text-muted-foreground">{spec.unit}</span>
               </p>
-            </CardContent>
-          </Card>
+            </div>
+          </MagicCard>
         );
       })}
     </div>
@@ -282,7 +306,7 @@ function TopEarnersToday({ rows }: { rows: DashboardInsights["topEarnersToday"] 
                 <span className="flex-1 truncate text-sm font-medium">{r.name ?? "Unnamed creator"}</span>
                 <span className="flex items-center gap-1 font-mono text-sm tabular-nums">
                   <Coins className="size-3.5 text-ring" />
-                  {r.earnedToday.toLocaleString()}
+                  {r.earnedToday.toLocaleString("en-IN")}
                 </span>
               </Link>
             ))}
@@ -313,15 +337,15 @@ function HourlyHeatmap({ points }: { points: DashboardInsights["hourlyActivity"]
         ) : (
           <>
             <div className="flex h-24 items-end gap-[3px]">
-              {points.map((p) => (
-                <div
+              {points.map((p, i) => (
+                <motion.div
                   key={p.hour}
-                  title={`${String(p.hour).padStart(2, "0")}:00 UTC — ${p.count} session${p.count === 1 ? "" : "s"}`}
-                  className="flex-1 rounded-sm bg-ring transition-opacity"
-                  style={{
-                    height: `${Math.max(6, (p.count / max) * 100)}%`,
-                    opacity: p.count === 0 ? 0.12 : 0.35 + (p.count / max) * 0.65,
-                  }}
+                  title={`${String(p.hour).padStart(2, "0")}:00 UTC, ${p.count} session${p.count === 1 ? "" : "s"}`}
+                  className="flex-1 rounded-sm bg-ring"
+                  initial={{ height: "6%" }}
+                  animate={{ height: `${Math.max(6, (p.count / max) * 100)}%` }}
+                  transition={{ duration: 0.5, delay: i * 0.02, ease: "easeOut" }}
+                  style={{ opacity: p.count === 0 ? 0.12 : 0.35 + (p.count / max) * 0.65 }}
                 />
               ))}
             </div>
@@ -342,18 +366,27 @@ function HourlyHeatmap({ points }: { points: DashboardInsights["hourlyActivity"]
   );
 }
 
+const K = {
+  stats: cacheKey("dash", "stats"),
+  analytics: cacheKey("dash", "analytics"),
+  insights: cacheKey("dash", "insights"),
+  activity: cacheKey("dash", "activity"),
+};
+
 function Dashboard() {
-  const [stats, setStats] = useState<PlatformStats | null>(null);
-  const [analytics, setAnalytics] = useState<AnalyticsResponse | null>(null);
-  const [insights, setInsights] = useState<DashboardInsights | null>(null);
-  const [recentActivity, setRecentActivity] = useState<AuditLogRow[]>([]);
+  const [stats, setStats] = useState<PlatformStats | null>(() => cacheGet<PlatformStats>(K.stats) ?? null);
+  const [analytics, setAnalytics] = useState<AnalyticsResponse | null>(() => cacheGet<AnalyticsResponse>(K.analytics) ?? null);
+  const [insights, setInsights] = useState<DashboardInsights | null>(() => cacheGet<DashboardInsights>(K.insights) ?? null);
+  const [recentActivity, setRecentActivity] = useState<AuditLogRow[]>(() => cacheGet<AuditLogRow[]>(K.activity) ?? []);
   const [newActivityIds, setNewActivityIds] = useState<Set<string>>(new Set());
-  const seenActivityIds = useRef<Set<string>>(new Set());
+  // Rows restored from the cache were already shown, so they don't animate in again as "new".
+  const seenActivityIds = useRef<Set<string>>(new Set((cacheGet<AuditLogRow[]>(K.activity) ?? []).map((r) => r.id)));
 
   const load = useCallback(async () => {
     const res = await api.stats();
     if (res.ok && res.data) {
       setStats(res.data);
+      cacheSet(K.stats, res.data);
     } else if (!res.ok) {
       toast.error(res.error ?? "Failed to load platform stats");
     }
@@ -370,13 +403,19 @@ function Dashboard() {
     // Trends move slowly (a day at a time) — no need for the 8s ledger poll's cadence.
     (async () => {
       const res = await api.analytics("30d");
-      if (res.ok && res.data) setAnalytics(res.data);
+      if (res.ok && res.data) {
+        setAnalytics(res.data);
+        cacheSet(K.analytics, res.data);
+      }
     })();
   }, []);
 
   const loadInsights = useCallback(async () => {
     const res = await api.insights();
-    if (res.ok && res.data) setInsights(res.data);
+    if (res.ok && res.data) {
+      setInsights(res.data);
+      cacheSet(K.insights, res.data);
+    }
   }, []);
 
   useEffect(() => {
@@ -395,6 +434,7 @@ function Dashboard() {
       );
       seenActivityIds.current = new Set(res.data.logs.map((r) => r.id));
       setRecentActivity(res.data.logs);
+      cacheSet(K.activity, res.data.logs);
       setNewActivityIds(fresh);
     }
   }, []);
@@ -414,65 +454,103 @@ function Dashboard() {
     : null;
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="space-y-10">
-      <header className="border-b border-border pb-6">
-        <h1 className="font-heading text-2xl font-semibold tracking-tight">Platform ledger</h1>
-        <p className="mt-1 max-w-prose text-sm text-muted-foreground">
-          Creator population, moderation counts, and money moved across calls, chat, content,
-          and subscriptions.
-        </p>
-      </header>
-
-      <section>
-        <MagicCard
-          className="rounded-lg ring-1 ring-foreground/5"
-          gradientFrom="var(--ring)"
-          gradientTo="var(--ring)"
-          gradientColor="var(--ring)"
-          gradientOpacity={0.12}
-          gradientSize={280}
-        >
-          <div className="p-6">
-            <p className="text-sm text-muted-foreground">Total creator earnings, all time</p>
-            <div className="mt-1 flex items-baseline gap-3 font-heading text-6xl font-semibold tracking-tight tabular-nums sm:text-7xl">
-              <Coins className="size-9 shrink-0 self-center text-ring sm:size-11" />
+      {/* The page's one loud moment: the brand band from the sign-in screen, carrying the number
+       * the whole platform exists to grow, with the live counts beside it. */}
+      <section className="relative overflow-hidden rounded-2xl bg-[radial-gradient(130%_140%_at_0%_0%,oklch(0.6_0.215_13),oklch(0.4_0.16_8)_50%,oklch(0.2_0.05_345))] text-white">
+        <FlickeringGrid
+          className="absolute inset-0 mask-[linear-gradient(to_left,black,transparent_75%)] motion-reduce:hidden"
+          color="#ffffff"
+          maxOpacity={0.16}
+          flickerChance={0.08}
+          squareSize={3}
+          gridGap={6}
+        />
+        <div className="relative grid gap-8 p-6 sm:p-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+          <div>
+            <h1 className="text-sm text-white/80">Creators have earned, all time</h1>
+            <div className="mt-2 flex items-baseline gap-3 font-heading text-6xl font-semibold tracking-tight tabular-nums sm:text-7xl">
               {heroEarnings !== null ? (
-                <NumberTicker value={heroEarnings} className="text-foreground tracking-tight" />
+                <NumberTicker value={heroEarnings} className="tracking-tight text-current" />
               ) : (
-                <Skeleton className="h-14 w-56" />
+                <Skeleton className="h-16 w-56 bg-white/20" />
               )}
-              <span className="font-sans text-base font-normal text-muted-foreground">coins</span>
+              <span className="font-sans text-lg font-normal text-white/75">coins</span>
             </div>
 
             {earnings && heroEarnings !== null && heroEarnings > 0 && (
-              <div className="mt-5 max-w-xl space-y-2">
-                <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                  {EARNING_SEGMENTS.map((seg) => {
+              <div className="mt-6 max-w-xl">
+                <div className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-white/15">
+                  {EARNING_SEGMENTS.map((seg, i) => {
                     const pct = (earnings[seg.key] / heroEarnings) * 100;
                     if (pct <= 0) return null;
                     return (
-                      <div key={seg.key} style={{ width: `${pct}%`, background: seg.color }} className="h-full" />
+                      <motion.div
+                        key={seg.key}
+                        className="h-full"
+                        style={{ background: `rgb(255 255 255 / ${1 - i * 0.25})` }}
+                        initial={{ width: 0 }}
+                        animate={{ width: `${pct}%` }}
+                        transition={{ duration: 0.8, delay: 0.2 + i * 0.1, ease: "easeOut" }}
+                      />
                     );
                   })}
                 </div>
-                <ChartLegend items={EARNING_SEGMENTS} />
+                <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-white/80">
+                  {EARNING_SEGMENTS.map((seg, i) => (
+                    <div key={seg.key} className="flex items-center gap-1.5">
+                      <span className="size-2 rounded-full" style={{ background: `rgb(255 255 255 / ${1 - i * 0.25})` }} aria-hidden />
+                      <dt>From {seg.label}</dt>
+                      <dd className="font-mono tabular-nums text-white">{earnings[seg.key].toLocaleString("en-IN")}</dd>
+                    </div>
+                  ))}
+                </dl>
               </div>
             )}
           </div>
-        </MagicCard>
+
+          <dl className="grid grid-cols-3 gap-2 sm:gap-3 lg:w-[26rem]">
+            {[
+              { label: "Creators live", value: stats?.liveCreators, live: true },
+              { label: "Active subscriptions", value: stats?.activeSubscriptions },
+              { label: "Coins in wallets", value: stats?.creditsInCirculation },
+            ].map((t) => (
+              <div key={t.label} className="rounded-xl bg-white/10 p-3 ring-1 ring-white/15 backdrop-blur-sm">
+                <dt className="flex items-center gap-1.5 text-xs text-white/75">
+                  {t.live && (
+                    <span className="relative flex size-2">
+                      <span className="absolute inline-flex size-full animate-ping rounded-full bg-white opacity-60 motion-reduce:hidden" />
+                      <span className="relative inline-flex size-2 rounded-full bg-white" />
+                    </span>
+                  )}
+                  {t.label}
+                </dt>
+                <dd className="mt-1 font-heading text-2xl font-semibold tracking-tight">
+                  {t.value !== undefined ? <NumberTicker value={t.value} className="tracking-tight text-current" /> : "···"}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       </section>
 
+      <BlurFade inView delay={0.05}>
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {GROUPS.map((group) => (
           <LedgerGroup key={group.title} title={group.title} icon={group.icon} rows={group.rows} stats={stats} />
         ))}
       </section>
+      </BlurFade>
 
+      <BlurFade inView>
       <section className="space-y-4">
         <h2 className="font-heading text-lg font-semibold tracking-tight">At a glance</h2>
         <KpiRow kpis={insights?.kpis ?? null} />
       </section>
+      </BlurFade>
 
+      <BlurFade inView>
       <section className="space-y-4">
         <h2 className="font-heading text-lg font-semibold tracking-tight">Right now</h2>
         <div className="grid gap-4 lg:grid-cols-2">
@@ -480,7 +558,9 @@ function Dashboard() {
           <HourlyHeatmap points={insights?.hourlyActivity ?? null} />
         </div>
       </section>
+      </BlurFade>
 
+      <BlurFade inView>
       <section className="space-y-4">
         <h2 className="font-heading text-lg font-semibold tracking-tight">Trends</h2>
         <div className="grid gap-4 lg:grid-cols-2">
@@ -508,7 +588,7 @@ function Dashboard() {
                       axisLine={false}
                       tickLine={false}
                     />
-                    <YAxis tick={axisTick} axisLine={false} tickLine={false} width={32} />
+                    <YAxis tick={axisTick} axisLine={false} tickLine={false} width={44} tickFormatter={compact} />
                     <Tooltip contentStyle={tooltipStyle} />
                     {EARNING_SEGMENTS.map((seg) => (
                       <Area
@@ -545,7 +625,7 @@ function Dashboard() {
                       axisLine={false}
                       tickLine={false}
                     />
-                    <YAxis tick={axisTick} axisLine={false} tickLine={false} width={32} />
+                    <YAxis tick={axisTick} axisLine={false} tickLine={false} width={44} tickFormatter={compact} />
                     <Tooltip contentStyle={tooltipStyle} />
                     <Line
                       type="monotone"
@@ -600,7 +680,9 @@ function Dashboard() {
           </CardContent>
         </Card>
       </section>
+      </BlurFade>
     </div>
+    </MotionConfig>
   );
 }
 

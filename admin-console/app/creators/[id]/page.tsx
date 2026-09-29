@@ -558,7 +558,7 @@ function CreatorDetailPage({ id }: { id: string }) {
             <div>
               <p className="text-xs text-muted-foreground">Total earned, all time</p>
               <p className="font-heading text-3xl font-semibold tracking-tight tabular-nums">
-                {detail.earnings.totals.total.toLocaleString()}
+                {detail.earnings.totals.total.toLocaleString("en-IN")}
               </p>
             </div>
 
@@ -583,7 +583,7 @@ function CreatorDetailPage({ id }: { id: string }) {
                     {seg.label}
                   </span>
                   <span className="text-right font-mono tabular-nums">
-                    {detail.earnings.totals[seg.key].toLocaleString()}
+                    {detail.earnings.totals[seg.key].toLocaleString("en-IN")}
                   </span>
                 </div>
               ))}
@@ -591,7 +591,7 @@ function CreatorDetailPage({ id }: { id: string }) {
 
             <div className="flex items-baseline justify-between border-t border-border pt-3 text-sm">
               <span className="text-muted-foreground">Wallet balance</span>
-              <span className="font-mono tabular-nums">{detail.earnings.balance.toLocaleString()}</span>
+              <span className="font-mono tabular-nums">{detail.earnings.balance.toLocaleString("en-IN")}</span>
             </div>
           </CardContent>
         </Card>

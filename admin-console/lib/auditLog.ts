@@ -1,3 +1,15 @@
+import {
+  Banknote,
+  BellRing,
+  KeyRound,
+  LogIn,
+  ScrollText,
+  ShieldCheck,
+  UserCog,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
+
 const ACTION_LABELS: Record<string, string> = {
   admin_login: "Admin signed in",
   bypass_login: "Signed in with a bypass number",
@@ -24,3 +36,16 @@ export function humanizeAction(action: string): string {
 }
 
 export const KNOWN_ACTIONS = Object.keys(ACTION_LABELS);
+
+/** One glyph per area of the product, so a scan down the timeline reads by kind before words.
+ * Sign-ins get the rose dot: they're the entries a security review looks for first. */
+export function iconFor(action: string): { icon: LucideIcon; tone: string } {
+  if (action === "admin_login" || action === "bypass_login") return { icon: LogIn, tone: "bg-primary text-primary-foreground" };
+  if (action.startsWith("bypass_")) return { icon: KeyRound, tone: "bg-muted text-foreground" };
+  if (action.startsWith("admin_payout")) return { icon: Banknote, tone: "bg-muted text-foreground" };
+  if (action.includes("razorpay") || action.includes("topup")) return { icon: Wallet, tone: "bg-muted text-foreground" };
+  if (action.includes("push") || action.includes("device")) return { icon: BellRing, tone: "bg-muted text-foreground" };
+  if (action.includes("creator")) return { icon: UserCog, tone: "bg-muted text-foreground" };
+  if (action === "admin_bootstrapped") return { icon: ShieldCheck, tone: "bg-muted text-foreground" };
+  return { icon: ScrollText, tone: "bg-muted text-foreground" };
+}

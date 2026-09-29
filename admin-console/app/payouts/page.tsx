@@ -1,8 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Banknote, RotateCw, ShieldAlert, Undo2, Send, RefreshCw } from "lucide-react";
+import { MotionConfig } from "motion/react";
+import { Banknote, Check, Hand, RotateCw, ShieldAlert, Undo2, Send, RefreshCw, TriangleAlert, Zap } from "lucide-react";
 import { toast } from "sonner";
+import { ChoiceTiles } from "../../components/ChoiceTiles";
+import { StatusTabs } from "../../components/StatusTabs";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import {
@@ -12,11 +15,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../../components/ui/dialog";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../../components/ui/empty";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../../components/ui/empty";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
-import { Segmented } from "../../components/Segmented";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
+import { NumberTicker } from "../../components/ui/number-ticker";
+import { Skeleton } from "../../components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -27,7 +30,9 @@ import {
 } from "../../components/ui/table";
 import { Textarea } from "../../components/ui/textarea";
 import { api } from "../../lib/api";
-import { relativeTime, shortenId } from "../../lib/format";
+import { cacheGet, cacheKey, cacheSet } from "../../lib/pageCache";
+import { currencySymbol, formatMinor, relativeTime, shortenId } from "../../lib/format";
+import { cn } from "../../lib/utils";
 import type {
   Cursor,
   PayoutPolicy,
@@ -37,15 +42,27 @@ import type {
   WithdrawalStatus,
 } from "../../lib/types";
 
-const STATUS_OPTIONS: { value: WithdrawalStatus | "all"; label: string }[] = [
-  { value: "all", label: "All statuses" },
+type Filter = WithdrawalStatus | "all";
+
+// The queue opens on the requests that need someone, not on history. Rejected and cancelled
+// are terminal and rarely searched for on their own, so they live under "All" rather than
+// crowding the filter row past what a segmented control reads well at.
+const FILTERS: { value: Filter; label: string }[] = [
   { value: "pending", label: "Pending" },
-  { value: "processing", label: "Processing" },
-  { value: "paid", label: "Paid" },
-  { value: "rejected", label: "Rejected" },
+  { value: "processing", label: "In progress" },
   { value: "failed", label: "Failed" },
-  { value: "cancelled", label: "Cancelled" },
+  { value: "paid", label: "Paid" },
+  { value: "all", label: "All" },
 ];
+
+const STATUS_LABEL: Record<WithdrawalStatus, string> = {
+  pending: "Pending",
+  processing: "In progress",
+  paid: "Paid",
+  rejected: "Rejected",
+  failed: "Failed",
+  cancelled: "Cancelled",
+};
 
 const STATUS_BADGE: Record<WithdrawalStatus, "outline" | "success" | "destructive" | "secondary"> = {
   pending: "outline",
@@ -56,14 +73,14 @@ const STATUS_BADGE: Record<WithdrawalStatus, "outline" | "success" | "destructiv
   cancelled: "secondary",
 };
 
-const CURRENCY_SYMBOLS: Record<string, string> = { INR: "₹", USD: "$", EUR: "€", GBP: "£" };
+// Mirrors payoutMinorFor in backend/src/services/payoutService.js — the fee comes off the top
+// and the payout never goes negative.
+const payoutMinorFor = (credits: number, creditToMinor: number, feeMinor: number) =>
+  Math.max(0, credits * creditToMinor - feeMinor);
 
-function formatMinor(amountMinor: number, currency: string): string {
-  const symbol = CURRENCY_SYMBOLS[currency] ?? `${currency} `;
-  const major = Math.floor(amountMinor / 100);
-  const minor = String(amountMinor % 100).padStart(2, "0");
-  return minor === "00" ? `${symbol}${major}` : `${symbol}${major}.${minor}`;
-}
+// Credits and paise are integers end to end; a fractional value would only fail later at the
+// API, so the form refuses it here.
+const parseCount = (value: string) => (/^\d+$/.test(value) ? Number(value) : null);
 
 /**
  * Unlike the topup mode switch, `manual` is the safe default here — RazorpayX Fund Account
@@ -78,12 +95,9 @@ function ProviderCard({
   onSwitch: (provider: PayoutProvider) => void;
 }) {
   const [pending, setPending] = useState<PayoutProvider | null>(null);
-  if (!settings) return null;
-
-  const razorpayxConfigured = settings.availableProviders.includes("razorpayx");
 
   const requestSwitch = (next: PayoutProvider) => {
-    if (next === settings.provider) return;
+    if (!settings || next === settings.provider) return;
     if (next === "razorpayx") {
       setPending(next);
       return;
@@ -92,38 +106,48 @@ function ProviderCard({
   };
 
   return (
-    <div className="rounded-lg border border-border p-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm font-medium">Payout provider</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {settings.provider === "razorpayx"
-              ? "RazorpayX — sending moves real money automatically."
-              : "Manual — sending marks a request in progress; you transfer the money yourself and mark it paid."}
-          </p>
+    <section className="rounded-xl border border-border bg-card p-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold">How creators get paid</h2>
+        {settings?.provider === "razorpayx" && (
+          <Badge variant="destructive" className="gap-1">
+            <ShieldAlert className="size-3" />
+            Live money
+          </Badge>
+        )}
+      </div>
+
+      {!settings ? (
+        <div className="mt-3 grid gap-2">
+          <Skeleton className="h-16 rounded-lg" />
+          <Skeleton className="h-16 rounded-lg" />
         </div>
-        <div className="flex items-center gap-3">
-          {settings.provider === "razorpayx" && (
-            <Badge variant="destructive" className="gap-1">
-              <ShieldAlert className="size-3" />
-              Live
-            </Badge>
-          )}
-          <Segmented
+      ) : (
+        <div className="mt-3">
+          <ChoiceTiles
+            label="Payout provider"
             value={settings.provider}
             onChange={requestSwitch}
             options={[
-              { value: "manual", label: "Manual" },
-              { value: "razorpayx", label: "RazorpayX" },
+              {
+                value: "manual",
+                label: "Manual",
+                icon: Hand,
+                blurb: "You transfer the money yourself, then mark each request paid.",
+              },
+              {
+                value: "razorpayx",
+                label: "RazorpayX",
+                icon: Zap,
+                blurb: "Sending a request pays the creator automatically.",
+                live: true,
+                unavailable: settings.availableProviders.includes("razorpayx")
+                  ? undefined
+                  : "Not set up yet. Add RAZORPAYX_KEY_ID, RAZORPAYX_KEY_SECRET and RAZORPAYX_ACCOUNT_NUMBER to the backend environment to turn it on.",
+              },
             ]}
           />
         </div>
-      </div>
-      {!razorpayxConfigured && (
-        <p className="mt-3 text-xs text-muted-foreground">
-          RazorpayX isn&apos;t available yet — set RAZORPAYX_KEY_ID / RAZORPAYX_KEY_SECRET /
-          RAZORPAYX_ACCOUNT_NUMBER in the backend environment to enable it.
-        </p>
       )}
 
       <Dialog open={!!pending} onOpenChange={(open) => !open && setPending(null)}>
@@ -151,6 +175,50 @@ function ProviderCard({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </section>
+  );
+}
+
+function PolicyField({
+  id,
+  label,
+  unit,
+  value,
+  onChange,
+  hint,
+}: {
+  id: string;
+  label: string;
+  unit: string;
+  value: string;
+  onChange: (v: string) => void;
+  hint?: string;
+}) {
+  const invalid = parseCount(value) === null;
+  return (
+    <div className="grid grid-cols-[1fr_8.5rem] items-center gap-x-3 gap-y-0.5">
+      <Label htmlFor={id} className="text-sm font-normal">
+        {label}
+      </Label>
+      <div className="relative row-span-2">
+        <Input
+          id={id}
+          inputMode="numeric"
+          value={value}
+          aria-invalid={invalid}
+          aria-describedby={hint ? `${id}-hint` : undefined}
+          onChange={(e) => onChange(e.target.value.trim())}
+          className="pr-14 text-right font-mono"
+        />
+        <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">
+          {unit}
+        </span>
+      </div>
+      {hint && (
+        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+          {hint}
+        </p>
+      )}
     </div>
   );
 }
@@ -161,94 +229,145 @@ function PolicyCard({ policy, onSave }: { policy: PayoutPolicy | null; onSave: (
   const [feeMinor, setFeeMinor] = useState("");
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
+  const reset = useCallback(() => {
     if (!policy) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setMinimumCredits(String(policy.minimumCredits));
     setCreditToMinor(String(policy.creditToMinor));
     setFeeMinor(String(policy.feeMinor));
   }, [policy]);
 
-  if (!policy) return null;
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    reset();
+  }, [reset]);
 
+  if (!policy) {
+    return (
+      <section className="rounded-xl border border-border bg-card p-4">
+        <h2 className="text-sm font-semibold">Withdrawal rules</h2>
+        <div className="mt-4 grid gap-3">
+          <Skeleton className="h-9" />
+          <Skeleton className="h-9" />
+          <Skeleton className="h-9" />
+          <Skeleton className="h-28 rounded-lg" />
+        </div>
+      </section>
+    );
+  }
+
+  const min = parseCount(minimumCredits);
+  const rate = parseCount(creditToMinor);
+  const fee = parseCount(feeMinor);
+  const valid = min !== null && rate !== null && fee !== null;
   const dirty =
     minimumCredits !== String(policy.minimumCredits) ||
     creditToMinor !== String(policy.creditToMinor) ||
     feeMinor !== String(policy.feeMinor);
 
+  // The slip previews the draft as it's typed; while a field is invalid it holds the saved value.
+  const shown = valid
+    ? { min, rate, fee }
+    : { min: policy.minimumCredits, rate: policy.creditToMinor, fee: policy.feeMinor };
+  const gross = shown.min * shown.rate;
+  const net = payoutMinorFor(shown.min, shown.rate, shown.fee);
+  const symbol = currencySymbol(policy.currency);
+
   const save = async () => {
+    if (!valid) return;
     setSaving(true);
-    await onSave({
-      minimumCredits: Number(minimumCredits),
-      creditToMinor: Number(creditToMinor),
-      feeMinor: Number(feeMinor),
-    });
+    await onSave({ minimumCredits: min, creditToMinor: rate, feeMinor: fee });
     setSaving(false);
   };
 
   return (
-    <div className="rounded-lg border border-border p-4">
-      <p className="text-sm font-medium">Withdrawal policy</p>
-      <p className="mt-0.5 text-xs text-muted-foreground">
-        Takes effect immediately for every creator — no redeploy needed.
-      </p>
-      <div className="mt-3 grid grid-cols-3 gap-3">
-        <div>
-          <Label htmlFor="minimumCredits" className="text-xs text-muted-foreground">
-            Minimum coins
-          </Label>
-          <Input
-            id="minimumCredits"
-            type="number"
-            min={0}
-            value={minimumCredits}
-            onChange={(e) => setMinimumCredits(e.target.value)}
-            className="mt-1"
-          />
-        </div>
-        <div>
-          <Label htmlFor="creditToMinor" className="text-xs text-muted-foreground">
-            Paise per coin
-          </Label>
-          <Input
-            id="creditToMinor"
-            type="number"
-            min={0}
-            value={creditToMinor}
-            onChange={(e) => setCreditToMinor(e.target.value)}
-            className="mt-1"
-          />
-        </div>
-        <div>
-          <Label htmlFor="feeMinor" className="text-xs text-muted-foreground">
-            Fee (paise)
-          </Label>
-          <Input
-            id="feeMinor"
-            type="number"
-            min={0}
-            value={feeMinor}
-            onChange={(e) => setFeeMinor(e.target.value)}
-            className="mt-1"
-          />
-        </div>
+    <section className="rounded-xl border border-border bg-card p-4">
+      <h2 className="text-sm font-semibold">Withdrawal rules</h2>
+      <p className="mt-0.5 text-xs text-muted-foreground">Apply to every creator the moment you save.</p>
+
+      <div className="mt-4 grid gap-3">
+        <PolicyField
+          id="minimumCredits"
+          label="Smallest withdrawal"
+          unit="coins"
+          value={minimumCredits}
+          onChange={setMinimumCredits}
+        />
+        <PolicyField
+          id="creditToMinor"
+          label="Value of one coin"
+          unit="paise"
+          value={creditToMinor}
+          onChange={setCreditToMinor}
+          hint={rate !== null ? `${formatMinor(rate, policy.currency)} per coin` : "Whole paise only"}
+        />
+        <PolicyField
+          id="feeMinor"
+          label="Fee per withdrawal"
+          unit="paise"
+          value={feeMinor}
+          onChange={setFeeMinor}
+          hint={fee !== null ? `${formatMinor(fee, policy.currency)} kept per request` : "Whole paise only"}
+        />
       </div>
-      <div className="mt-3 flex justify-end">
-        <Button size="sm" disabled={!dirty || saving} onClick={save}>
-          {saving ? "Saving…" : "Save policy"}
+
+      {/* A payout slip for the smallest allowed withdrawal: the one number an operator actually
+       * wants to sanity-check before saving is what a creator walks away with. */}
+      <div className="relative mt-5 rounded-lg bg-muted/70 px-4 pt-3 pb-4 text-sm">
+        <p className="text-xs text-muted-foreground">A creator withdrawing the minimum</p>
+        <dl className="mt-2 grid grid-cols-[1fr_auto] gap-y-1 font-mono tabular-nums">
+          <dt className="font-sans text-muted-foreground">
+            {shown.min.toLocaleString("en-IN")} coins
+          </dt>
+          <dd className="text-right">{formatMinor(gross, policy.currency)}</dd>
+          <dt className="font-sans text-muted-foreground">Fee</dt>
+          <dd className="text-right">− {formatMinor(shown.fee, policy.currency)}</dd>
+        </dl>
+        <div className="relative -mx-4 my-3 border-t border-dashed border-border" aria-hidden>
+          <span className="absolute -top-2 -left-2 size-4 rounded-full bg-card" />
+          <span className="absolute -top-2 -right-2 size-4 rounded-full bg-card" />
+        </div>
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="font-medium">Receives</span>
+          <span className="font-heading text-2xl font-semibold tracking-tight" aria-live="polite">
+            {symbol}
+            <NumberTicker value={net / 100} decimalPlaces={net % 100 ? 2 : 0} className="tracking-tight text-current" />
+          </span>
+        </div>
+        {net === 0 && (
+          <p className="mt-2 flex items-start gap-1.5 text-xs text-foreground">
+            <TriangleAlert className="mt-px size-3.5 shrink-0 text-primary" />
+            The fee cancels out the whole minimum, so a creator would receive nothing.
+          </p>
+        )}
+      </div>
+
+      <div className="mt-4 flex items-center justify-end gap-2">
+        {dirty && (
+          <Button size="sm" variant="ghost" onClick={reset} disabled={saving}>
+            Discard
+          </Button>
+        )}
+        <Button size="sm" disabled={!dirty || !valid || saving} onClick={save}>
+          {saving ? "Saving…" : "Save rules"}
         </Button>
       </div>
-    </div>
+    </section>
   );
 }
 
+type WithdrawalsPage = { withdrawals: WithdrawalRequest[]; nextCursor: Cursor };
+const SETTINGS_KEY = cacheKey("payouts", "settings");
+const POLICY_KEY = cacheKey("payouts", "policy");
+const listKey = (status: Filter) => cacheKey("payouts", "list", status);
+
 function Payouts() {
-  const [settings, setSettings] = useState<PayoutSettings | null>(null);
-  const [policy, setPolicy] = useState<PayoutPolicy | null>(null);
-  const [withdrawals, setWithdrawals] = useState<WithdrawalRequest[]>([]);
-  const [nextCursor, setNextCursor] = useState<Cursor>(null);
-  const [status, setStatus] = useState<WithdrawalStatus | "all">("all");
-  const [loading, setLoading] = useState(true);
+  const [initial] = useState(() => cacheGet<WithdrawalsPage>(listKey("pending")));
+  const [settings, setSettings] = useState<PayoutSettings | null>(() => cacheGet<PayoutSettings>(SETTINGS_KEY) ?? null);
+  const [policy, setPolicy] = useState<PayoutPolicy | null>(() => cacheGet<PayoutPolicy>(POLICY_KEY) ?? null);
+  const [withdrawals, setWithdrawals] = useState<WithdrawalRequest[]>(initial?.withdrawals ?? []);
+  const [nextCursor, setNextCursor] = useState<Cursor>(initial?.nextCursor ?? null);
+  const [status, setStatus] = useState<Filter>("pending");
+  const [loading, setLoading] = useState(!initial);
   const [loadingMore, setLoadingMore] = useState(false);
 
   const [sendTarget, setSendTarget] = useState<WithdrawalRequest | null>(null);
@@ -258,13 +377,19 @@ function Payouts() {
 
   const loadSettings = useCallback(async () => {
     const res = await api.payoutSettings();
-    if (res.ok && res.data) setSettings(res.data);
+    if (res.ok && res.data) {
+      setSettings(res.data);
+      cacheSet(SETTINGS_KEY, res.data);
+    }
     else toast.error(res.error ?? "Failed to load payout settings");
   }, []);
 
   const loadPolicy = useCallback(async () => {
     const res = await api.payoutPolicy();
-    if (res.ok && res.data) setPolicy(res.data);
+    if (res.ok && res.data) {
+      setPolicy(res.data);
+      cacheSet(POLICY_KEY, res.data);
+    }
     else toast.error(res.error ?? "Failed to load withdrawal policy");
   }, []);
 
@@ -273,21 +398,33 @@ function Payouts() {
     if (res.ok && res.data) {
       setWithdrawals(res.data.withdrawals);
       setNextCursor(res.data.nextCursor);
+      cacheSet(listKey(status), res.data);
     } else {
       toast.error(res.error ?? "Failed to load withdrawals");
     }
     setLoading(false);
   }, [status]);
 
+  // Provider and rules load once; switching the status tab only re-fetches the list.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLoading(true);
     loadSettings();
     loadPolicy();
+  }, [loadSettings, loadPolicy]);
+
+  useEffect(() => {
+    const hit = cacheGet<WithdrawalsPage>(listKey(status));
+    if (hit) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setWithdrawals(hit.withdrawals);
+      setNextCursor(hit.nextCursor);
+    }
+    setLoading(true);
     loadWithdrawals();
-  }, [loadSettings, loadPolicy, loadWithdrawals]);
+  }, [loadWithdrawals, status]);
 
   const refresh = () => {
+    setLoading(true);
     loadSettings();
     loadPolicy();
     loadWithdrawals();
@@ -319,10 +456,10 @@ function Payouts() {
   const savePolicy = async (next: Partial<PayoutPolicy>) => {
     const res = await api.setPayoutPolicy(next);
     if (res.ok && res.data) {
-      toast.success("Policy updated");
+      toast.success("Rules saved");
       setPolicy(res.data);
     } else {
-      toast.error(res.error ?? "Failed to update policy");
+      toast.error(res.error ?? "Failed to save rules");
     }
   };
 
@@ -382,189 +519,257 @@ function Payouts() {
     setBusyId(null);
   };
 
+  // Totals cover the rows loaded so far — with another page behind the cursor the count says so
+  // rather than pretending to be the whole queue.
+  // Skeletons only when there's nothing to show yet; a re-fetch keeps the current rows up.
+  const skeleton = loading && withdrawals.length === 0;
+  const waiting = withdrawals.filter((w) => w.status === "pending");
+  const waitingMinor = waiting.reduce((sum, w) => sum + w.amountMinor, 0);
+  const waitingCurrency = waiting[0]?.currency ?? policy?.currency ?? "INR";
+  const filterLabel = FILTERS.find((f) => f.value === status)?.label.toLowerCase();
+
   return (
-    <div className="space-y-4">
-      <header>
-        <h1 className="font-heading text-2xl font-semibold tracking-tight">Payouts</h1>
-        <p className="mt-1 max-w-prose text-sm text-muted-foreground">
-          Creator withdrawal requests, the active payout provider, and the withdrawal policy.
-        </p>
-      </header>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <ProviderCard settings={settings} onSwitch={switchProvider} />
-        <PolicyCard policy={policy} onSave={savePolicy} />
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <Select value={status} onValueChange={(v) => setStatus((v ?? "all") as WithdrawalStatus | "all")}>
-          <SelectTrigger size="sm" className="w-48">
-            <SelectValue>{(v: string) => STATUS_OPTIONS.find((o) => o.value === v)?.label}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            {STATUS_OPTIONS.map((o) => (
-              <SelectItem key={o.value} value={o.value}>
-                {o.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <Button size="icon-sm" variant="ghost" onClick={refresh} aria-label="Refresh" className="ml-auto">
-          <RotateCw />
-        </Button>
-      </div>
-
-      <div className="overflow-x-auto rounded-lg border border-border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Requested</TableHead>
-              <TableHead>Creator</TableHead>
-              <TableHead>Amount</TableHead>
-              <TableHead>Method</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right">Action</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {!loading && withdrawals.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={6} className="p-0">
-                  <Empty className="py-10">
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <Banknote />
-                      </EmptyMedia>
-                      <EmptyTitle>No withdrawal requests</EmptyTitle>
-                      <EmptyDescription>
-                        {status !== "all" ? "Nothing with this status yet." : "No creator has requested a payout yet."}
-                      </EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
-                </TableCell>
-              </TableRow>
-            )}
-            {withdrawals.map((w) => (
-              <TableRow key={w.id} className="animate-in fade-in slide-in-from-bottom-1 duration-300">
-                <TableCell
-                  className="font-mono text-xs whitespace-nowrap text-muted-foreground"
-                  title={new Date(w.requestedAt).toLocaleString()}
-                >
-                  {relativeTime(w.requestedAt)}
-                </TableCell>
-                <TableCell className="font-mono text-xs text-muted-foreground">{shortenId(w.userId)}</TableCell>
-                <TableCell className="text-sm">
-                  {w.credits} coins <span className="text-muted-foreground">· {formatMinor(w.amountMinor, w.currency)}</span>
-                </TableCell>
-                <TableCell className="text-sm text-muted-foreground">{w.payoutMethodLabel}</TableCell>
-                <TableCell>
-                  <Badge variant={STATUS_BADGE[w.status]}>{w.status}</Badge>
-                  {(w.status === "rejected" || w.status === "failed") && w.rejectionReason && (
-                    <p className="mt-0.5 max-w-48 truncate text-xs text-muted-foreground" title={w.rejectionReason}>
-                      {w.rejectionReason}
-                    </p>
-                  )}
-                  {w.status === "paid" && w.settledAt && (
-                    <p className="mt-0.5 text-xs text-muted-foreground">Paid {relativeTime(w.settledAt)}</p>
-                  )}
-                </TableCell>
-                <TableCell className="text-right">
-                  <div className="flex justify-end gap-2">
-                    {w.status === "pending" && (
-                      <>
-                        <Button size="sm" variant="outline" disabled={busyId === w.id} onClick={() => setRejectTarget(w)}>
-                          Reject
-                        </Button>
-                        <Button size="sm" disabled={busyId === w.id} onClick={() => setSendTarget(w)}>
-                          <Send />
-                          Send
-                        </Button>
-                      </>
-                    )}
-                    {w.status === "processing" && w.provider === "manual" && (
-                      <Button size="sm" disabled={busyId === w.id} onClick={() => markPaid(w)}>
-                        Mark paid
-                      </Button>
-                    )}
-                    {w.status === "processing" && w.provider === "razorpayx" && (
-                      <Button size="sm" variant="outline" disabled={busyId === w.id} onClick={() => reconcile(w)}>
-                        <RefreshCw />
-                        Reconcile
-                      </Button>
-                    )}
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-
-      {nextCursor && (
-        <div className="flex justify-center">
-          <Button variant="outline" size="sm" disabled={loadingMore} onClick={loadMore}>
-            {loadingMore ? "Loading…" : "Load more"}
+    <MotionConfig reducedMotion="user">
+      <div className="space-y-6">
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="font-heading text-2xl font-semibold tracking-tight">Payouts</h1>
+            <p className="mt-1 max-w-prose text-sm text-muted-foreground">
+              Review what creators have asked to withdraw and send them their money.
+            </p>
+          </div>
+          <Button size="sm" variant="outline" onClick={refresh} disabled={loading}>
+            <RotateCw className={cn(loading && "animate-spin")} />
+            Refresh
           </Button>
+        </header>
+
+        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_23rem]">
+          <section aria-label="Withdrawal requests" className="min-w-0 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <StatusTabs id="payout-filter" label="Filter by status" value={status} onChange={setStatus} options={FILTERS} />
+              {status === "pending" && waiting.length > 0 && (
+                <p className="text-sm text-muted-foreground">
+                  <span className="font-medium text-foreground">
+                    {waiting.length}
+                    {nextCursor ? "+" : ""} waiting
+                  </span>
+                  , {formatMinor(waitingMinor, waitingCurrency)}
+                  {nextCursor ? " or more" : ""} to pay out
+                </p>
+              )}
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border border-border bg-card">
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="pl-4">Creator</TableHead>
+                    <TableHead>Requested</TableHead>
+                    <TableHead className="text-right">Amount</TableHead>
+                    <TableHead className="pl-6">Status</TableHead>
+                    <TableHead className="pr-4 text-right">
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {skeleton &&
+                    Array.from({ length: 4 }, (_, i) => (
+                      <TableRow key={i} className="hover:bg-transparent">
+                        <TableCell className="pl-4">
+                          <Skeleton className="h-4 w-24" />
+                          <Skeleton className="mt-1.5 h-3 w-32" />
+                        </TableCell>
+                        <TableCell>
+                          <Skeleton className="h-3 w-16" />
+                        </TableCell>
+                        <TableCell>
+                          <Skeleton className="ml-auto h-4 w-16" />
+                          <Skeleton className="mt-1.5 ml-auto h-3 w-12" />
+                        </TableCell>
+                        <TableCell>
+                          <Skeleton className="h-5 w-16 rounded-full" />
+                        </TableCell>
+                        <TableCell className="pr-4">
+                          <Skeleton className="ml-auto h-7 w-32 rounded-full" />
+                        </TableCell>
+                      </TableRow>
+                    ))}
+
+                  {!loading && withdrawals.length === 0 && (
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell colSpan={5} className="p-0">
+                        <Empty className="py-14">
+                          <EmptyHeader>
+                            <EmptyMedia variant="icon">
+                              {status === "pending" ? <Check /> : <Banknote />}
+                            </EmptyMedia>
+                            <EmptyTitle>
+                              {status === "pending" ? "Nothing waiting to be paid" : `No ${filterLabel} requests`}
+                            </EmptyTitle>
+                            <EmptyDescription>
+                              {status === "pending"
+                                ? "New withdrawal requests from creators show up here."
+                                : status === "all"
+                                  ? "No creator has asked to withdraw yet."
+                                  : "Try another status, or look at every request."}
+                            </EmptyDescription>
+                          </EmptyHeader>
+                          {status !== "all" && (
+                            <EmptyContent>
+                              <Button size="sm" variant="outline" onClick={() => setStatus("all")}>
+                                Show all requests
+                              </Button>
+                            </EmptyContent>
+                          )}
+                        </Empty>
+                      </TableCell>
+                    </TableRow>
+                  )}
+
+                  {!skeleton &&
+                    withdrawals.map((w) => (
+                      <TableRow key={w.id} className="animate-in fade-in duration-300">
+                        <TableCell className="py-3 pl-4">
+                          <p className="font-mono text-xs">{shortenId(w.userId)}</p>
+                          <p className="mt-0.5 max-w-56 truncate text-xs text-muted-foreground" title={w.payoutMethodLabel}>
+                            {w.payoutMethodLabel}
+                          </p>
+                        </TableCell>
+                        <TableCell
+                          className="text-xs whitespace-nowrap text-muted-foreground"
+                          title={new Date(w.requestedAt).toLocaleString()}
+                        >
+                          {relativeTime(w.requestedAt)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <p className="font-mono text-sm font-medium">{formatMinor(w.amountMinor, w.currency)}</p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">{w.credits.toLocaleString("en-IN")} coins</p>
+                        </TableCell>
+                        <TableCell className="pl-6">
+                          <Badge variant={STATUS_BADGE[w.status]}>{STATUS_LABEL[w.status]}</Badge>
+                          {(w.status === "rejected" || w.status === "failed") && w.rejectionReason && (
+                            <p className="mt-1 max-w-48 truncate text-xs text-muted-foreground" title={w.rejectionReason}>
+                              {w.rejectionReason}
+                            </p>
+                          )}
+                          {w.status === "paid" && w.settledAt && (
+                            <p className="mt-1 text-xs text-muted-foreground">Paid {relativeTime(w.settledAt)}</p>
+                          )}
+                        </TableCell>
+                        <TableCell className="pr-4 text-right">
+                          <div className="flex justify-end gap-2">
+                            {w.status === "pending" && (
+                              <>
+                                <Button size="sm" variant="ghost" disabled={busyId === w.id} onClick={() => setRejectTarget(w)}>
+                                  Reject
+                                </Button>
+                                <Button size="sm" disabled={busyId === w.id} onClick={() => setSendTarget(w)}>
+                                  <Send />
+                                  Send
+                                </Button>
+                              </>
+                            )}
+                            {w.status === "processing" && w.provider === "manual" && (
+                              <Button size="sm" disabled={busyId === w.id} onClick={() => markPaid(w)}>
+                                <Check />
+                                Mark paid
+                              </Button>
+                            )}
+                            {w.status === "processing" && w.provider === "razorpayx" && (
+                              <Button size="sm" variant="outline" disabled={busyId === w.id} onClick={() => reconcile(w)}>
+                                <RefreshCw />
+                                Reconcile
+                              </Button>
+                            )}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                </TableBody>
+              </Table>
+            </div>
+
+            {nextCursor && (
+              <div className="flex justify-center">
+                <Button variant="outline" size="sm" disabled={loadingMore} onClick={loadMore}>
+                  {loadingMore ? "Loading…" : "Load more"}
+                </Button>
+              </div>
+            )}
+          </section>
+
+          <aside className="grid gap-4 xl:sticky xl:top-0">
+            <ProviderCard settings={settings} onSwitch={switchProvider} />
+            <PolicyCard policy={policy} onSave={savePolicy} />
+          </aside>
         </div>
-      )}
 
-      <Dialog open={!!sendTarget} onOpenChange={(open) => !open && setSendTarget(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Send {sendTarget?.credits} coins?</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-muted-foreground">
-            {sendTarget?.provider === "razorpayx"
-              ? `Sends ${sendTarget ? formatMinor(sendTarget.amountMinor, sendTarget.currency) : ""} through RazorpayX to ${sendTarget?.payoutMethodLabel}. This moves real money.`
-              : `Marks this request in progress. You'll transfer ${sendTarget ? formatMinor(sendTarget.amountMinor, sendTarget.currency) : ""} to ${sendTarget?.payoutMethodLabel} yourself and mark it paid once it's done.`}
-          </p>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setSendTarget(null)} disabled={busyId === sendTarget?.id}>
-              Cancel
-            </Button>
-            <Button disabled={busyId === sendTarget?.id} onClick={confirmSend}>
-              {busyId === sendTarget?.id ? "Sending…" : "Send"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        <Dialog open={!!sendTarget} onOpenChange={(open) => !open && setSendTarget(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>
+                Send {sendTarget ? formatMinor(sendTarget.amountMinor, sendTarget.currency) : ""}?
+              </DialogTitle>
+            </DialogHeader>
+            <p className="text-sm text-muted-foreground">
+              {sendTarget?.provider === "razorpayx"
+                ? `Pays ${sendTarget?.credits.toLocaleString("en-IN")} coins' worth through RazorpayX to ${sendTarget?.payoutMethodLabel}. This moves real money.`
+                : `Marks this request in progress. You'll transfer the money to ${sendTarget?.payoutMethodLabel} yourself and mark it paid once it's done.`}
+            </p>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setSendTarget(null)} disabled={busyId === sendTarget?.id}>
+                Cancel
+              </Button>
+              <Button disabled={busyId === sendTarget?.id} onClick={confirmSend}>
+                <Send />
+                {busyId === sendTarget?.id ? "Sending…" : "Send"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
-      <Dialog
-        open={!!rejectTarget}
-        onOpenChange={(open) => {
-          if (!open) {
-            setRejectTarget(null);
-            setReason("");
-          }
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Reject {rejectTarget?.credits} coins?</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-muted-foreground">The held coins return to the creator&apos;s balance.</p>
-          <Textarea
-            placeholder="Reason the creator will see — required"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRejectTarget(null)} disabled={busyId === rejectTarget?.id}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={!reason.trim() || busyId === rejectTarget?.id}
-              onClick={confirmReject}
-            >
-              <Undo2 />
-              Reject
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
+        <Dialog
+          open={!!rejectTarget}
+          onOpenChange={(open) => {
+            if (!open) {
+              setRejectTarget(null);
+              setReason("");
+            }
+          }}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Reject {rejectTarget?.credits.toLocaleString("en-IN")} coins?</DialogTitle>
+            </DialogHeader>
+            <p className="text-sm text-muted-foreground">The held coins go back to the creator&apos;s balance.</p>
+            <Label htmlFor="reject-reason" className="sr-only">
+              Reason
+            </Label>
+            <Textarea
+              id="reject-reason"
+              placeholder="Tell the creator why (they'll see this)"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setRejectTarget(null)} disabled={busyId === rejectTarget?.id}>
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={!reason.trim() || busyId === rejectTarget?.id}
+                onClick={confirmReject}
+              >
+                <Undo2 />
+                Reject
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </div>
+    </MotionConfig>
   );
 }
 

@@ -16,3 +16,16 @@ export function relativeTime(iso: string): string {
 export function shortenId(value: string): string {
   return /^[a-f0-9]{24}$/i.test(value) ? `${value.slice(0, 6)}…${value.slice(-4)}` : value;
 }
+
+/** amountMinor is the smallest currency unit (paise for INR). Indian digit grouping, and the
+ * paise only when there are any — "₹1,500", "₹12.50". */
+export const formatMinor = (amountMinor: number, currency: string) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency,
+    minimumFractionDigits: amountMinor % 100 ? 2 : 0,
+  }).format(amountMinor / 100);
+
+export const currencySymbol = (currency: string) =>
+  new Intl.NumberFormat("en-IN", { style: "currency", currency }).formatToParts(0).find((p) => p.type === "currency")
+    ?.value ?? currency;
