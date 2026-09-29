@@ -5,6 +5,7 @@ import Block from "../models/Block.js";
 import Wallet from "../models/Wallet.js";
 import { resolveRate } from "./pricingScheduleService.js";
 import { AppError } from "../utils/AppError.js";
+import { acceptsAudioCalls, acceptsVideoCalls } from "../utils/availability.js";
 import { requireObjectId } from "../utils/objectId.js";
 
 // One service answers "can this user do this thing with this creator right now", and every
@@ -19,10 +20,10 @@ const FEATURES = ["audio", "video", "chat", "content"];
 // is not billed per minute and is not something a creator toggles off — an individual post's
 // price and visibility are the item's own business, answered by contentAccessService.
 const FEATURE_CONFIG = {
-  audio: { rateField: "audioPerMinute", availabilityFlag: "acceptingCalls" },
-  video: { rateField: "videoPerMinute", availabilityFlag: "acceptingCalls" },
-  chat: { rateField: "chatPerMinute", availabilityFlag: "acceptingChats" },
-  content: { rateField: null, availabilityFlag: null },
+  audio: { rateField: "audioPerMinute", accepts: acceptsAudioCalls },
+  video: { rateField: "videoPerMinute", accepts: acceptsVideoCalls },
+  chat: { rateField: "chatPerMinute", accepts: (a) => a?.acceptingChats ?? false },
+  content: { rateField: null, accepts: null },
 };
 
 const deny = (reason, { requires = null, rate = null } = {}) => ({
@@ -110,7 +111,7 @@ export const canAccess = async ({ userId, creatorId, feature }) => {
 
   // 3. The creator is not accepting this kind of contact right now. Distinct from presence:
   //    they can be online in the app with the switch off.
-  if (config.availabilityFlag && !profile.availability[config.availabilityFlag]) {
+  if (config.accepts && !config.accepts(profile.availability)) {
     return deny("creator_unavailable");
   }
 

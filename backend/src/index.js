@@ -14,7 +14,7 @@ import {
   expireLapsedSubscriptions,
   notifyExpiringSubscriptions,
 } from "./services/subscriptionService.js";
-import { migrateProviderPricing } from "./config/migrations.js";
+import { migrateCallAvailability, migrateProviderPricing } from "./config/migrations.js";
 import appLogger from "./utils/appLogger.js";
 import { asciiLogger } from "./utils/asciiLogger.js";
 import { initRealtime } from "./realtime/index.js";
@@ -63,6 +63,7 @@ const startServer = async () => {
     // Phase 5 moved the creator's flat rates into pricing.*. Must run before anything reads
     // a profile, or a pre-Phase-5 creator's rates read back as 0 and their calls go free.
     await migrateProviderPricing();
+    await migrateCallAvailability();
 
     const bootstrap = await bootstrapAdmin();
     if (bootstrap.created) {

@@ -6,6 +6,7 @@ import WalletTransaction from "../models/WalletTransaction.js";
 import { requireUsableMedia } from "./storageService.js";
 import { validateTimeSlots } from "./pricingScheduleService.js";
 import { AppError } from "../utils/AppError.js";
+import { acceptsAudioCalls, acceptsVideoCalls, serializeAvailability } from "../utils/availability.js";
 import { paginate, parseLimit } from "../utils/cursor.js";
 import { requireObjectId } from "../utils/objectId.js";
 
@@ -81,10 +82,7 @@ export const serializeOwnProfile = (profile, user) => ({
     video: profile.access.video,
     chat: profile.access.chat,
   },
-  availability: {
-    acceptingCalls: profile.availability.acceptingCalls,
-    acceptingChats: profile.availability.acceptingChats,
-  },
+  availability: serializeAvailability(profile.availability),
   verification: {
     state: profile.verification.state,
     voiceSampleId: profile.verification.voiceSampleId
@@ -253,20 +251,41 @@ export const updateAccess = async (userId, body) => {
   return serializeOwnProfile(profile, await User.findById(userId));
 };
 
+const AVAILABILITY_FLAGS = ["acceptingCalls", "acceptingAudioCalls", "acceptingVideoCalls", "acceptingChats"];
+
+/**
+ * A per-type flag (`acceptingAudioCalls` / `acceptingVideoCalls`) sets just that call type.
+ * `acceptingCalls` on its own — what older app builds and the admin override send — sets both;
+ * sent alongside a per-type flag it's ignored, since the per-type one is the precise answer.
+ * The stored `acceptingCalls` is then recomputed as "either type", so readers that only know
+ * the combined flag still see the truth.
+ */
 export const updateAvailability = async (userId, body) => {
-  const update = {};
-
-  for (const flag of ["acceptingCalls", "acceptingChats"]) {
-    if (body[flag] === undefined) continue;
-    if (typeof body[flag] !== "boolean") throw new AppError(400, `${flag} must be a boolean`);
-    update[`availability.${flag}`] = body[flag];
+  for (const flag of AVAILABILITY_FLAGS) {
+    if (body[flag] !== undefined && typeof body[flag] !== "boolean") {
+      throw new AppError(400, `${flag} must be a boolean`);
+    }
+  }
+  if (AVAILABILITY_FLAGS.every((flag) => body[flag] === undefined)) {
+    throw new AppError(400, `provide at least one of: ${AVAILABILITY_FLAGS.join(", ")}`);
   }
 
-  if (Object.keys(update).length === 0) {
-    throw new AppError(400, "provide at least one of: acceptingCalls, acceptingChats");
-  }
+  const current = (await getOrCreateProfile(userId)).availability;
+  const perType = body.acceptingAudioCalls !== undefined || body.acceptingVideoCalls !== undefined;
+  const audio = perType
+    ? (body.acceptingAudioCalls ?? acceptsAudioCalls(current))
+    : (body.acceptingCalls ?? acceptsAudioCalls(current));
+  const video = perType
+    ? (body.acceptingVideoCalls ?? acceptsVideoCalls(current))
+    : (body.acceptingCalls ?? acceptsVideoCalls(current));
 
-  await getOrCreateProfile(userId);
+  const update = {
+    "availability.acceptingAudioCalls": audio,
+    "availability.acceptingVideoCalls": video,
+    "availability.acceptingCalls": audio || video,
+  };
+  if (body.acceptingChats !== undefined) update["availability.acceptingChats"] = body.acceptingChats;
+
   const profile = await ServiceProviderProfile.findOneAndUpdate({ userId }, update, {
     returnDocument: "after",
     runValidators: true,

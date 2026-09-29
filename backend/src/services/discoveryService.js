@@ -9,6 +9,7 @@ import { getViewUrl } from "./storageService.js";
 import { ageFrom } from "./providerProfileService.js";
 import { AppError } from "../utils/AppError.js";
 import { paginate, parseLimit } from "../utils/cursor.js";
+import { serializeAvailability } from "../utils/availability.js";
 import { requireObjectId } from "../utils/objectId.js";
 
 // Sorts are keyset-paginated, so each one needs a stable field ON the document.
@@ -61,10 +62,7 @@ const serializeCard = async (profile, user, viewerId) => ({
     video: profile.access.video,
     chat: profile.access.chat,
   },
-  availability: {
-    acceptingCalls: profile.availability.acceptingCalls,
-    acceptingChats: profile.availability.acceptingChats,
-  },
+  availability: serializeAvailability(profile.availability),
   stats: {
     subscriberCount: profile.stats.subscriberCount,
     contentCount: profile.stats.contentCount,

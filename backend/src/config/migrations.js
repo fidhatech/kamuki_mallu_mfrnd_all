@@ -44,3 +44,38 @@ export const migrateProviderPricing = async () => {
 
   return result.modifiedCount;
 };
+
+/**
+ * Audio and video availability used to be one `availability.acceptingCalls` switch. This copies
+ * it into the two per-type flags for every profile saved before the split, so a creator who had
+ * calls off stays off for both and nobody's availability changes on upgrade.
+ *
+ * Idempotent: it only matches profiles still missing a per-type flag.
+ */
+export const migrateCallAvailability = async () => {
+  const collection = mongoose.connection.collection("serviceproviderprofiles");
+  const result = await collection.updateMany(
+    {
+      $or: [
+        { "availability.acceptingAudioCalls": { $exists: false } },
+        { "availability.acceptingVideoCalls": { $exists: false } },
+      ],
+    },
+    [
+      {
+        $set: {
+          "availability.acceptingAudioCalls": {
+            $ifNull: ["$availability.acceptingAudioCalls", { $ifNull: ["$availability.acceptingCalls", true] }],
+          },
+          "availability.acceptingVideoCalls": {
+            $ifNull: ["$availability.acceptingVideoCalls", { $ifNull: ["$availability.acceptingCalls", true] }],
+          },
+        },
+      },
+    ]
+  );
+  if (result.modifiedCount) {
+    appLogger.info(`Split call availability into audio/video on ${result.modifiedCount} creator profile(s)`, "DB");
+  }
+  return result.modifiedCount;
+};

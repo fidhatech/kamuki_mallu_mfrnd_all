@@ -54,9 +54,16 @@ const serviceProviderProfileSchema = new mongoose.Schema(
       chat: { type: String, enum: ["open", "subscribers_only"], default: "open" },
     },
 
-    // The creator's own toggle, distinct from socket presence: online but not accepting.
+    // The creator's own toggles, distinct from socket presence: online but not accepting.
+    // Audio and video are separate so a creator can take voice calls without ever being on
+    // camera. `acceptingCalls` is kept as the derived "either call type" flag (see
+    // utils/availability.js) for older app builds and the admin override, which send only it.
     availability: {
       acceptingCalls: { type: Boolean, default: true },
+      // No schema default on purpose: Mongoose would hydrate one onto a pre-split profile and
+      // report a creator with calls off as reachable. Unset means "follow acceptingCalls".
+      acceptingAudioCalls: { type: Boolean },
+      acceptingVideoCalls: { type: Boolean },
       acceptingChats: { type: Boolean, default: true },
     },
 

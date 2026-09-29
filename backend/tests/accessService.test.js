@@ -48,7 +48,13 @@ const makeCreator = async ({
       "access.audio": access.audio ?? "open",
       "access.video": access.video ?? "open",
       "access.chat": access.chat ?? "open",
-      "availability.acceptingCalls": availability.acceptingCalls ?? true,
+      // Written the way updateAvailability writes them: per-type flags, with the legacy
+      // `acceptingCalls` setting both when it's the only one given.
+      "availability.acceptingAudioCalls": availability.acceptingAudioCalls ?? availability.acceptingCalls ?? true,
+      "availability.acceptingVideoCalls": availability.acceptingVideoCalls ?? availability.acceptingCalls ?? true,
+      "availability.acceptingCalls":
+        (availability.acceptingAudioCalls ?? availability.acceptingCalls ?? true) ||
+        (availability.acceptingVideoCalls ?? availability.acceptingCalls ?? true),
       "availability.acceptingChats": availability.acceptingChats ?? true,
       "pricing.audioPerMinute": pricing.audioPerMinute ?? RATE,
       "pricing.videoPerMinute": pricing.videoPerMinute ?? RATE,
@@ -255,6 +261,35 @@ describe("canAccess — availability is the creator's own switch", () => {
     // Chat is a separate switch and stays open.
     const chat = await canAccess({ userId: user._id, creatorId: creator._id, feature: "chat" });
     expect(chat.allowed).toBe(true);
+  });
+
+  it("lets a creator take voice calls with video off, and the other way round", async () => {
+    const user = await makeUser({ balance: 1000 });
+
+    const voiceOnly = await makeCreator({ availability: { acceptingVideoCalls: false } });
+    expect((await canAccess({ userId: user._id, creatorId: voiceOnly._id, feature: "audio" })).allowed).toBe(true);
+    expect((await canAccess({ userId: user._id, creatorId: voiceOnly._id, feature: "video" })).reason).toBe(
+      "creator_unavailable"
+    );
+
+    const videoOnly = await makeCreator({ availability: { acceptingAudioCalls: false } });
+    expect((await canAccess({ userId: user._id, creatorId: videoOnly._id, feature: "video" })).allowed).toBe(true);
+    expect((await canAccess({ userId: user._id, creatorId: videoOnly._id, feature: "audio" })).reason).toBe(
+      "creator_unavailable"
+    );
+  });
+
+  // A profile saved before the split and not yet migrated: only the combined flag exists.
+  it("falls back to the combined flag on a profile that predates the split", async () => {
+    const creator = await makeCreator();
+    await ServiceProviderProfile.collection.updateOne(
+      { userId: creator._id },
+      { $set: { "availability.acceptingCalls": false }, $unset: { "availability.acceptingAudioCalls": "", "availability.acceptingVideoCalls": "" } }
+    );
+    const user = await makeUser({ balance: 1000 });
+    for (const feature of ["audio", "video"]) {
+      expect((await canAccess({ userId: user._id, creatorId: creator._id, feature })).reason).toBe("creator_unavailable");
+    }
   });
 
   it("blocks chat when the creator stops accepting chats, leaving calls alone", async () => {

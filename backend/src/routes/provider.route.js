@@ -217,7 +217,9 @@ router.patch("/me/access", patchAccess);
  *           schema:
  *             type: object
  *             properties:
- *               acceptingCalls: { type: boolean }
+ *               acceptingAudioCalls: { type: boolean, description: "Voice calls. Precise; wins over acceptingCalls." }
+ *               acceptingVideoCalls: { type: boolean, description: "Video calls. Precise; wins over acceptingCalls." }
+ *               acceptingCalls: { type: boolean, description: "Legacy: sets both call types when sent without a per-type flag." }
  *               acceptingChats: { type: boolean }
  *     responses:
  *       200:

@@ -85,7 +85,12 @@ describe("GET /api/provider/me", () => {
       timeSlots: [],
     });
     expect(res.body.access).toEqual({ audio: "open", video: "open", chat: "open" });
-    expect(res.body.availability).toEqual({ acceptingCalls: true, acceptingChats: true });
+    expect(res.body.availability).toEqual({
+      acceptingCalls: true,
+      acceptingAudioCalls: true,
+      acceptingVideoCalls: true,
+      acceptingChats: true,
+    });
     // Default-allow: a creator is live from signup.
     expect(res.body.verification.state).toBe("approved");
     expect(res.body.stats).toEqual({
@@ -353,13 +358,42 @@ describe("PATCH /api/provider/me/access", () => {
 });
 
 describe("PATCH /api/provider/me/availability", () => {
-  it("toggles the creator's own accepting flags", async () => {
+  it("the legacy acceptingCalls flag switches both call types", async () => {
     const res = await asCreator(request(app).patch("/api/provider/me/availability")).send({
       acceptingCalls: false,
     });
 
     expect(res.status).toBe(200);
-    expect(res.body.availability).toEqual({ acceptingCalls: false, acceptingChats: true });
+    expect(res.body.availability).toEqual({
+      acceptingCalls: false,
+      acceptingAudioCalls: false,
+      acceptingVideoCalls: false,
+      acceptingChats: true,
+    });
+  });
+
+  it("turns video off on its own and keeps acceptingCalls true while audio is on", async () => {
+    const res = await asCreator(request(app).patch("/api/provider/me/availability")).send({
+      acceptingVideoCalls: false,
+      // What the app sends alongside: ignored, since a per-type flag is present.
+      acceptingCalls: true,
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.availability).toMatchObject({
+      acceptingCalls: true,
+      acceptingAudioCalls: true,
+      acceptingVideoCalls: false,
+    });
+  });
+
+  it("reports acceptingCalls false once both call types are off", async () => {
+    await asCreator(request(app).patch("/api/provider/me/availability")).send({ acceptingAudioCalls: false });
+    const res = await asCreator(request(app).patch("/api/provider/me/availability")).send({
+      acceptingVideoCalls: false,
+    });
+
+    expect(res.body.availability).toMatchObject({ acceptingCalls: false, acceptingAudioCalls: false, acceptingVideoCalls: false });
   });
 
   it("rejects a non-boolean", async () => {
