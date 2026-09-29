@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
 import '../../controllers/auth_controller.dart';
@@ -7,7 +6,10 @@ import '../../controllers/otp_controller.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/constants/app_branding.dart';
+import '../../core/motion/blur_fade.dart';
+import '../../core/motion/orbit.dart';
 import '../../core/widgets/brand_logo.dart';
+import '../auth/widgets/auth_backdrop.dart';
 import '../auth/onboarding_router.dart';
 import '../auth/otp_view.dart';
 import '../auth/phone_view.dart';
@@ -21,13 +23,7 @@ class SplashView extends StatefulWidget {
   State<SplashView> createState() => _SplashViewState();
 }
 
-class _SplashViewState extends State<SplashView>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1200),
-  )..forward();
-
+class _SplashViewState extends State<SplashView> {
   @override
   void initState() {
     super.initState();
@@ -67,96 +63,58 @@ class _SplashViewState extends State<SplashView>
     _go(pending ? const OtpView() : const PhoneView());
   }
 
-  void _go(Widget destination) => Get.off(
-        () => destination,
-        transition: Transition.fadeIn,
-        duration: const Duration(milliseconds: 500),
-      );
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+  // The app-wide fade-through (main.dart): the splash clears before the next
+  // screen comes into focus, instead of the two cross-fading.
+  void _go(Widget destination) => Get.off(() => destination);
 
   @override
   Widget build(BuildContext context) {
-    final fade = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
-    final rise = Tween<Offset>(
-      begin: const Offset(0, 0.25),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
-
+    // The one loud screen in the app: the console's sign-in panel at full
+    // size — the emblem on its paper disc orbited by a call,
+    // a chat and a heart, petals drifting up, and the name coming into focus under it.
     return Scaffold(
-      body: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: const SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
-          statusBarIconBrightness: Brightness.light,
-          statusBarBrightness: Brightness.dark,
-        ),
-        child: Container(
-          width: double.infinity,
-          decoration: const BoxDecoration(gradient: AppColors.auroraGradient),
-          child: SafeArea(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Spacer(),
-                FadeTransition(
-                  opacity: fade,
-                  child: SlideTransition(
-                    position: rise,
-                    child: Column(
-                      children: [
-                        const BrandLogo(size: 104, onBrand: true),
-                        const SizedBox(height: 26),
-                        const BrandWordmark(fontSize: 40),
-                        const SizedBox(height: 8),
-                        Text(
-                          AppBranding.splashKicker,
-                          style: AppTextStyles.wordmark.copyWith(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 2.6,
-                            color: Colors.white.withOpacity(0.75),
-                          ),
-                        ),
-                      ],
+      backgroundColor: AppColors.violet,
+      body: Stack(
+        children: [
+          const Positioned.fill(child: AuthBackdrop(focus: Alignment(0, -0.2))),
+          SafeArea(
+            child: SizedBox(
+              width: double.infinity,
+              child: Column(
+                children: [
+                  const Spacer(flex: 5),
+                  const BlurFade(
+                    duration: Duration(milliseconds: 700),
+                    offset: 16,
+                    child: OrbitingMark(
+                      width: 320,
+                      chipSize: 42,
+                      onDark: true,
+                      child: BrandLogo(size: 150, onBrand: true),
                     ),
                   ),
-                ),
-                const Spacer(),
-                FadeTransition(
-                  opacity: fade,
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 36),
-                    child: Column(
-                      children: [
-                        Text(
-                          'Real connections start here',
-                          style: AppTextStyles.subheading.copyWith(
-                            color: Colors.white.withOpacity(0.88),
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        SizedBox(
-                          height: 22,
-                          width: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.2,
-                            valueColor: AlwaysStoppedAnimation(
-                              Colors.white.withOpacity(0.9),
-                            ),
-                          ),
-                        ),
-                      ],
+                  const SizedBox(height: 44),
+                  const BlurFade(
+                    delay: Duration(milliseconds: 180),
+                    child: BrandWordmark(fontSize: 40),
+                  ),
+                  const SizedBox(height: 10),
+                  BlurFade(
+                    delay: const Duration(milliseconds: 300),
+                    child: Text(
+                      AppBranding.tagline,
+                      style: AppTextStyles.subheading.copyWith(
+                        fontSize: 15.5,
+                        color: Colors.white.withValues(alpha: 0.78),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                  const Spacer(flex: 6),
+                ],
+              ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }

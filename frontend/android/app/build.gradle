@@ -60,6 +60,16 @@ android {
         targetSdkVersion flutter.targetSdkVersion
         versionCode flutterVersionCode.toInteger()
         versionName flutterVersionName
+
+        // Screenshots and screen recording are blocked app-wide (MainActivity sets
+        // FLAG_SECURE) so paid content can't be captured. Only an explicit
+        // `flutter build apk -PallowScreenshots=true` lifts it — for local UI review
+        // over adb — so no build ever ships unprotected by accident.
+        buildConfigField "boolean", "ALLOW_SCREENSHOTS", (project.findProperty("allowScreenshots") == "true").toString()
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     buildTypes {

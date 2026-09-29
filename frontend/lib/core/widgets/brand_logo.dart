@@ -2,117 +2,63 @@ import 'package:flutter/material.dart';
 
 import '../constants/app_branding.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_text_styles.dart';
 
-/// The MalluFriend app mark: a gradient squircle carrying two linked hearts,
-/// with a glossy highlight so it reads as an app icon rather than a plain
-/// container.
+/// The app mark: the logo's emblem (the couple inside the heart, under the
+/// palm) — the same cut-out the admin console uses.
 ///
-/// [onBrand] flips it for use on top of the gradient backdrop — a soft white
-/// tile with a gradient heart — which keeps the mark legible on the splash and
-/// auth screens without a second asset.
+/// [onBrand] sets it on a paper disc, the way the console's sign-in panel
+/// does: the emblem's own rose would vanish into a rose backdrop, and its ink
+/// silhouettes need a light ground. Off-brand it sits bare, in its ink or
+/// paper variant to suit the theme's brightness.
 class BrandLogo extends StatelessWidget {
   const BrandLogo({super.key, this.size = 96, this.onBrand = false});
 
-  /// Width and height of the tile.
+  /// Width and height of the mark (the disc, when [onBrand]).
   final double size;
 
-  /// Invert the mark for placement over the brand gradient.
+  /// Put the mark on a paper disc for use over the brand gradient.
   final bool onBrand;
 
   @override
   Widget build(BuildContext context) {
-    final radius = size * 0.3;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    if (!onBrand) {
+      return Image.asset(
+        dark ? 'assets/brand/mark-dark.png' : 'assets/brand/mark-light.png',
+        width: size,
+        height: size,
+        filterQuality: FilterQuality.medium,
+        semanticLabel: '${AppBranding.appName} logo',
+      );
+    }
     return Container(
       height: size,
       width: size,
+      padding: EdgeInsets.all(size * 0.12),
       decoration: BoxDecoration(
-        gradient: onBrand ? null : AppColors.brandGradient,
-        color: onBrand ? Colors.white : null,
-        borderRadius: BorderRadius.circular(radius),
+        color: Colors.white,
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white.withOpacity(0.18), width: size * 0.05, strokeAlign: BorderSide.strokeAlignOutside),
         boxShadow: [
           BoxShadow(
-            color: (onBrand ? AppColors.plum : AppColors.rose)
-                .withOpacity(onBrand ? 0.32 : 0.38),
-            blurRadius: size * 0.34,
-            spreadRadius: -size * 0.04,
-            offset: Offset(0, size * 0.12),
+            color: AppColors.violet.withOpacity(0.45),
+            blurRadius: size * 0.5,
+            spreadRadius: -size * 0.1,
+            offset: Offset(0, size * 0.18),
           ),
         ],
       ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          // Glossy top-left highlight.
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(radius),
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Colors.white.withOpacity(onBrand ? 0.0 : 0.28),
-                    Colors.white.withOpacity(0.0),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          _LinkedHearts(size: size, onBrand: onBrand),
-        ],
+      child: Image.asset(
+        'assets/brand/mark-light.png',
+        filterQuality: FilterQuality.medium,
+        semanticLabel: '${AppBranding.appName} logo',
       ),
     );
   }
 }
 
-/// Two hearts leaning into each other — the "friend" half of the name.
-class _LinkedHearts extends StatelessWidget {
-  const _LinkedHearts({required this.size, required this.onBrand});
-
-  final double size;
-  final bool onBrand;
-
-  @override
-  Widget build(BuildContext context) {
-    final big = size * 0.44;
-    final small = size * 0.26;
-    final tint = onBrand ? AppColors.rose : Colors.white;
-
-    return SizedBox(
-      height: size * 0.62,
-      width: size * 0.68,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned(
-            left: 0,
-            bottom: 0,
-            child: Transform.rotate(
-              angle: -0.18,
-              child: Icon(Icons.favorite_rounded, size: big, color: tint),
-            ),
-          ),
-          Positioned(
-            right: 0,
-            top: 0,
-            child: Transform.rotate(
-              angle: 0.24,
-              child: Icon(
-                Icons.favorite_rounded,
-                size: small,
-                color: onBrand
-                    ? AppColors.coral.withOpacity(0.85)
-                    : Colors.white.withOpacity(0.72),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The two-tone wordmark: "Mallu" in a lighter weight, "Friend" solid.
+/// The two-tone wordmark in the console's serif: "Mallu" softer, "Friend" solid.
 class BrandWordmark extends StatelessWidget {
   const BrandWordmark({
     super.key,
@@ -128,22 +74,23 @@ class BrandWordmark extends StatelessWidget {
     return Text.rich(
       TextSpan(
         style: TextStyle(
+          fontFamily: AppTextStyles.serif,
           fontSize: fontSize,
           height: 1.05,
-          letterSpacing: -0.6,
+          letterSpacing: -0.5,
           color: color,
         ),
         children: [
           TextSpan(
             text: AppBranding.namePrefix,
             style: TextStyle(
-              fontWeight: FontWeight.w400,
-              color: color.withOpacity(0.92),
+              fontWeight: FontWeight.w600,
+              color: color.withOpacity(0.85),
             ),
           ),
           const TextSpan(
             text: AppBranding.nameSuffix,
-            style: TextStyle(fontWeight: FontWeight.w800),
+            style: TextStyle(fontWeight: FontWeight.w700),
           ),
         ],
       ),

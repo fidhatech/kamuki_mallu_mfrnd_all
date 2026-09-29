@@ -8,18 +8,14 @@ import 'package:image_picker/image_picker.dart';
 import '../../controllers/otp_controller.dart';
 import '../../controllers/provider_console_controller.dart';
 import '../../core/constants/auth_constants.dart';
-import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_text_styles.dart';
 import '../../core/utils/auth_errors.dart';
 import '../../core/widgets/app_snackbar.dart';
 import '../../core/widgets/gradient_button.dart';
 import '../home/home_shell.dart';
 import 'onboarding_pricing_view.dart';
-import 'widgets/auth_backdrop.dart';
-import 'widgets/auth_header.dart';
-import 'widgets/auth_sheet.dart';
+import 'widgets/auth_scaffold.dart';
+import 'widgets/onboarding_progress.dart' show onboardingStepCountForRole;
 import 'widgets/avatar_photo_picker.dart';
-import 'widgets/onboarding_progress.dart';
 
 /// Wizard step 3: a real photo. Unlike the optional avatar the old
 /// single-screen signup offered, this one gates continuing — a platform
@@ -114,52 +110,21 @@ class _OnboardingPhotoViewState extends State<OnboardingPhotoView> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.violet,
-      resizeToAvoidBottomInset: false,
-      body: Stack(
-        children: [
-          const Positioned.fill(child: AuthBackdrop()),
-          AuthHeader(
-            title: 'Show your\nface',
-            subtitle: _isCreator
-                ? 'This is what people see before they call or subscribe.'
-                : 'Helps creators know who they\'re talking to.',
-            showBack: true,
-          ),
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: AuthSheet(
-              maxHeightFactor: 0.66,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  OnboardingProgress(
-                    step: 3,
-                    total: onboardingStepCountForRole(widget.role),
-                  ),
-                  const SizedBox(height: 22),
-                  const Text('Add a profile photo',
-                      style: AppTextStyles.heading),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'A clear photo of your face — no logos, no group shots.',
-                    style: AppTextStyles.subheading,
-                  ),
-                  const SizedBox(height: 24),
-                  Center(child: AvatarPicker(photo: _photo, onTap: _pick)),
-                  const SizedBox(height: 28),
-                  GradientButton(
-                    label: 'Continue',
-                    trailingIcon: Icons.arrow_forward_rounded,
-                    onPressed: _continue,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
+    return AuthScaffold(
+      showBack: true,
+      title: 'Add a photo',
+      subtitle: _isCreator
+          ? 'People see it before they call or subscribe.'
+          : 'A clear photo of your face.',
+      step: (3, onboardingStepCountForRole(widget.role)),
+      footer: GradientButton(
+        label: 'Continue',
+        trailingIcon: Icons.arrow_forward_rounded,
+        onPressed: _continue,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Center(child: AvatarPicker(photo: _photo, onTap: _pick)),
       ),
     );
   }

@@ -47,7 +47,9 @@ class CallNotificationService {
 
   Future<void> init({bool requestPermission = true}) async {
     if (!_ready) {
-      const android = AndroidInitializationSettings('@mipmap/ic_launcher');
+      // Status-bar icons render as a silhouette, so the full-colour launcher icon became a
+      // white square; the monochrome layer is the mark itself.
+      const android = AndroidInitializationSettings('@mipmap/ic_launcher_monochrome');
       const ios = DarwinInitializationSettings(
         requestAlertPermission: true,
         requestBadgePermission: false,

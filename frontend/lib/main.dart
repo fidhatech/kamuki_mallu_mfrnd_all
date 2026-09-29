@@ -3,9 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
 import 'core/di/app_binding.dart';
+import 'core/motion/fade_through.dart';
 import 'core/constants/app_branding.dart';
 import 'core/notifications/push_service.dart';
 import 'core/theme/app_colors.dart';
+import 'core/theme/app_text_styles.dart';
 import 'views/splash/splash_view.dart';
 
 Future<void> main() async {
@@ -29,6 +31,9 @@ class MalluFriendApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       initialBinding: AppBinding(),
       theme: _theme,
+      // Every navigation that doesn't name its own transition fades through.
+      customTransition: FadeThroughTransition(),
+      transitionDuration: const Duration(milliseconds: 420),
       home: const SplashView(),
     );
   }
@@ -37,11 +42,15 @@ class MalluFriendApp extends StatelessWidget {
         useMaterial3: true,
         scaffoldBackgroundColor: AppColors.background,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: AppColors.rose,
+          seedColor: AppColors.brand,
           primary: AppColors.rose,
+          surface: AppColors.surface,
+          error: AppColors.error,
         ),
-        fontFamily: 'Roboto',
-        splashColor: AppColors.rose.withOpacity(0.1),
+        // Every Text without an explicit family renders in Plex Sans, the
+        // console's UI face (bundled — see pubspec.yaml).
+        fontFamily: AppTextStyles.sans,
+        splashColor: AppColors.rose.withOpacity(0.08),
         highlightColor: Colors.transparent,
       );
 }

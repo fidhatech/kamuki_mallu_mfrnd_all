@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text_styles.dart';
 
 /// One destination in the bottom bar.
 class NavDestination {
@@ -9,12 +11,13 @@ class NavDestination {
   final String label;
 }
 
-/// A floating, pill-shaped bottom navigation bar. The active item expands into
-/// a gradient pill with its label.
+/// The floating bottom bar. Every destination shows its icon *and* its label —
+/// the old bar labelled only the selected tab, so four of five were guesses —
+/// and a soft rose indicator slides behind the selected icon, so a tab change
+/// reads as movement rather than a swap.
 ///
 /// The destinations are passed in rather than hardcoded because the user and
-/// creator sides of the app have different tabs — and different numbers of
-/// them, which the layout has to survive.
+/// creator sides of the app have different tabs.
 class AppBottomNav extends StatelessWidget {
   const AppBottomNav({
     super.key,
@@ -27,42 +30,58 @@ class AppBottomNav extends StatelessWidget {
   final List<NavDestination> destinations;
   final ValueChanged<int> onTap;
 
+  static const _indicator = Size(56, 32);
+
   @override
   Widget build(BuildContext context) {
+    final still = MediaQuery.of(context).disableAnimations;
     return SafeArea(
       top: false,
       child: Container(
-        margin: const EdgeInsets.fromLTRB(12, 0, 12, 14),
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        margin: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+        height: 70,
         decoration: BoxDecoration(
           color: AppColors.surface,
-          borderRadius: BorderRadius.circular(28),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: AppColors.fieldBorder),
           boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.08),
-              blurRadius: 24,
-              offset: const Offset(0, 10),
-            ),
+            BoxShadow(color: AppColors.violet.withValues(alpha: 0.08), blurRadius: 24, offset: const Offset(0, 8)),
           ],
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: List.generate(destinations.length, (i) {
-            final selected = i == currentIndex;
-            // Only the selected item carries a label, so an equal share of the
-            // row is the wrong cap for it — with five destinations one fifth
-            // is narrower than its icon plus text. The fit stays loose so each
-            // button still sizes itself and the reveal animates; the flex only
-            // decides how much room it is allowed to take.
-            return Flexible(
-              flex: selected ? 3 : 1,
-              child: _NavButton(
-                item: destinations[i],
-                selected: selected,
-                onTap: () => onTap(i),
-              ),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final slot = box.maxWidth / destinations.length;
+            return Stack(
+              children: [
+                AnimatedPositioned(
+                  duration: still ? Duration.zero : const Duration(milliseconds: 380),
+                  curve: const Cubic(0.16, 1, 0.3, 1),
+                  left: slot * currentIndex + (slot - _indicator.width) / 2,
+                  top: 9,
+                  width: _indicator.width,
+                  height: _indicator.height,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(16)),
+                  ),
+                ),
+                Row(
+                  children: [
+                    for (var i = 0; i < destinations.length; i++)
+                      Expanded(
+                        child: _NavButton(
+                          item: destinations[i],
+                          selected: i == currentIndex,
+                          onTap: () {
+                            if (i != currentIndex) HapticFeedback.selectionClick();
+                            onTap(i);
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ],
             );
-          }),
+          },
         ),
       ),
     );
@@ -70,11 +89,7 @@ class AppBottomNav extends StatelessWidget {
 }
 
 class _NavButton extends StatelessWidget {
-  const _NavButton({
-    required this.item,
-    required this.selected,
-    required this.onTap,
-  });
+  const _NavButton({required this.item, required this.selected, required this.onTap});
 
   final NavDestination item;
   final bool selected;
@@ -82,54 +97,39 @@ class _NavButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 260),
-        curve: Curves.easeOutCubic,
-        padding:
-            EdgeInsets.symmetric(horizontal: selected ? 12 : 8, vertical: 12),
-        decoration: BoxDecoration(
-          gradient: selected ? AppColors.brandGradient : null,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        // The backstop. Five destinations on a 320dp screen, or a viewer with
-        // large text, can still ask for more room than the row has; scaling
-        // down a few points is the graceful version of that, and it means no
-        // combination of screen width and text scale can overflow.
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                item.icon,
-                size: 22,
-                color: selected ? Colors.white : AppColors.textSecondary,
+    final color = selected ? AppColors.roseText : AppColors.textSecondary;
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: item.label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SizedBox(
+              height: 32,
+              child: AnimatedScale(
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeOutBack,
+                scale: selected ? 1.08 : 1,
+                child: Icon(item.icon, size: 22, color: color),
               ),
-              AnimatedSize(
-                duration: const Duration(milliseconds: 260),
-                curve: Curves.easeOutCubic,
-                child: selected
-                    ? Padding(
-                        padding: const EdgeInsets.only(left: 7),
-                        child: Text(
-                          item.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.clip,
-                          softWrap: false,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                          ),
-                        ),
-                      )
-                    : const SizedBox.shrink(),
+            ),
+            const SizedBox(height: 3),
+            AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 220),
+              style: TextStyle(
+                fontFamily: AppTextStyles.sans,
+                fontSize: 11,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: color,
               ),
-            ],
-          ),
+              child: Text(item.label, maxLines: 1, overflow: TextOverflow.fade, softWrap: false),
+            ),
+          ],
         ),
       ),
     );

@@ -10,10 +10,8 @@ import '../../core/utils/auth_errors.dart';
 import '../../core/widgets/app_snackbar.dart';
 import '../../core/widgets/gradient_button.dart';
 import 'onboarding_photo_view.dart';
-import 'widgets/auth_backdrop.dart';
-import 'widgets/auth_header.dart';
-import 'widgets/auth_sheet.dart';
-import 'widgets/onboarding_progress.dart';
+import 'widgets/auth_scaffold.dart';
+import 'widgets/onboarding_progress.dart' show onboardingStepCountForRole;
 
 /// Wizard step 2: date of birth, either role. A `service_provider` writes
 /// theirs onto their creator profile ([ProviderConsoleController.saveProfile]);
@@ -92,62 +90,35 @@ class _OnboardingDobViewState extends State<OnboardingDobView> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.violet,
-      resizeToAvoidBottomInset: false,
-      body: Stack(
+    return AuthScaffold(
+      showBack: true,
+      title: 'When\'s your birthday?',
+      subtitle: 'Only your age is shown. You must be 18 or older.',
+      step: (2, onboardingStepCountForRole(widget.role)),
+      footer: Obx(
+        () => GradientButton(
+          label: 'Continue',
+          trailingIcon: Icons.arrow_forward_rounded,
+          loading: _otp.busy.value,
+          onPressed: _otp.busy.value ? null : _continue,
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Positioned.fill(child: AuthBackdrop()),
-          const AuthHeader(
-            title: 'How old\nare you?',
-            subtitle: 'Only your age is ever shown — never the date itself.',
-            showBack: true,
-          ),
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: AuthSheet(
-              maxHeightFactor: 0.62,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  OnboardingProgress(
-                    step: 2,
-                    total: onboardingStepCountForRole(widget.role),
-                  ),
-                  const SizedBox(height: 18),
-                  const Text('Date of birth', style: AppTextStyles.heading),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'You must be 18 or older to use Fidha.',
-                    style: AppTextStyles.subheading,
-                  ),
-                  const SizedBox(height: 22),
-                  _DobField(
-                      value: _dob, onTap: _pick, hasError: _error != null),
-                  if (_error != null) ...[
-                    const SizedBox(height: 10),
-                    Text(
+          _DobField(value: _dob, onTap: _pick, hasError: _error != null),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            child: _error == null
+                ? const SizedBox(width: double.infinity)
+                : Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(
                       _error!,
-                      style: const TextStyle(
-                        color: AppColors.error,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 26),
-                  Obx(
-                    () => GradientButton(
-                      label: 'Continue',
-                      trailingIcon: Icons.arrow_forward_rounded,
-                      loading: _otp.busy.value,
-                      onPressed: _otp.busy.value ? null : _continue,
+                      style: const TextStyle(color: AppColors.error, fontWeight: FontWeight.w600, fontSize: 13),
                     ),
                   ),
-                ],
-              ),
-            ),
           ),
         ],
       ),

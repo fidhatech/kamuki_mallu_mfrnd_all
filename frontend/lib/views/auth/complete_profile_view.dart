@@ -12,10 +12,8 @@ import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/gradient_button.dart';
 import 'onboarding_dob_view.dart';
 import 'phone_view.dart';
-import 'widgets/auth_backdrop.dart';
-import 'widgets/auth_header.dart';
-import 'widgets/auth_sheet.dart';
-import 'widgets/onboarding_progress.dart';
+import 'widgets/auth_scaffold.dart';
+import 'widgets/onboarding_progress.dart' show onboardingStepCountForRole;
 
 /// The wizard's first step, reached **only** when `/otp/verify` reported the
 /// number as new. A returning user — and every store reviewer signing in on
@@ -94,45 +92,36 @@ class _CompleteProfileViewState extends State<CompleteProfileView> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.violet,
-      resizeToAvoidBottomInset: false,
-      body: Stack(
+    final total = onboardingStepCountForRole(
+      _gender == AuthConstants.genderFemale ? AuthConstants.roleServiceProvider : AuthConstants.roleUser,
+    );
+    return AuthScaffold(
+      title: 'Create your profile',
+      subtitle: _otp.phone.isEmpty ? null : 'Verified ${_otp.phone}',
+      step: (1, total),
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          const Positioned.fill(child: AuthBackdrop()),
-          AuthHeader(
-            title: 'Almost\nthere',
-            subtitle: _otp.phone.isEmpty
-                ? 'Tell us who you are'
-                : 'Setting up ${_otp.phone}',
+          Obx(
+            () => GradientButton(
+              label: 'Continue',
+              trailingIcon: Icons.arrow_forward_rounded,
+              loading: _otp.busy.value,
+              onPressed: _otp.busy.value ? null : _submit,
+            ),
           ),
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: AuthSheet(
-              maxHeightFactor: 0.76,
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    OnboardingProgress(
-                      step: 1,
-                      total: onboardingStepCountForRole(
-                        _gender == AuthConstants.genderFemale
-                            ? AuthConstants.roleServiceProvider
-                            : AuthConstants.roleUser,
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    const Text('Create your profile',
-                        style: AppTextStyles.heading),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Your number is verified — a few quick steps and you\'re in.',
-                      style: AppTextStyles.subheading,
-                    ),
-                    const SizedBox(height: 22),
+          TextButton(
+            onPressed: _startOver,
+            child: const Text('Use a different number', style: AppTextStyles.link),
+          ),
+        ],
+      ),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
                     AppTextField(
                       label: 'Full name',
                       hint: 'Your name',
@@ -192,31 +181,8 @@ class _CompleteProfileViewState extends State<CompleteProfileView> {
                       validator: Validators.optionalEmail,
                       onSubmitted: (_) => _submit(),
                     ),
-                    const SizedBox(height: 28),
-                    Obx(
-                      () => GradientButton(
-                        label: 'Continue',
-                        trailingIcon: Icons.arrow_forward_rounded,
-                        loading: _otp.busy.value,
-                        onPressed: _otp.busy.value ? null : _submit,
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    Center(
-                      child: GestureDetector(
-                        onTap: _startOver,
-                        child: const Text(
-                          'Use a different number',
-                          style: AppTextStyles.link,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

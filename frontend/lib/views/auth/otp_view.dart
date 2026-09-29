@@ -13,9 +13,7 @@ import '../../core/widgets/otp_code_field.dart';
 import 'complete_profile_view.dart';
 import 'onboarding_router.dart';
 import 'phone_view.dart';
-import 'widgets/auth_backdrop.dart';
-import 'widgets/auth_header.dart';
-import 'widgets/auth_sheet.dart';
+import 'widgets/auth_scaffold.dart';
 
 /// Code entry. The server decides what happens next: an existing account gets
 /// a session here, an unknown number continues to [CompleteProfileView].
@@ -118,93 +116,72 @@ class _OtpViewState extends State<OtpView> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.violet,
-      resizeToAvoidBottomInset: false,
-      body: Stack(
-        children: [
-          const Positioned.fill(child: AuthBackdrop()),
-          Obx(
-            () => AuthHeader(
-              title: 'Check your\nmessages',
-              subtitle: _otp.phone,
-              showBack: true,
-            ),
-          ),
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: AuthSheet(
-              maxHeightFactor: 0.76,
-              child: Obx(() {
-                final challenge = _otp.challenge.value;
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text('Enter the code', style: AppTextStyles.heading),
-                    const SizedBox(height: 6),
-                    Text(
-                      // A bypass number (store reviewers, local development)
-                      // gets no message at all — promising one would be a lie.
-                      challenge == null || challenge.isBypass
-                          ? 'Enter the verification code for this number.'
-                          : 'We sent a ${AuthConstants.otpCodeLength}-digit code '
-                              'to ${challenge.phone} by '
-                              '${_channelLabel(challenge.channel)}.',
-                      style: AppTextStyles.subheading,
-                    ),
-                    const SizedBox(height: 24),
-                    // Left enabled while a verify is in flight so the
-                    // keyboard and focus survive a wrong code — _submit
-                    // guards against a double send.
-                    OtpCodeField(
-                      controller: _code,
-                      hasError: _error != null,
-                      onCompleted: _submit,
-                    ),
-                    if (_error != null) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        _error!,
-                        style: const TextStyle(
-                          color: AppColors.error,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 24),
-                    GradientButton(
-                      label: 'Verify',
-                      loading: _otp.busy.value,
-                      onPressed: _otp.busy.value ? null : () => _submit(),
-                    ),
-                    const SizedBox(height: 18),
-                    _ResendRow(
-                      secondsLeft: _otp.resendIn.value,
-                      enabled: _otp.canResend,
-                      label: _resendLabel(challenge?.channel),
-                      onResend: () => _resend(channel: challenge?.channel),
-                    ),
-                    // Rendered from GET /api/auth/otp/channels, never
-                    // hardcoded: WhatsApp is disabled server-side today and
-                    // would return 400, and it lights up with no app release
-                    // the moment it is provisioned.
-                    for (final channel in _otp.fallbackChannels) ...[
-                      const SizedBox(height: 10),
-                      _ChannelButton(
-                        label: channel.resendLabel,
-                        enabled: _otp.canResend,
-                        onTap: () => _resend(channel: channel.name),
-                      ),
-                    ],
-                  ],
-                );
-              }),
-            ),
-          ),
-        ],
+    return AuthScaffold(
+      showBack: true,
+      title: 'Enter the code',
+      subtitle: null,
+      footer: Obx(
+        () => GradientButton(
+          label: 'Verify',
+          loading: _otp.busy.value,
+          onPressed: _otp.busy.value ? null : () => _submit(),
+        ),
       ),
+      child: Obx(() {
+        final challenge = _otp.challenge.value;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              // A bypass number (store reviewers, local development) gets no
+              // message at all — promising one would be a lie.
+              challenge == null || challenge.isBypass
+                  ? 'Use the code for ${_otp.phone}.'
+                  : 'Sent to ${challenge.phone} by ${_channelLabel(challenge.channel)}.',
+              style: AppTextStyles.subheading,
+            ),
+            const SizedBox(height: 24),
+            // Left enabled while a verify is in flight so the keyboard and
+            // focus survive a wrong code — _submit guards against a double send.
+            OtpCodeField(
+              controller: _code,
+              hasError: _error != null,
+              onCompleted: _submit,
+            ),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              child: _error == null
+                  ? const SizedBox(width: double.infinity)
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(
+                        _error!,
+                        style: const TextStyle(color: AppColors.error, fontWeight: FontWeight.w600, fontSize: 13),
+                      ),
+                    ),
+            ),
+            const SizedBox(height: 24),
+            _ResendRow(
+              secondsLeft: _otp.resendIn.value,
+              enabled: _otp.canResend,
+              label: _resendLabel(challenge?.channel),
+              onResend: () => _resend(channel: challenge?.channel),
+            ),
+            // Rendered from GET /api/auth/otp/channels, never hardcoded:
+            // WhatsApp is disabled server-side today and would return 400, and
+            // it lights up with no app release the moment it is provisioned.
+            for (final channel in _otp.fallbackChannels) ...[
+              const SizedBox(height: 10),
+              _ChannelButton(
+                label: channel.resendLabel,
+                enabled: _otp.canResend,
+                onTap: () => _resend(channel: channel.name),
+              ),
+            ],
+          ],
+        );
+      }),
     );
   }
 
@@ -237,7 +214,7 @@ class _ResendRow extends StatelessWidget {
   Widget build(BuildContext context) {
     if (secondsLeft > 0) {
       return Text(
-        'You can ask for the code again in ${secondsLeft}s',
+        'Resend in ${secondsLeft}s',
         textAlign: TextAlign.center,
         style: AppTextStyles.subheading.copyWith(fontSize: 13),
       );

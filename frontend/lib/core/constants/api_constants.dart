@@ -7,7 +7,9 @@ class ApiConstants {
   ApiConstants._();
 
   /// Root of the MalluFriend backend.
-  static const String baseUrl = 'https://fidha-dating-app.onrender.com';
+  /// The AWS production stack (infra/aws), the same backend the admin console
+  /// and CI/CD deploy to. The earlier Render host stopped answering.
+  static const String baseUrl = 'https://13-207-173-124.sslip.io';
   // For manual local testing, swap in the host's local dev backend via the
   // Android emulator's loopback alias. Note this is cleartext, so it needs a
   // debug-only network-security exemption on API 28+.

@@ -6,10 +6,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/widgets/gradient_button.dart';
 import '../home/home_shell.dart';
-import 'widgets/auth_backdrop.dart';
-import 'widgets/auth_header.dart';
-import 'widgets/auth_sheet.dart';
-import 'widgets/onboarding_progress.dart';
+import 'widgets/auth_scaffold.dart';
 
 /// Wizard step 5, the last one: confirm you're actually open for business.
 /// Both default on — most creators want to be reachable immediately — but
@@ -59,59 +56,35 @@ class _OnboardingAvailabilityViewState
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.violet,
-      resizeToAvoidBottomInset: false,
-      body: Stack(
+    return AuthScaffold(
+      showBack: true,
+      title: 'Ready to go live?',
+      subtitle: 'Choose what you\'re open to. Change it anytime.',
+      step: const (5, 5),
+      footer: GradientButton(
+        label: 'Go live',
+        trailingIcon: Icons.rocket_launch_rounded,
+        onPressed: _finish,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Positioned.fill(child: AuthBackdrop()),
-          const AuthHeader(
-            title: 'Open for\nbusiness',
-            subtitle: 'One last thing before your Studio goes live.',
-            showBack: true,
-          ),
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: AuthSheet(
-              maxHeightFactor: 0.66,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const OnboardingProgress(step: 5, total: 5),
-                  const SizedBox(height: 18),
-                  const Text('You\'re accepting', style: AppTextStyles.heading),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Turn either off for now — you can flip these anytime.',
-                    style: AppTextStyles.subheading,
-                  ),
-                  const SizedBox(height: 20),
-                  _AvailabilityRow(
-                    icon: Icons.call_rounded,
-                    title: 'Calls',
-                    subtitle: 'Audio and video, billed per minute',
-                    value: _calls,
-                    onChanged: (v) => setState(() => _calls = v),
-                  ),
-                  const SizedBox(height: 10),
-                  _AvailabilityRow(
-                    icon: Icons.chat_bubble_rounded,
-                    title: 'Chats',
-                    subtitle: 'Timed sessions, billed per minute',
-                    value: _chats,
-                    onChanged: (v) => setState(() => _chats = v),
-                  ),
-                  const SizedBox(height: 26),
-                  GradientButton(
-                    label: 'Go live',
-                    trailingIcon: Icons.rocket_launch_rounded,
-                    onPressed: _finish,
-                  ),
-                ],
-              ),
-            ),
-          ),
+        _AvailabilityRow(
+          icon: Icons.call_rounded,
+          title: 'Calls',
+          subtitle: 'Audio and video, billed per minute',
+          value: _calls,
+          onChanged: (v) => setState(() => _calls = v),
+        ),
+        const SizedBox(height: 10),
+        _AvailabilityRow(
+          icon: Icons.chat_bubble_rounded,
+          title: 'Chats',
+          subtitle: 'Timed sessions, billed per minute',
+          value: _chats,
+          onChanged: (v) => setState(() => _chats = v),
+        ),
         ],
       ),
     );

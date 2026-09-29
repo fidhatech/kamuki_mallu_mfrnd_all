@@ -7,10 +7,7 @@ import '../../core/theme/app_text_styles.dart';
 import '../../core/widgets/gradient_button.dart';
 import '../../data/models/creator_model.dart';
 import 'onboarding_availability_view.dart';
-import 'widgets/auth_backdrop.dart';
-import 'widgets/auth_header.dart';
-import 'widgets/auth_sheet.dart';
-import 'widgets/onboarding_progress.dart';
+import 'widgets/auth_scaffold.dart';
 
 /// Wizard step 4, creators only: what a minute of you costs. Pre-filled with
 /// sane starting rates rather than left at zero — a new Studio going live at
@@ -53,84 +50,57 @@ class _OnboardingPricingViewState extends State<OnboardingPricingView> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.violet,
-      resizeToAvoidBottomInset: false,
-      body: Stack(
+    return AuthScaffold(
+      showBack: true,
+      title: 'Set your rates',
+      subtitle: 'In coins. Change them anytime.',
+      step: const (4, 5), // this step exists only for service_provider
+      footer: GradientButton(
+        label: 'Continue',
+        trailingIcon: Icons.arrow_forward_rounded,
+        onPressed: _continue,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Positioned.fill(child: AuthBackdrop()),
-          const AuthHeader(
-            title: 'Set your\nrates',
-            subtitle: 'Change these anytime from Rates & access.',
-            showBack: true,
+        _RateStepper(
+          icon: Icons.call_rounded,
+          label: 'Audio calls',
+          unit: '/ min',
+          value: _pricing.audioPerMinute,
+          onChanged: (v) => setState(
+            () => _pricing = _copyWith(audioPerMinute: v),
           ),
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: AuthSheet(
-              maxHeightFactor: 0.8,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const OnboardingProgress(
-                    step: 4,
-                    total: 5, // this step exists only for service_provider
-                  ),
-                  const SizedBox(height: 18),
-                  const Text('What you charge', style: AppTextStyles.heading),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Per minute for calls and chat, plus a weekly subscription.',
-                    style: AppTextStyles.subheading,
-                  ),
-                  const SizedBox(height: 18),
-                  _RateStepper(
-                    icon: Icons.call_rounded,
-                    label: 'Audio calls',
-                    unit: '/ min',
-                    value: _pricing.audioPerMinute,
-                    onChanged: (v) => setState(
-                      () => _pricing = _copyWith(audioPerMinute: v),
-                    ),
-                  ),
-                  _RateStepper(
-                    icon: Icons.videocam_rounded,
-                    label: 'Video calls',
-                    unit: '/ min',
-                    value: _pricing.videoPerMinute,
-                    onChanged: (v) => setState(
-                      () => _pricing = _copyWith(videoPerMinute: v),
-                    ),
-                  ),
-                  _RateStepper(
-                    icon: Icons.chat_bubble_rounded,
-                    label: 'Chat',
-                    unit: '/ min',
-                    value: _pricing.chatPerMinute,
-                    onChanged: (v) => setState(
-                      () => _pricing = _copyWith(chatPerMinute: v),
-                    ),
-                  ),
-                  _RateStepper(
-                    icon: Icons.workspace_premium_rounded,
-                    label: 'Subscription',
-                    unit: '/ week',
-                    step: 5,
-                    value: _pricing.subscriptionWeekly,
-                    onChanged: (v) => setState(
-                      () => _pricing = _copyWith(subscriptionWeekly: v),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  GradientButton(
-                    label: 'Continue',
-                    trailingIcon: Icons.arrow_forward_rounded,
-                    onPressed: _continue,
-                  ),
-                ],
-              ),
-            ),
+        ),
+        _RateStepper(
+          icon: Icons.videocam_rounded,
+          label: 'Video calls',
+          unit: '/ min',
+          value: _pricing.videoPerMinute,
+          onChanged: (v) => setState(
+            () => _pricing = _copyWith(videoPerMinute: v),
           ),
+        ),
+        _RateStepper(
+          icon: Icons.chat_bubble_rounded,
+          label: 'Chat',
+          unit: '/ min',
+          value: _pricing.chatPerMinute,
+          onChanged: (v) => setState(
+            () => _pricing = _copyWith(chatPerMinute: v),
+          ),
+        ),
+        _RateStepper(
+          icon: Icons.workspace_premium_rounded,
+          label: 'Subscription',
+          unit: '/ week',
+          step: 5,
+          value: _pricing.subscriptionWeekly,
+          onChanged: (v) => setState(
+            () => _pricing = _copyWith(subscriptionWeekly: v),
+          ),
+        ),
         ],
       ),
     );

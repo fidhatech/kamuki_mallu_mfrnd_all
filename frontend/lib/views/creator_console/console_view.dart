@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
 import '../../controllers/home_shell_controller.dart';
 import '../../controllers/provider_console_controller.dart';
 import '../../core/config/app_config.dart';
+import '../../core/motion/blur_fade.dart';
+import '../../core/motion/count_up.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/utils/after_build.dart';
@@ -83,71 +86,100 @@ class _ConsoleViewState extends State<ConsoleView> {
             );
           }
 
+          final pricing = profile.pricing;
+          final availability = profile.availability;
+          final live = !profile.verification.isSuspended &&
+              (availability.acceptingAudioCalls || availability.acceptingVideoCalls || availability.acceptingChats);
+          final profileTodo = _profileSubtitle(profile);
+
           return ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 120),
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 120),
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
-              Text('Studio', style: AppTextStyles.heading),
-              const SizedBox(height: 3),
-              Text(profile.displayName, style: AppTextStyles.subheading),
+              BlurFade(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Studio', style: AppTextStyles.heading),
+                          const SizedBox(height: 2),
+                          Text(profile.displayName, style: AppTextStyles.subheading),
+                        ],
+                      ),
+                    ),
+                    _LivePill(live: live),
+                  ],
+                ),
+              ),
               const SizedBox(height: 18),
-              if (profile.verification.isSuspended)
-                _SuspendedBanner(verification: profile.verification),
-              _EarningsCard(console: _console),
-              const SizedBox(height: 16),
-              _AvailabilityCard(console: _console, profile: profile),
-              const SizedBox(height: 16),
+              if (profile.verification.isSuspended) _SuspendedBanner(verification: profile.verification),
+              BlurFade(delay: const Duration(milliseconds: 70), child: _EarningsCard(console: _console)),
+              const SizedBox(height: 22),
+              BlurFade(
+                delay: const Duration(milliseconds: 140),
+                child: _AvailabilityCard(console: _console, profile: profile),
+              ),
               Obx(() => _console.mustStayInForeground
-                  ? const _ForegroundNotice()
+                  ? const _Note(icon: Icons.notifications_off_outlined, text: 'Notifications are off, so calls only ring with the app open.')
                   : const SizedBox.shrink()),
-              const SizedBox(height: 8),
-              _Tile(
-                icon: Icons.person_outline_rounded,
-                title: 'Edit profile',
-                subtitle: _profileSubtitle(profile),
-                onTap: () => Get.to(() => const EditProfileView()),
-              ),
-              _Tile(
-                icon: Icons.sell_rounded,
-                title: 'Rates',
-                subtitle: _console.canEditPricing
-                    ? 'Audio ${profile.pricing.audioPerMinute} · Video '
-                        '${profile.pricing.videoPerMinute} · Chat '
-                        '${profile.pricing.chatPerMinute} per minute'
-                    : 'Set by the admin team',
-                onTap: () => Get.to(() => const PricingView()),
-              ),
-              _Tile(
-                icon: Icons.photo_library_rounded,
-                title: 'My posts',
-                subtitle: '${profile.stats.contentCount} published',
-                // Switches tabs rather than pushing a copy: posting has its own
-                // destination now, and a pushed second copy of it would render
-                // without the bottom bar while the bar underneath still
-                // highlighted Studio.
-                onTap: () => Get.find<HomeShellController>().go(HomeTab.social),
-              ),
-              _Tile(
-                icon: Icons.workspace_premium_rounded,
-                title: 'Subscribers',
-                subtitle: '${profile.stats.subscriberCount} people',
-                onTap: () => Get.to(() => const SubscribersView()),
-              ),
-              _Tile(
-                icon: Icons.mic_rounded,
-                title: 'Voice verification',
-                subtitle: profile.verification.hasVoiceSample
-                    ? 'Sample on file'
-                    : 'No sample recorded yet',
-                onTap: () => Get.to(() => const VerificationView()),
-              ),
-              _Tile(
-                icon: Icons.payments_rounded,
-                title: 'Withdraw earnings',
-                subtitle: AppConfig.withdrawalsEnabled
-                    ? 'Cash out your coins'
-                    : 'Not available yet',
-                onTap: () => Get.to(() => const WithdrawView()),
+              const SizedBox(height: 22),
+              BlurFade(
+                delay: const Duration(milliseconds: 210),
+                child: GridView.count(
+                  crossAxisCount: 2,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 10,
+                  childAspectRatio: 1.55,
+                  children: [
+                    _Action(
+                      icon: Icons.person_outline_rounded,
+                      title: 'Profile',
+                      value: profileTodo.startsWith('Add') ? profileTodo : 'All set',
+                      attention: profileTodo.startsWith('Add'),
+                      onTap: () => Get.to(() => const EditProfileView()),
+                    ),
+                    _Action(
+                      icon: Icons.sell_outlined,
+                      title: 'Rates',
+                      value: _console.canEditPricing
+                          ? '${pricing.audioPerMinute} / ${pricing.videoPerMinute} / ${pricing.chatPerMinute} a min'
+                          : 'Set by admin',
+                      onTap: () => Get.to(() => const PricingView()),
+                    ),
+                    _Action(
+                      icon: Icons.photo_library_outlined,
+                      title: 'Posts',
+                      value: '${profile.stats.contentCount} published',
+                      // Switches tabs rather than pushing a copy: posting has its
+                      // own destination, and a pushed copy would render without
+                      // the bottom bar while the bar still highlighted Studio.
+                      onTap: () => Get.find<HomeShellController>().go(HomeTab.social),
+                    ),
+                    _Action(
+                      icon: Icons.workspace_premium_outlined,
+                      title: 'Subscribers',
+                      value: '${profile.stats.subscriberCount}',
+                      onTap: () => Get.to(() => const SubscribersView()),
+                    ),
+                    _Action(
+                      icon: Icons.mic_none_rounded,
+                      title: 'Voice',
+                      value: profile.verification.hasVoiceSample ? 'On file' : 'Record a sample',
+                      attention: !profile.verification.hasVoiceSample,
+                      onTap: () => Get.to(() => const VerificationView()),
+                    ),
+                    _Action(
+                      icon: Icons.account_balance_outlined,
+                      title: 'Withdraw',
+                      value: AppConfig.withdrawalsEnabled ? 'Cash out coins' : 'Not available yet',
+                      onTap: () => Get.to(() => const WithdrawView()),
+                    ),
+                  ],
+                ),
               ),
             ],
           );
@@ -198,47 +230,128 @@ class _SuspendedBanner extends StatelessWidget {
       );
 }
 
+/// The balance, counting up, on a dark ink card with the logo's rose glowing
+/// in one corner; a bar splitting what's been earned by where it came from
+/// (labels only — exact coins per source are on the Earnings tab, and a bare
+/// number beside "Subscriptions" read as a head count); and the subscriber
+/// count itself, as people. Tapping it opens the Earnings tab.
 class _EarningsCard extends StatelessWidget {
   const _EarningsCard({required this.console});
   final ProviderConsoleController console;
 
+  static const _streams = [
+    // Rose to blush: all four have to read on the ink card.
+    ('Calls', AppColors.brand),
+    ('Chat', Color(0xFFFF7FA6)),
+    ('Posts', Color(0xFFFFB8CC)),
+    ('Subscriptions', Color(0xFFF3E4EA)),
+  ];
+
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return _Pressable(
       // Earnings is a tab, not a sub-page: switch to it so the bottom bar
       // follows, rather than stacking a second copy over the Studio tab.
       onTap: () => Get.find<HomeShellController>().go(HomeTab.earnings),
       child: Container(
-        padding: const EdgeInsets.all(22),
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
         decoration: BoxDecoration(
-          gradient: AppColors.auroraGradient,
-          borderRadius: BorderRadius.circular(26),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.rose.withOpacity(0.28),
-              blurRadius: 26,
-              offset: const Offset(0, 12),
-            ),
-          ],
+          color: AppColors.violet,
+          borderRadius: BorderRadius.circular(24),
+          gradient: const RadialGradient(
+            center: Alignment(1.1, -1.2),
+            radius: 1.4,
+            colors: [Color(0xFF9A0B3E), AppColors.violet],
+          ),
         ),
         child: Obx(() {
           final earnings = console.earnings.value;
+          final t = earnings.totals;
+          final parts = [t.calls, t.chat, t.content, t.subscriptions];
+          final total = parts.fold<int>(0, (a, b) => a + b);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Your balance',
-                  style: TextStyle(
-                      color: Colors.white.withOpacity(0.9), fontSize: 13)),
-              const SizedBox(height: 8),
-              Text('${earnings.balance} coins',
-                  style: AppTextStyles.wordmark.copyWith(fontSize: 34)),
-              const SizedBox(height: 16),
               Row(
                 children: [
-                  _Mini(label: 'Calls', value: earnings.totals.calls),
-                  _Mini(label: 'Chat', value: earnings.totals.chat),
-                  _Mini(label: 'Posts', value: earnings.totals.content),
-                  _Mini(label: 'Subs', value: earnings.totals.subscriptions),
+                  Text('Balance', style: AppTextStyles.caption.copyWith(color: Colors.white.withValues(alpha: 0.7))),
+                  const Spacer(),
+                  // People, not coins: how many subscribe right now.
+                  Builder(builder: (context) {
+                    final subs = console.profile.value?.stats.subscriberCount ?? 0;
+                    return Container(
+                      padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
+                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(999)),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.workspace_premium_rounded, size: 14, color: Colors.white),
+                          const SizedBox(width: 5),
+                          Text('$subs ${subs == 1 ? 'subscriber' : 'subscribers'}',
+                              style: AppTextStyles.caption.copyWith(color: Colors.white, fontWeight: FontWeight.w600)),
+                        ],
+                      ),
+                    );
+                  }),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  CountUp(value: earnings.balance, style: AppTextStyles.wordmark.copyWith(fontSize: 40)),
+                  const SizedBox(width: 8),
+                  Text('coins', style: AppTextStyles.body.copyWith(color: Colors.white.withValues(alpha: 0.7))),
+                ],
+              ),
+              const SizedBox(height: 16),
+              // Where the money came from. An empty track until the first coin.
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                // Full width and a stretched row: bare ColoredBoxes have no size
+                // of their own, so without both the bar collapsed to nothing.
+                child: SizedBox(
+                  height: 6,
+                  width: double.infinity,
+                  child: total == 0
+                      ? ColoredBox(color: Colors.white.withValues(alpha: 0.12))
+                      : Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (var i = 0; i < parts.length; i++)
+                              if (parts[i] > 0)
+                                Expanded(
+                                  flex: parts[i],
+                                  child: TweenAnimationBuilder<double>(
+                                    tween: Tween(begin: 0, end: 1),
+                                    duration: Duration(milliseconds: 700 + i * 120),
+                                    curve: const Cubic(0.16, 1, 0.3, 1),
+                                    builder: (context, v, _) => FractionallySizedBox(
+                                      alignment: Alignment.centerLeft,
+                                      widthFactor: v,
+                                      child: ColoredBox(color: _streams[i].$2),
+                                    ),
+                                  ),
+                                ),
+                          ],
+                        ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 14,
+                runSpacing: 6,
+                children: [
+                  for (var i = 0; i < parts.length; i++)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(width: 7, height: 7, decoration: BoxDecoration(color: _streams[i].$2, shape: BoxShape.circle)),
+                        const SizedBox(width: 6),
+                        Text(_streams[i].$1, style: AppTextStyles.caption.copyWith(color: Colors.white.withValues(alpha: 0.7))),
+                      ],
+                    ),
                 ],
               ),
             ],
@@ -249,27 +362,83 @@ class _EarningsCard extends StatelessWidget {
   }
 }
 
-class _Mini extends StatelessWidget {
-  const _Mini({required this.label, required this.value});
-  final String label;
-  final int value;
+/// "Live" with a breathing green dot while the creator is taking anything;
+/// "Offline" otherwise — their state at a glance, before any detail.
+class _LivePill extends StatefulWidget {
+  const _LivePill({required this.live});
+  final bool live;
 
   @override
-  Widget build(BuildContext context) => Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('$value',
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 16)),
-            Text(label,
-                style: TextStyle(
-                    color: Colors.white.withOpacity(0.8), fontSize: 11.5)),
-          ],
-        ),
-      );
+  State<_LivePill> createState() => _LivePillState();
+}
+
+class _LivePillState extends State<_LivePill> with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant _LivePill oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync();
+  }
+
+  void _sync() {
+    if (widget.live && !MediaQuery.of(context).disableAnimations) {
+      if (!_pulse.isAnimating) _pulse.repeat();
+    } else {
+      _pulse.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = widget.live ? AppColors.success : AppColors.textSecondary;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 250),
+      padding: const EdgeInsets.fromLTRB(10, 7, 12, 7),
+      decoration: BoxDecoration(
+        color: widget.live ? AppColors.success.withValues(alpha: 0.1) : AppColors.field,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 14,
+            height: 14,
+            child: AnimatedBuilder(
+              animation: _pulse,
+              builder: (context, _) => Stack(
+                alignment: Alignment.center,
+                children: [
+                  if (widget.live)
+                    Container(
+                      width: 8 + 6 * _pulse.value,
+                      height: 8 + 6 * _pulse.value,
+                      decoration: BoxDecoration(color: color.withValues(alpha: 0.35 * (1 - _pulse.value)), shape: BoxShape.circle),
+                    ),
+                  Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(widget.live ? 'Live' : 'Offline', style: AppTextStyles.label.copyWith(color: color)),
+        ],
+      ),
+    );
+  }
 }
 
 /// Availability is the creator's own switch, not something derived from the
@@ -288,112 +457,61 @@ class _AvailabilityCard extends StatelessWidget {
   final ProviderConsoleController console;
   final ProviderProfile profile;
 
+  String _rate(int perMinute) => perMinute <= 0 ? 'Free' : '$perMinute / min';
+
   @override
   Widget build(BuildContext context) {
     final availability = profile.availability;
     final suspended = profile.verification.isSuspended;
-    final noCalls =
-        !availability.acceptingAudioCalls && !availability.acceptingVideoCalls;
+    final noCalls = !availability.acceptingAudioCalls && !availability.acceptingVideoCalls;
+    final pricing = profile.pricing;
 
-    // A Material rather than a coloured Container: a SwitchListTile paints its
-    // splash on the nearest Material ancestor, and a DecoratedBox in between
-    // swallows it — which newer Flutter asserts on rather than just looking
-    // wrong.
-    return Material(
-      color: AppColors.surface,
-      borderRadius: BorderRadius.circular(20),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        child: Column(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Taking', style: AppTextStyles.label.copyWith(color: AppColors.textSecondary)),
+        const SizedBox(height: 10),
+        Row(
           children: [
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              activeColor: AppColors.rose,
-              value: availability.acceptingAudioCalls,
-              onChanged: suspended ? null : (v) => _set(context, audio: v),
-              title: const Text('Accepting audio calls',
-                  style: TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text(
-                profile.pricing.audioPerMinute <= 0
-                    ? 'Voice only · free'
-                    : 'Voice only · ${profile.pricing.audioPerMinute} coins a minute',
-                style: AppTextStyles.caption,
+            Expanded(
+              child: _Toggle(
+                icon: Icons.call_rounded,
+                label: 'Audio',
+                detail: _rate(pricing.audioPerMinute),
+                on: availability.acceptingAudioCalls,
+                onChanged: suspended ? null : (v) => _set(context, audio: v),
               ),
             ),
-            const Divider(height: 1, color: AppColors.divider),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              activeColor: AppColors.rose,
-              value: availability.acceptingVideoCalls,
-              onChanged: suspended ? null : (v) => _set(context, video: v),
-              title: const Text('Accepting video calls',
-                  style: TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text(
-                profile.pricing.videoPerMinute <= 0
-                    ? 'Camera on · free'
-                    : 'Camera on · ${profile.pricing.videoPerMinute} coins a minute',
-                style: AppTextStyles.caption,
+            const SizedBox(width: 10),
+            Expanded(
+              child: _Toggle(
+                icon: Icons.videocam_rounded,
+                label: 'Video',
+                detail: _rate(pricing.videoPerMinute),
+                on: availability.acceptingVideoCalls,
+                onChanged: suspended ? null : (v) => _set(context, video: v),
               ),
             ),
-            const Divider(height: 1, color: AppColors.divider),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              activeColor: AppColors.rose,
-              value: availability.acceptingChats,
-              onChanged: suspended ? null : (v) => _set(context, chats: v),
-              title: const Text('Accepting chats',
-                  style: TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text('Timed sessions, billed per minute',
-                  style: AppTextStyles.caption),
-            ),
-            if (noCalls && !suspended)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Row(
-                  children: [
-                    const Icon(Icons.phone_disabled_rounded,
-                        size: 16, color: AppColors.coral),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Both call types are off, so nobody can ring you. You '
-                        'still appear in discovery and can chat.',
-                        style: AppTextStyles.caption,
-                      ),
-                    ),
-                  ],
-                ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _Toggle(
+                icon: Icons.chat_bubble_rounded,
+                label: 'Chat',
+                detail: _rate(pricing.chatPerMinute),
+                on: availability.acceptingChats,
+                onChanged: suspended ? null : (v) => _set(context, chats: v),
               ),
-            Obx(() {
-              // Detected from what the server echoed back, not assumed: an older
-              // backend keeps one combined `acceptingCalls`, and a creator who
-              // turns video off deserves to know callers may still see both
-              // buttons until it catches up.
-              if (console.perCallTypeAvailabilityStored.value) {
-                return const SizedBox.shrink();
-              }
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Row(
-                  children: [
-                    const Icon(Icons.cloud_off_rounded,
-                        size: 16, color: AppColors.textSecondary),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'This phone is keeping your audio / video choice, but '
-                        'the server still stores a single call switch — callers '
-                        'may be offered both until it is updated.',
-                        style: AppTextStyles.caption,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }),
+            ),
           ],
         ),
-      ),
+        if (noCalls && !suspended) const _Note(icon: Icons.phone_disabled_outlined, text: 'Calls are off. People can still find you and chat.'),
+        // Detected from what the server echoed back, not assumed: an older
+        // backend keeps one combined `acceptingCalls`, and a creator who turns
+        // video off deserves to know callers may still see both buttons.
+        Obx(() => console.perCallTypeAvailabilityStored.value
+            ? const SizedBox.shrink()
+            : const _Note(icon: Icons.cloud_off_outlined, text: 'Callers may still see both call types until the server updates.')),
+      ],
     );
   }
 
@@ -409,91 +527,165 @@ class _AvailabilityCard extends StatelessWidget {
   }
 }
 
-/// The honest warning, shown while this phone is not registered for push
-/// (no Firebase config in the build, or notifications denied). A socket dies
-/// when the OS suspends the app, so without push a backgrounded phone cannot
-/// ring.
-class _ForegroundNotice extends StatelessWidget {
-  const _ForegroundNotice();
+/// One quiet line under a section: an icon and a short sentence. Replaces the
+/// paragraph-length warnings the screen used to carry.
+class _Note extends StatelessWidget {
+  const _Note({required this.icon, required this.text});
+  final IconData icon;
+  final String text;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppColors.coral.withOpacity(0.09),
-          borderRadius: BorderRadius.circular(16),
-        ),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 10),
         child: Row(
           children: [
-            const Icon(Icons.phonelink_ring_outlined,
-                size: 20, color: AppColors.coral),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                'Keep this app open to receive calls. Notifications are off, '
-                'so a call can\'t ring this phone while the app is closed or '
-                'in the background.',
-                style: AppTextStyles.caption,
-              ),
-            ),
+            Icon(icon, size: 16, color: AppColors.textSecondary),
+            const SizedBox(width: 8),
+            Expanded(child: Text(text, style: AppTextStyles.caption)),
           ],
         ),
       );
 }
 
-class _Tile extends StatelessWidget {
-  const _Tile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
+/// A big square switch: tap anywhere to flip it. On is solid rose with a
+/// white glyph; off is quiet paper — readable across the room.
+class _Toggle extends StatelessWidget {
+  const _Toggle({required this.icon, required this.label, required this.detail, required this.on, required this.onChanged});
+
+  final IconData icon;
+  final String label;
+  final String detail;
+  final bool on;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = on ? Colors.white : AppColors.textPrimary;
+    return Semantics(
+      toggled: on,
+      button: true,
+      label: '$label, $detail',
+      excludeSemantics: true,
+      child: _Pressable(
+        onTap: onChanged == null
+            ? null
+            : () {
+                HapticFeedback.lightImpact();
+                onChanged!(!on);
+              },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+          decoration: BoxDecoration(
+            gradient: on ? AppColors.brandGradient : null,
+            color: on ? null : AppColors.surface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: on ? Colors.transparent : AppColors.fieldBorder),
+            boxShadow: on ? [BoxShadow(color: AppColors.brand.withValues(alpha: 0.28), blurRadius: 16, offset: const Offset(0, 6))] : const [],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+                    child: Icon(icon, key: ValueKey(on), size: 20, color: on ? Colors.white : AppColors.rose),
+                  ),
+                  const Spacer(),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 260),
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: on ? Colors.white : AppColors.fieldBorder,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Text(label, style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w600, color: fg)),
+              const SizedBox(height: 1),
+              Text(detail, style: AppTextStyles.caption.copyWith(color: on ? Colors.white.withValues(alpha: 0.8) : AppColors.textSecondary)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A compact action card for the two-column grid: icon, title, one value. A
+/// rose dot flags the ones that need doing.
+class _Action extends StatelessWidget {
+  const _Action({required this.icon, required this.title, required this.value, required this.onTap, this.attention = false});
 
   final IconData icon;
   final String title;
-  final String subtitle;
+  final String value;
   final VoidCallback onTap;
+  final bool attention;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
+  Widget build(BuildContext context) => _Pressable(
         onTap: onTap,
         child: Container(
-          margin: const EdgeInsets.only(top: 10),
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: AppColors.surface,
             borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: AppColors.fieldBorder),
           ),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                height: 42,
-                width: 42,
-                decoration: BoxDecoration(
-                  color: AppColors.rose.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(13),
-                ),
-                child: Icon(icon, size: 20, color: AppColors.rose),
+              Row(
+                children: [
+                  Icon(icon, size: 20, color: AppColors.rose),
+                  const Spacer(),
+                  if (attention) Container(width: 7, height: 7, decoration: const BoxDecoration(color: AppColors.brand, shape: BoxShape.circle)),
+                ],
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title,
-                        style: AppTextStyles.body
-                            .copyWith(fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 2),
-                    Text(subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.caption),
-                  ],
-                ),
-              ),
-              const Icon(Icons.arrow_forward_ios_rounded,
-                  size: 14, color: AppColors.textSecondary),
+              const Spacer(),
+              Text(title, style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 1),
+              Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.caption),
             ],
+          ),
+        ),
+      );
+}
+
+/// Presses in slightly under the finger, so every card feels physical.
+class _Pressable extends StatefulWidget {
+  const _Pressable({required this.child, required this.onTap});
+  final Widget child;
+  final VoidCallback? onTap;
+
+  @override
+  State<_Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<_Pressable> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        onTapDown: widget.onTap == null ? null : (_) => setState(() => _down = true),
+        onTapUp: (_) => setState(() => _down = false),
+        onTapCancel: () => setState(() => _down = false),
+        child: AnimatedScale(
+          duration: const Duration(milliseconds: 120),
+          scale: _down ? 0.97 : 1,
+          child: AnimatedOpacity(
+            duration: const Duration(milliseconds: 150),
+            opacity: widget.onTap == null ? 0.55 : 1,
+            child: widget.child,
           ),
         ),
       );
