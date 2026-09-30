@@ -239,14 +239,16 @@ function PolicyField({
 
 function PolicyCard({ policy, onSave }: { policy: PayoutPolicy | null; onSave: (next: Partial<PayoutPolicy>) => Promise<void> }) {
   const [minimumCredits, setMinimumCredits] = useState("");
-  const [creditToMinor, setCreditToMinor] = useState("");
+  const [rateCoins, setRateCoins] = useState("");
+  const [rateRupees, setRateRupees] = useState("");
   const [feePercent, setFeePercent] = useState("");
   const [saving, setSaving] = useState(false);
 
   const reset = useCallback(() => {
     if (!policy) return;
     setMinimumCredits(String(policy.minimumCredits));
-    setCreditToMinor(String(policy.creditToMinor / 100));
+    setRateCoins(String(policy.payoutRate.credits));
+    setRateRupees(String(policy.payoutRate.amountMinor / 100));
     setFeePercent(String(policy.feePercent ?? 0));
   }, [policy]);
 
@@ -270,17 +272,23 @@ function PolicyCard({ policy, onSave }: { policy: PayoutPolicy | null; onSave: (
   }
 
   const min = parseCount(minimumCredits);
-  const rate = parseRupees(creditToMinor);
+  const coins = parseCount(rateCoins);
+  const amount = rateRupees === "0" ? 0 : parseRupees(rateRupees);
+  const rate = coins !== null && coins >= 1 && amount !== null ? { credits: coins, amountMinor: amount } : null;
   const fee = parsePercent(feePercent);
   const valid = min !== null && rate !== null && fee !== null;
   const dirty =
-    min !== policy.minimumCredits || rate !== policy.creditToMinor || fee !== (policy.feePercent ?? 0);
+    min !== policy.minimumCredits ||
+    rate?.credits !== policy.payoutRate.credits ||
+    rate?.amountMinor !== policy.payoutRate.amountMinor ||
+    fee !== (policy.feePercent ?? 0);
 
   // The slip previews the draft as it's typed; while a field is invalid it holds the saved value.
   const shown = valid
     ? { min, rate, fee }
-    : { min: policy.minimumCredits, rate: policy.creditToMinor, fee: policy.feePercent ?? 0 };
-  const gross = shown.min * shown.rate;
+    : { min: policy.minimumCredits, rate: policy.payoutRate, fee: policy.feePercent ?? 0 };
+  // Mirrors payoutMinorFor in the backend: coins at the rate, rounded to the paisa.
+  const gross = Math.round((shown.min * shown.rate.amountMinor) / shown.rate.credits);
   const feeMinor = feeMinorFor(gross, shown.fee);
   const net = Math.max(0, gross - feeMinor);
   const symbol = currencySymbol(policy.currency);
@@ -288,7 +296,7 @@ function PolicyCard({ policy, onSave }: { policy: PayoutPolicy | null; onSave: (
   const save = async () => {
     if (!valid) return;
     setSaving(true);
-    await onSave({ minimumCredits: min, creditToMinor: rate, feePercent: fee });
+    await onSave({ minimumCredits: min, payoutRate: rate, feePercent: fee });
     setSaving(false);
   };
 
@@ -305,17 +313,49 @@ function PolicyCard({ policy, onSave }: { policy: PayoutPolicy | null; onSave: (
           value={minimumCredits}
           onChange={setMinimumCredits}
         />
-        <PolicyField
-          id="creditToMinor"
-          label="Creators get per coin"
-          unit="rupees"
-          prefix={currencySymbol(policy.currency)}
-          value={creditToMinor}
-          onChange={setCreditToMinor}
-          parse={parseRupees}
-          // What users pay for a coin is set separately, on the Pricing page.
-          hint={rate !== null ? "What users pay is set on Pricing" : "Rupees, like 1 or 0.50"}
-        />
+        {/* "1200 coins = ₹50": a ratio, because bulk rates aren't whole paise per coin. What users
+         * pay for coins is set separately, on the Pricing page. */}
+        <div className="grid gap-1">
+          <span id="payout-rate-label" className="text-sm">
+            Creators get
+          </span>
+          <div className="flex items-center gap-2" role="group" aria-labelledby="payout-rate-label">
+            <div className="relative w-28">
+              <Input
+                id="payoutRateCoins"
+                aria-label="Coins withdrawn"
+                inputMode="numeric"
+                value={rateCoins}
+                aria-invalid={coins === null || coins < 1}
+                onChange={(e) => setRateCoins(e.target.value.replace(/\D/g, ""))}
+                className="pr-12 text-right font-mono"
+              />
+              <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">
+                coins
+              </span>
+            </div>
+            <span className="text-sm text-muted-foreground">=</span>
+            <div className="relative flex-1">
+              <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-mono text-sm text-muted-foreground">
+                {currencySymbol(policy.currency)}
+              </span>
+              <Input
+                id="payoutRateRupees"
+                aria-label="Rupees paid for them"
+                inputMode="decimal"
+                value={rateRupees}
+                aria-invalid={amount === null}
+                onChange={(e) => setRateRupees(e.target.value.replace(/[^\d.]/g, ""))}
+                className="pl-7 text-right font-mono"
+              />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {rate
+              ? `₹${(rate.amountMinor / rate.credits / 100).toLocaleString("en-IN", { maximumFractionDigits: 4 })} a coin. What users pay is set on Pricing.`
+              : "Coins, and the rupees paid for them, like 1200 = 50"}
+          </p>
+        </div>
         <PolicyField
           id="feePercent"
           label="Fee per withdrawal"

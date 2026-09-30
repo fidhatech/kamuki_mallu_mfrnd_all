@@ -35,7 +35,14 @@ describe("GET /api/provider/me/withdrawals/policy", () => {
   it("reflects the seeded policy", async () => {
     const res = await asCreator(request(app).get(`${BASE}/withdrawals/policy`));
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ minimumCredits: 100, creditToMinor: 100, currency: "INR", feePercent: 0, available: true });
+    expect(res.body).toEqual({
+      minimumCredits: 100,
+      payoutRate: { credits: 1, amountMinor: 100 },
+      creditToMinor: 100,
+      currency: "INR",
+      feePercent: 0,
+      available: true,
+    });
   });
 
   it("401s without a token", async () => {

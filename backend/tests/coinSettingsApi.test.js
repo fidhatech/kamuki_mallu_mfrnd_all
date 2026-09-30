@@ -41,7 +41,10 @@ describe("purchase rate, withdrawal value and packs", () => {
   it("prices packs at the withdrawal value until an admin sets a rate", async () => {
     const res = await asAdmin(request(app).get("/api/admin/coins"));
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ purchaseRate: { amountMinor: 100, credits: 1 }, withdrawalValueMinor: 100 });
+    expect(res.body).toMatchObject({
+      purchaseRate: { amountMinor: 100, credits: 1 },
+      withdrawalRate: { credits: 1, amountMinor: 100 },
+    });
     expect(res.body.packages[0]).toEqual({ id: "starter", credits: 100, amountMinor: 10000, currency: "INR" });
   });
 
@@ -71,7 +74,10 @@ describe("purchase rate, withdrawal value and packs", () => {
 
     expect((await setPayout({ creditToMinor: 200 })).status).toBe(200);
     const coins = await asAdmin(request(app).get("/api/admin/coins"));
-    expect(coins.body).toMatchObject({ purchaseRate: { amountMinor: 500, credits: 1 }, withdrawalValueMinor: 200 });
+    expect(coins.body).toMatchObject({
+      purchaseRate: { amountMinor: 500, credits: 1 },
+      withdrawalRate: { credits: 1, amountMinor: 200 },
+    });
     expect(coins.body.packages[0].amountMinor).toBe(50000);
   });
 

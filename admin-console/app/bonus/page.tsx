@@ -124,7 +124,7 @@ function WelcomeBonus({ withdrawalMinor }: { withdrawalMinor: number | null }) {
             <span className="inline-flex items-center gap-1.5 text-foreground">
               <TriangleAlert className="size-3.5 text-primary" aria-hidden />
               Creators can withdraw these as money
-              {withdrawalMinor ? `: ${formatMinor(c * withdrawalMinor, "INR")} per new creator.` : "."}
+              {withdrawalMinor ? `: ${formatMinor(Math.round(c * withdrawalMinor), "INR")} per new creator.` : "."}
             </span>
           ) : (
             "Existing accounts are never back-filled."
@@ -464,7 +464,7 @@ function Composer({ withdrawalMinor, onSent }: { withdrawalMinor: number | null;
                 <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden />
                 <span>
                   Creators can withdraw these coins as money
-                  {withdrawalMinor && coins ? `, ${formatMinor(coins * withdrawalMinor, "INR")} each` : ""}.
+                  {withdrawalMinor && coins ? `, ${formatMinor(Math.round(coins * withdrawalMinor), "INR")} each` : ""}.
                 </span>
               </p>
             )}
@@ -662,7 +662,10 @@ export default function BonusPage() {
   const [withdrawalMinor, setWithdrawalMinor] = useState<number | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   useEffect(() => {
-    api.getCoinSettings().then((r) => r.ok && r.data && setWithdrawalMinor(r.data.withdrawalValueMinor));
+    // Paise per coin a creator cashes out at, for the "withdrawable as money" warnings.
+    api.getCoinSettings().then(
+      (r) => r.ok && r.data && setWithdrawalMinor(r.data.withdrawalRate.amountMinor / r.data.withdrawalRate.credits),
+    );
   }, []);
 
   return (

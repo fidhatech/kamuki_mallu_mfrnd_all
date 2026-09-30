@@ -154,6 +154,15 @@ describe("GET/PATCH /api/admin/payout-policy", () => {
     for (const fee of [100.5, 2.555, "2"]) {
       expect((await asAdmin(request(app).patch(`${ADMIN_BASE}/payout-policy`)).send({ feePercent: fee })).status).toBe(400);
     }
+    const rate = await asAdmin(request(app).patch(`${ADMIN_BASE}/payout-policy`)).send({
+      payoutRate: { credits: 1200, amountMinor: 5000 },
+    });
+    expect(rate.status).toBe(200);
+    expect(rate.body).toMatchObject({ payoutRate: { credits: 1200, amountMinor: 5000 }, creditToMinor: 4 });
+    for (const bad of [{ credits: 0, amountMinor: 100 }, { credits: 10, amountMinor: -1 }, 5]) {
+      expect((await asAdmin(request(app).patch(`${ADMIN_BASE}/payout-policy`)).send({ payoutRate: bad })).status).toBe(400);
+    }
+
     const pct = await asAdmin(request(app).patch(`${ADMIN_BASE}/payout-policy`)).send({ feePercent: 2.5 });
     expect(pct.status).toBe(200);
     expect(pct.body.feePercent).toBe(2.5);

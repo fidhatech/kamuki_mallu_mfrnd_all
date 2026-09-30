@@ -454,7 +454,7 @@ export const api = {
 
   payoutPolicy: () => request<PayoutPolicy>("/api/admin/payout-policy"),
 
-  setPayoutPolicy: (policy: Partial<PayoutPolicy>) =>
+  setPayoutPolicy: (policy: Partial<Omit<PayoutPolicy, "creditToMinor">>) =>
     request<PayoutPolicy>("/api/admin/payout-policy", { method: "PATCH", body: JSON.stringify(policy) }),
 
   withdrawals: (p: { cursor?: Cursor; limit?: number; status?: WithdrawalStatus } = {}) =>

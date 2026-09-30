@@ -18,10 +18,26 @@ const requirePolicy = async () =>
     { upsert: true, setDefaultsOnInsert: true, returnDocument: "after" }
   );
 
-/** Gross rupee value of the coins, less the percentage fee (rounded to the nearest paisa). */
+/** "N coins pay out ₹X" — the payout rate, falling back to the legacy per-coin value. */
+export const payoutRateOf = (policy) =>
+  policy?.payoutRate?.credits
+    ? { credits: policy.payoutRate.credits, amountMinor: policy.payoutRate.amountMinor ?? 0 }
+    : { credits: 1, amountMinor: policy?.creditToMinor ?? 0 };
+
+/** The rate for readers outside this service (the Coins card shows it beside the buy rate). */
+export const getPayoutRate = async () => payoutRateOf(await requirePolicy());
+
+/** Rupee value of the coins at the payout rate, less the percentage fee (each to the paisa). */
 const payoutMinorFor = (policy, credits) => {
-  const gross = credits * policy.creditToMinor;
+  const rate = payoutRateOf(policy);
+  const gross = Math.round((credits * rate.amountMinor) / rate.credits);
   return Math.max(0, gross - Math.round((gross * (policy.feePercent ?? 0)) / 100));
+};
+
+/** Both shapes: the rate, and the rounded per-coin value older app builds read. */
+const rateFields = (policy) => {
+  const rate = payoutRateOf(policy);
+  return { payoutRate: rate, creditToMinor: Math.round(rate.amountMinor / rate.credits) };
 };
 
 export const getPolicy = async () => {
@@ -29,7 +45,7 @@ export const getPolicy = async () => {
   const provider = await getActiveProvider().catch(() => null);
   return {
     minimumCredits: policy.minimumCredits,
-    creditToMinor: policy.creditToMinor,
+    ...rateFields(policy),
     currency: policy.currency,
     feePercent: policy.feePercent ?? 0,
     available: Boolean(provider),
@@ -341,16 +357,28 @@ export const getPolicySettings = async () => {
   const policy = await requirePolicy();
   return {
     minimumCredits: policy.minimumCredits,
-    creditToMinor: policy.creditToMinor,
+    ...rateFields(policy),
     currency: policy.currency,
     feePercent: policy.feePercent ?? 0,
   };
 };
 
 export const setPolicy = async (updates, adminId) => {
-  const { minimumCredits, creditToMinor, feePercent } = updates;
-  // creditToMinor is what a creator is paid per coin — independent of what users pay for one
-  // (TopupCatalog.purchaseValueMinor), so each can be set on its own.
+  const { minimumCredits, creditToMinor, payoutRate, feePercent } = updates;
+  // What a creator is paid is independent of what users pay (TopupCatalog.purchaseRate), so
+  // each is set on its own. `payoutRate` ("N coins = ₹X") is the real setting; a bare
+  // `creditToMinor` is still accepted as "1 coin = that many paise".
+  if (payoutRate !== undefined) {
+    if (!payoutRate || typeof payoutRate !== "object") {
+      throw new AppError(400, "payoutRate must be { credits, amountMinor }");
+    }
+    if (!Number.isInteger(payoutRate.credits) || payoutRate.credits < 1 || payoutRate.credits > 1_000_000) {
+      throw new AppError(400, "payoutRate.credits must be a whole number of coins from 1 to 1000000");
+    }
+    if (!Number.isInteger(payoutRate.amountMinor) || payoutRate.amountMinor < 0 || payoutRate.amountMinor > 100_000_00) {
+      throw new AppError(400, "payoutRate.amountMinor must be whole paise from 0 to 10000000");
+    }
+  }
   if (
     feePercent !== undefined &&
     (typeof feePercent !== "number" ||
@@ -368,7 +396,11 @@ export const setPolicy = async (updates, adminId) => {
   }
   const set = { updatedBy: adminId ?? null };
   if (minimumCredits !== undefined) set.minimumCredits = minimumCredits;
-  if (creditToMinor !== undefined) set.creditToMinor = creditToMinor;
+  const nextRate = payoutRate ?? (creditToMinor !== undefined ? { credits: 1, amountMinor: creditToMinor } : null);
+  if (nextRate) {
+    set.payoutRate = { credits: nextRate.credits, amountMinor: nextRate.amountMinor };
+    set.creditToMinor = Math.round(nextRate.amountMinor / nextRate.credits);
+  }
   if (feePercent !== undefined) set.feePercent = feePercent;
 
   await PayoutPolicy.findOneAndUpdate(

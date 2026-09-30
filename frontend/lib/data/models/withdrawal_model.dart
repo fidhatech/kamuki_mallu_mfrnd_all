@@ -130,6 +130,8 @@ class WithdrawalPolicy {
   const WithdrawalPolicy({
     this.minimumCredits = 0,
     this.creditToMinor = 0,
+    this.rateCredits = 1,
+    this.rateAmountMinor = 0,
     this.currency = 'INR',
     this.feePercent = 0,
     this.available = false,
@@ -141,6 +143,15 @@ class WithdrawalPolicy {
   /// How many minor currency units one credit converts to.
   final int creditToMinor;
 
+  /// The payout rate: [rateAmountMinor] paise for every [rateCredits] coins
+  /// ("1200 coins = ₹50"). Bulk rates aren't whole paise per coin, so the
+  /// preview must use this, not the rounded [creditToMinor].
+  final int rateCredits;
+  final int rateAmountMinor;
+
+  /// Rupee value of [credits] coins at the rate, to the paisa (as the server does).
+  int grossMinorFor(int credits) => (credits * rateAmountMinor / rateCredits).round();
+
   final String currency;
 
   /// The platform's fee, as a percent of each withdrawal's value.
@@ -150,15 +161,19 @@ class WithdrawalPolicy {
   final bool available;
 
   /// Fee in paise on a withdrawal of [credits] — mirrors the backend's rounding.
-  int feeMinorFor(int credits) => (credits * creditToMinor * feePercent / 100).round();
+  int feeMinorFor(int credits) => (grossMinorFor(credits) * feePercent / 100).round();
 
   int payoutMinorFor(int credits) =>
-      (credits * creditToMinor - feeMinorFor(credits)).clamp(0, 1 << 62);
+      (grossMinorFor(credits) - feeMinorFor(credits)).clamp(0, 1 << 62);
 
   factory WithdrawalPolicy.fromJson(Map<String, dynamic> json) =>
       WithdrawalPolicy(
         minimumCredits: (json['minimumCredits'] as num?)?.toInt() ?? 0,
         creditToMinor: (json['creditToMinor'] as num?)?.toInt() ?? 0,
+        // An older server sends only creditToMinor: that is "1 coin = N paise".
+        rateCredits: ((json['payoutRate'] as Map?)?['credits'] as num?)?.toInt() ?? 1,
+        rateAmountMinor: ((json['payoutRate'] as Map?)?['amountMinor'] as num?)?.toInt() ??
+            (json['creditToMinor'] as num?)?.toInt() ?? 0,
         currency: (json['currency'] ?? 'INR').toString(),
         feePercent: (json['feePercent'] as num?)?.toDouble() ?? 0,
         available: json['available'] == true,

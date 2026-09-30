@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import PaymentOrder from "../models/PaymentOrder.js";
 import TopupCatalog from "../models/TopupCatalog.js";
-import PayoutPolicy from "../models/PayoutPolicy.js";
+import { getPayoutRate } from "./payoutService.js";
 import Wallet from "../models/Wallet.js";
 import { applyTransaction } from "./walletService.js";
 import { getProvider } from "./topup/providers/index.js";
@@ -12,7 +12,7 @@ import appLogger from "../utils/appLogger.js";
 // Credits are abstract integers, not currency. What a user pays for coins is one admin-set
 // ratio (TopupCatalog.purchaseRate: "₹amount buys N coins") and every pack is priced at it,
 // rounded to the paisa. It is separate from what a creator's withdrawal pays per coin
-// (PayoutPolicy.creditToMinor, set on the Payouts page): buy at ₹5, cash out at ₹1, and the
+// (PayoutPolicy.payoutRate, set on the Payouts page): buy at ₹5, cash out at ₹1, and the
 // ₹4 between is the platform's margin. Admins set the purchase value and pack sizes from the
 // console (`/api/admin/coins`); until they save packs, these sizes apply.
 const CURRENCY = "INR";
@@ -29,14 +29,6 @@ const MIN_AMOUNT_MINOR = 100;
 const MAX_RATE_AMOUNT_MINOR = 100_000_00; // ₹1,00,000 — only catches a typo
 const PACK_ID = /^[a-z0-9-]{1,32}$/;
 
-const withdrawalValueMinor = async () =>
-  (
-    await PayoutPolicy.findOneAndUpdate(
-      { singleton: "singleton" },
-      {},
-      { upsert: true, setDefaultsOnInsert: true, returnDocument: "after" }
-    )
-  ).creditToMinor;
 
 /**
  * What users pay: `{ amountMinor, credits }` — amountMinor paise buys `credits` coins. Falls back
@@ -47,7 +39,9 @@ const purchaseRate = async (catalog) => {
   if (doc?.purchaseRate?.amountMinor && doc?.purchaseRate?.credits) {
     return { amountMinor: doc.purchaseRate.amountMinor, credits: doc.purchaseRate.credits };
   }
-  return { amountMinor: doc?.purchaseValueMinor ?? (await withdrawalValueMinor()), credits: 1 };
+  if (doc?.purchaseValueMinor) return { amountMinor: doc.purchaseValueMinor, credits: 1 };
+  // Nothing set yet: coins cost what they pay out, so the platform starts at break-even.
+  return getPayoutRate();
 };
 
 /** A pack's price at the rate, rounded to the nearest paisa. */
@@ -70,11 +64,11 @@ export const listPackages = async () => ({
 
 export const getCoinSettings = async () => {
   const catalog = await TopupCatalog.findOne({ singleton: "singleton" });
-  const [rate, withdrawal] = await Promise.all([purchaseRate(catalog), withdrawalValueMinor()]);
+  const [rate, withdrawal] = await Promise.all([purchaseRate(catalog), getPayoutRate()]);
   return {
     purchaseRate: rate,
     // Read-only here — set on the Payouts page. Shown so the margin per coin is visible.
-    withdrawalValueMinor: withdrawal,
+    withdrawalRate: withdrawal,
     currency: CURRENCY,
     packages: priced(catalog?.packages?.length ? catalog.packages : DEFAULT_PACKAGES, rate),
     updatedAt: catalog?.updatedAt ?? null,

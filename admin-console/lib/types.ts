@@ -52,8 +52,8 @@ export interface PlatformPricing {
 export interface CoinSettings {
   /** What users pay: `amountMinor` paise buys `credits` coins (₹100 buys 1200 → 10000 / 1200). */
   purchaseRate: { amountMinor: number; credits: number };
-  /** Paise per coin a creator's withdrawal pays (PayoutPolicy.creditToMinor). */
-  withdrawalValueMinor: number;
+  /** What a creator's withdrawal pays: `amountMinor` paise per `credits` coins (PayoutPolicy.payoutRate). */
+  withdrawalRate: { credits: number; amountMinor: number };
   currency: string;
   packages: { id: string; credits: number; amountMinor: number; currency: string }[];
   updatedAt: string | null;
@@ -413,6 +413,9 @@ export interface PayoutSettings {
 
 export interface PayoutPolicy {
   minimumCredits: number;
+  /** What a creator is paid: `amountMinor` paise for every `credits` coins ("1200 coins = ₹50"). */
+  payoutRate: { credits: number; amountMinor: number };
+  /** Rounded per-coin value, kept for older app builds — the console uses payoutRate. */
   creditToMinor: number;
   currency: string;
   /** The platform's fee on each withdrawal, as a percent of its value (up to two decimals). */

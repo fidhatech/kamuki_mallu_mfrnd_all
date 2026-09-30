@@ -73,6 +73,14 @@ describe("payoutService.createRequest", () => {
     const wallet = await Wallet.findOne({ userId });
     expect(wallet.balance).toBe(900);
   });
+  it("pays out at an 'N coins = ₹X' rate, rounded to the paisa", async () => {
+    const { userId, method } = await seed();
+    // 1200 coins = ₹50, so 100 coins = ₹4.1666… → ₹4.17.
+    await PayoutPolicy.updateOne({}, { payoutRate: { credits: 1200, amountMinor: 5000 } });
+    const req = await createRequest(userId, { credits: 100, payoutMethodId: method.id });
+    expect(req.amountMinor).toBe(417);
+  });
+
   it("takes the fee as a percent of the withdrawal's value", async () => {
     const { userId, method } = await seed();
     await PayoutPolicy.updateOne({}, { feePercent: 2.5 });

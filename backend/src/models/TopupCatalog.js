@@ -4,7 +4,7 @@ import mongoose from "mongoose";
 // buys 1200) and every pack (stored as a coin amount only) is priced at that ratio, rounded to
 // the paisa. A ratio, not a per-coin price, because the client prices coins in bulk and a
 // per-coin price like ₹0.0833 can't be held in whole paise. It is deliberately
-// separate from what creators are paid per coin on withdrawal (PayoutPolicy.creditToMinor):
+// separate from what creators are paid per coin on withdrawal (PayoutPolicy.payoutRate):
 // the gap between the two is the platform's margin on every coin. Orders snapshot credits and
 // amount when created, so a later change never touches an order already placed.
 const topupCatalogSchema = new mongoose.Schema(

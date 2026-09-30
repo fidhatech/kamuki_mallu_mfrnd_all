@@ -65,7 +65,8 @@ export function CoinSettingsCard() {
     (minor !== saved.purchaseRate.amountMinor || coinsPer !== saved.purchaseRate.credits);
   // Margin on the rate's own bundle (e.g. per 1,200 coins): what users pay for it minus what
   // creators are paid when they cash the same coins out.
-  const creatorsGet = rate && saved ? rate.credits * saved.withdrawalValueMinor : null;
+  const creatorsGet =
+    rate && saved ? Math.round((rate.credits * saved.withdrawalRate.amountMinor) / saved.withdrawalRate.credits) : null;
   const margin = rate && creatorsGet !== null ? rate.amountMinor - creatorsGet : null;
   const packsChanged = useMemo(
     () =>
