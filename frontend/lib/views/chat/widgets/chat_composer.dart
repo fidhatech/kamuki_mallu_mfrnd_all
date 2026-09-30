@@ -112,7 +112,7 @@ class _ChatComposerState extends State<ChatComposer> {
               padding: const EdgeInsets.only(bottom: 8),
               child: Row(
                 children: [
-                  const Icon(Icons.lock_outline_rounded,
+                  Icon(Icons.lock_outline_rounded,
                       size: 14, color: AppColors.textSecondary),
                   const SizedBox(width: 6),
                   Expanded(

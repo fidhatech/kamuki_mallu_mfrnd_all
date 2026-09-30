@@ -48,7 +48,7 @@ class AuthScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     final keyboard = MediaQuery.of(context).viewInsets.bottom > 0;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
+      value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: Brightness.dark,
         statusBarBrightness: Brightness.light,
@@ -137,7 +137,7 @@ class _TopBar extends StatelessWidget {
             AnimatedOpacity(
               duration: const Duration(milliseconds: 200),
               opacity: showMark ? 1 : 0,
-              child: const Row(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   BrandLogo(size: 32),

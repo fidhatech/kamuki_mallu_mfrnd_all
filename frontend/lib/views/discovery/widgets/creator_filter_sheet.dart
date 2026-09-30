@@ -52,7 +52,7 @@ class _CreatorFilterSheetState extends State<CreatorFilterSheet> {
         top: 10,
         bottom: MediaQuery.of(context).viewInsets.bottom + 24,
       ),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),

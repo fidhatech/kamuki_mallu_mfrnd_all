@@ -45,7 +45,7 @@ class EmptyState extends StatelessWidget {
           Container(
             height: 68,
             width: 68,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               color: AppColors.field,
               shape: BoxShape.circle,
             ),

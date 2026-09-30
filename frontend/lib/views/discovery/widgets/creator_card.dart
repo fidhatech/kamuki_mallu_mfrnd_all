@@ -1,25 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/utils/billing_units.dart';
 import '../../../core/widgets/remote_image.dart';
 import '../../../data/models/creator_model.dart';
-import '../../../core/utils/billing_units.dart';
 
-/// One creator in the discovery grid, with the two call buttons on it.
+/// One creator in discovery: a full-bleed portrait with the name set on it,
+/// the price, and a round button per call type they take.
 ///
-/// The lock badges and the rates here come from the creator's `access`
-/// **rule** and rate card, not from a verdict: `"video": "subscribers_only"`
-/// means video needs a subscription, it does not say whether *this* viewer has
-/// one. So the buttons do not decide anything — a tap asks the server
-/// (`DiscoveryController.prepareCall`, which reads `GET /api/creators/{id}`)
-/// and acts on the verdict that comes back. The pill is an entry point, never
-/// a permission.
-///
-/// Which buttons appear is the creator's own choice: audio and video are
-/// separate availability switches, and a creator who takes voice calls but not
-/// video shows one pill, not two.
-class CreatorCard extends StatelessWidget {
+/// The lock and the rates come from the creator's `access` **rule** and rate
+/// card, not from a verdict: `"video": "subscribers_only"` means video needs a
+/// subscription, not whether *this* viewer has one. So the buttons decide
+/// nothing — a tap asks the server (`DiscoveryController.prepareCall`) and
+/// acts on the verdict. The button is an entry point, never a permission.
+class CreatorCard extends StatefulWidget {
   const CreatorCard({
     super.key,
     required this.creator,
@@ -37,225 +33,221 @@ class CreatorCard extends StatelessWidget {
   /// The call type currently being checked with the server, if any.
   final String? preparing;
 
+  /// Width : height of every card. Fixed, so the two offset columns stay
+  /// level with each other however long the list gets.
+  static const aspectRatio = 0.68;
+
+  @override
+  State<CreatorCard> createState() => _CreatorCardState();
+}
+
+class _CreatorCardState extends State<CreatorCard> {
+  bool _pressed = false;
+
+  void _press(bool down) {
+    if (_pressed != down) setState(() => _pressed = down);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final c = widget.creator;
+    final still = MediaQuery.of(context).disableAnimations;
+
+    // An unpriced call type isn't offered — the platform hasn't set a price —
+    // so it gets no button, same as one the creator switched off.
+    final audio = c.availability.acceptingAudioCalls && c.pricing.audioPerMinute != null;
+    final video = c.availability.acceptingVideoCalls && c.pricing.videoPerMinute != null;
+    final lockedSomething = ['audio', 'video', 'chat'].any(c.requiresSubscriptionFor);
+
     return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(22),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.05),
-              blurRadius: 16,
-              offset: const Offset(0, 8),
+      onTapDown: (_) => _press(true),
+      onTapUp: (_) => _press(false),
+      onTapCancel: () => _press(false),
+      onTap: widget.onTap,
+      child: AnimatedScale(
+        scale: _pressed ? 0.96 : 1,
+        duration: still ? Duration.zero : const Duration(milliseconds: 220),
+        curve: const Cubic(0.16, 1, 0.3, 1),
+        child: AspectRatio(
+          aspectRatio: CreatorCard.aspectRatio,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(24),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.plum.withValues(alpha: 0.14),
+                  blurRadius: 24,
+                  offset: const Offset(0, 12),
+                ),
+              ],
             ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // The photo takes whatever is left after the name, languages and
-            // call buttons have what they need — not a fixed square. A larger
-            // system font then eats into the image instead of overflowing the
-            // tile and clipping the buttons.
-            Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(24),
               child: Stack(
                 fit: StackFit.expand,
                 children: [
                   RemoteImage(
-                    url: creator.profilePhotoUrl,
-                    cacheKey: creator.id,
-                    fallbackInitials: creator.initials,
+                    url: c.profilePhotoUrl,
+                    cacheKey: c.id,
+                    fallbackInitials: c.initials,
                   ),
-                  if (creator.online)
-                    const Positioned(top: 10, left: 10, child: _OnlinePill()),
-                  Positioned(
-                    top: 10,
-                    right: 10,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        if (creator.requiresSubscriptionFor('video'))
-                          const _LockBadge(
-                              icon: Icons.videocam_rounded, label: 'Subs'),
-                        if (creator.requiresSubscriptionFor('chat')) ...[
-                          const SizedBox(height: 6),
-                          const _LockBadge(
-                              icon: Icons.chat_bubble_rounded, label: 'Subs'),
+                  // Ink scrim, tinted toward the brand rather than flat black,
+                  // so white type reads on any photo.
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: const [0, 0.34, 0.6, 1],
+                        colors: [
+                          AppColors.violet.withValues(alpha: 0.18),
+                          Colors.transparent,
+                          AppColors.violet.withValues(alpha: 0.6),
+                          AppColors.violet.withValues(alpha: 0.94),
                         ],
+                      ),
+                    ),
+                  ),
+                  if (c.online) const Positioned(top: 12, left: 12, child: _LiveTag()),
+                  if (lockedSomething)
+                    const Positioned(top: 12, right: 12, child: _Glass(size: 28, child: Icon(Icons.lock_rounded, size: 14, color: Colors.white))),
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom: 10,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text.rich(
+                          TextSpan(children: [
+                            TextSpan(text: c.label),
+                            if (c.age != null)
+                              TextSpan(
+                                text: '  ${c.age}',
+                                style: TextStyle(fontWeight: FontWeight.w400, color: Colors.white.withValues(alpha: 0.75)),
+                              ),
+                          ]),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: AppTextStyles.serif,
+                            fontSize: 19,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: -0.2,
+                            height: 1.1,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        _Meta(creator: c, audio: audio, video: video),
+                        const SizedBox(height: 10),
+                        _CallRow(
+                          creator: c,
+                          audio: audio,
+                          video: video,
+                          preparing: widget.preparing,
+                          onCall: widget.onCall,
+                        ),
                       ],
                     ),
                   ),
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          creator.age == null
-                              ? creator.label
-                              : '${creator.label}, ${creator.age}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.body
-                              .copyWith(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (creator.languages.isNotEmpty) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      creator.languages.take(2).join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.subheading.copyWith(fontSize: 11.5),
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-                  _CallRow(
-                    creator: creator,
-                    onCall: onCall,
-                    preparing: preparing,
-                  ),
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
+
 }
 
-class _OnlinePill extends StatelessWidget {
-  const _OnlinePill();
+String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: Colors.black.withOpacity(0.45),
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              height: 7,
-              width: 7,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                    color: AppColors.success, shape: BoxShape.circle),
-              ),
-            ),
-            SizedBox(width: 5),
-            Text('Online',
-                style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700)),
-          ],
-        ),
-      );
-}
-
-class _LockBadge extends StatelessWidget {
-  const _LockBadge({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-        decoration: BoxDecoration(
-          color: Colors.black.withOpacity(0.45),
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 11, color: Colors.white),
-            const SizedBox(width: 4),
-            Text(label,
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700)),
-          ],
-        ),
-      );
-}
-
-/// The two call buttons. Only the types the creator is actually accepting are
-/// drawn; with both off there is nothing to tap and the card says so rather
-/// than offering a button that can only fail.
-class _CallRow extends StatelessWidget {
-  const _CallRow({
-    required this.creator,
-    required this.onCall,
-    required this.preparing,
-  });
+/// The cheapest offered call rate, then their first language — the two
+/// things someone scanning the grid compares.
+class _Meta extends StatelessWidget {
+  const _Meta({required this.creator, required this.audio, required this.video});
 
   final CreatorSummary creator;
-  final void Function(String callType) onCall;
-  final String? preparing;
+  final bool audio;
+  final bool video;
 
   @override
   Widget build(BuildContext context) {
-    // An unpriced call type isn't offered at all — the platform hasn't set a
-    // price for it — so it gets no button, same as one switched off.
-    final audio = creator.availability.acceptingAudioCalls && creator.pricing.audioPerMinute != null;
-    final video = creator.availability.acceptingVideoCalls && creator.pricing.videoPerMinute != null;
+    final soft = TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: Colors.white.withValues(alpha: 0.72));
+    final lang = creator.languages.isEmpty ? null : _cap(creator.languages.first);
 
-    if (!audio && !video) {
-      return Row(
-        children: [
-          const Icon(Icons.phone_disabled_rounded,
-              size: 13, color: AppColors.textSecondary),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text('Not taking calls',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.caption),
-          ),
-        ],
-      );
+    String? price;
+    if (audio || video) {
+      final p = creator.pricing;
+      final type = !video || (audio && p.audioPerMinute! <= p.videoPerMinute!) ? 'audio' : 'video';
+      final rate = p.rateFor(type)!;
+      price = rate <= 0 ? 'Free' : '$rate/${perBlock(p.blockFor(type))}';
     }
 
     return Row(
       children: [
+        if (price != null) ...[
+          const Icon(Icons.bolt_rounded, size: 13, color: AppColors.brand),
+          const SizedBox(width: 2),
+          Text(price, style: AppTextStyles.figure.copyWith(fontSize: 12, color: Colors.white)),
+        ],
+        if (lang != null)
+          Flexible(
+            child: Text(
+              price == null ? lang : '   $lang',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: soft,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// A pill per call type the creator takes, splitting the card's width.
+class _CallRow extends StatelessWidget {
+  const _CallRow({
+    required this.creator,
+    required this.audio,
+    required this.video,
+    required this.preparing,
+    required this.onCall,
+  });
+
+  final CreatorSummary creator;
+  final bool audio;
+  final bool video;
+  final String? preparing;
+  final void Function(String callType) onCall;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!audio && !video) {
+      return Text(
+        'Not taking calls',
+        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: Colors.white.withValues(alpha: 0.6)),
+      );
+    }
+    return Row(
+      children: [
         if (audio)
           Expanded(
-            child: _CallPill(
-              icon: Icons.call_rounded,
-              credits: creator.pricing.audioPerMinute!,
-              block: creator.pricing.blockFor('audio'),
-              locked: creator.requiresSubscriptionFor('audio'),
+            child: _CallButton(
+              icon: creator.requiresSubscriptionFor('audio') ? Icons.lock_rounded : Icons.call_rounded,
               busy: preparing == 'audio',
               primary: false,
               onTap: () => onCall('audio'),
             ),
           ),
-        if (audio && video) const SizedBox(width: 6),
+        if (audio && video) const SizedBox(width: 8),
         if (video)
           Expanded(
-            child: _CallPill(
-              icon: Icons.videocam_rounded,
-              credits: creator.pricing.videoPerMinute!,
-              block: creator.pricing.blockFor('video'),
-              locked: creator.requiresSubscriptionFor('video'),
+            child: _CallButton(
+              icon: creator.requiresSubscriptionFor('video') ? Icons.lock_rounded : Icons.videocam_rounded,
               busy: preparing == 'video',
               primary: true,
               onTap: () => onCall('video'),
@@ -266,71 +258,150 @@ class _CallRow extends StatelessWidget {
   }
 }
 
-class _CallPill extends StatelessWidget {
-  const _CallPill({
-    required this.icon,
-    required this.credits,
-    this.block = 60,
-    required this.locked,
-    required this.busy,
-    required this.primary,
-    required this.onTap,
-  });
+class _CallButton extends StatefulWidget {
+  const _CallButton({required this.icon, required this.busy, required this.primary, required this.onTap});
 
   final IconData icon;
-  final int credits;
-
-  /// Seconds [credits] buys.
-  final int block;
-  final bool locked;
   final bool busy;
   final bool primary;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final foreground = primary ? Colors.white : AppColors.rose;
+  State<_CallButton> createState() => _CallButtonState();
+}
 
+class _CallButtonState extends State<_CallButton> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.of(context).disableAnimations;
     return GestureDetector(
-      onTap: busy ? null : onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
-        decoration: BoxDecoration(
-          gradient: primary ? AppColors.brandGradient : null,
-          color: primary ? null : AppColors.rose.withOpacity(0.1),
-          borderRadius: BorderRadius.circular(13),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (busy)
-              SizedBox(
-                height: 13,
-                width: 13,
-                child: CircularProgressIndicator(
-                    strokeWidth: 1.8, color: foreground),
-              )
-            else
-              Icon(locked ? Icons.lock_rounded : icon,
-                  size: 14, color: foreground),
-            const SizedBox(width: 5),
-            Flexible(
-              child: Text(
-                // `0` is a real price and means free, so it says so rather
-                // than showing "0/min", which reads like a bug.
-                credits <= 0 ? 'Free' : '$credits/${perBlock(block)}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: foreground,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 11.5,
-                ),
-              ),
-            ),
-          ],
+      // Its own recognizer wins the arena, so a button press never also opens
+      // the profile or squeezes the card.
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => _down = true),
+      onTapUp: (_) => setState(() => _down = false),
+      onTapCancel: () => setState(() => _down = false),
+      onTap: widget.busy
+          ? null
+          : () {
+              HapticFeedback.lightImpact();
+              widget.onTap();
+            },
+      child: AnimatedScale(
+        scale: _down ? 0.86 : 1,
+        duration: still ? Duration.zero : const Duration(milliseconds: 180),
+        curve: Curves.easeOutBack,
+        child: Container(
+          height: 38,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            color: widget.primary ? AppColors.rose : Colors.white.withValues(alpha: 0.18),
+            border: widget.primary ? null : Border.all(color: Colors.white.withValues(alpha: 0.28)),
+            boxShadow: widget.primary
+                ? [BoxShadow(color: AppColors.brand.withValues(alpha: 0.45), blurRadius: 14, offset: const Offset(0, 4))]
+                : null,
+          ),
+          alignment: Alignment.center,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            child: widget.busy
+                ? const SizedBox(
+                    key: ValueKey('busy'),
+                    height: 15,
+                    width: 15,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  )
+                : Icon(widget.icon, key: ValueKey(widget.icon), size: 18, color: Colors.white),
+          ),
         ),
       ),
     );
   }
+}
+
+/// "Live" with a softly breathing green dot — the only moving thing on a
+/// settled card, and only on the ones you can reach right now.
+class _LiveTag extends StatefulWidget {
+  const _LiveTag();
+
+  @override
+  State<_LiveTag> createState() => _LiveTagState();
+}
+
+class _LiveTagState extends State<_LiveTag> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.of(context).disableAnimations) {
+      _c.stop();
+      _c.value = 1;
+    } else if (!_c.isAnimating) {
+      _c.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _Glass(
+      padding: const EdgeInsets.fromLTRB(8, 5, 10, 5),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedBuilder(
+            animation: _c,
+            builder: (_, __) => Container(
+              height: 7,
+              width: 7,
+              decoration: BoxDecoration(
+                color: const Color(0xFF3DDC84),
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF3DDC84).withValues(alpha: 0.35 + 0.45 * _c.value),
+                    blurRadius: 4 + 6 * _c.value,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          const Text('Live', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
+  }
+}
+
+/// A translucent ink chip for anything laid over a photo. No backdrop blur:
+/// a dozen blurs in a scrolling grid cost more than they read.
+class _Glass extends StatelessWidget {
+  const _Glass({required this.child, this.size, this.padding});
+
+  final Widget child;
+  final double? size;
+  final EdgeInsets? padding;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height: size,
+        width: size,
+        padding: padding,
+        alignment: size == null ? null : Alignment.center,
+        decoration: BoxDecoration(
+          color: AppColors.violet.withValues(alpha: 0.42),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+        ),
+        child: child,
+      );
 }

@@ -48,7 +48,7 @@ class AvatarPicker extends StatelessWidget {
                   : null,
             ),
             child: photo == null
-                ? const Icon(Icons.person_outline_rounded,
+                ? Icon(Icons.person_outline_rounded,
                     size: 44, color: AppColors.textSecondary)
                 : null,
           ),
@@ -84,7 +84,7 @@ class PhotoSourceSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
@@ -118,7 +118,7 @@ class PhotoSourceSheet extends StatelessWidget {
           const SizedBox(height: 14),
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel',
+            child: Text('Cancel',
                 style: TextStyle(
                     color: AppColors.textSecondary,
                     fontWeight: FontWeight.w700)),
@@ -178,7 +178,7 @@ class _PhotoSourceOption extends StatelessWidget {
                     ],
                   ),
                 ),
-                const Icon(Icons.chevron_right_rounded,
+                Icon(Icons.chevron_right_rounded,
                     color: AppColors.textSecondary),
               ],
             ),

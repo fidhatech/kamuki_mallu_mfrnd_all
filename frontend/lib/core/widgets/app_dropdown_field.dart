@@ -41,7 +41,7 @@ class AppDropdownField<T> extends StatelessWidget {
           value: value,
           validator: validator,
           isExpanded: true,
-          icon: const Icon(
+          icon: Icon(
             Icons.keyboard_arrow_down_rounded,
             color: AppColors.textSecondary,
           ),

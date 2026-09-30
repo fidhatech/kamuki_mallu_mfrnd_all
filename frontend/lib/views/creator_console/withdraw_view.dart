@@ -141,7 +141,7 @@ class _WithdrawViewState extends State<WithdrawView> {
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.receipt_long_rounded,
+                    Icon(Icons.receipt_long_rounded,
                         size: 18, color: AppColors.textSecondary),
                     const SizedBox(width: 10),
                     Expanded(
@@ -240,7 +240,7 @@ class _NotAvailableYet extends StatelessWidget {
             Container(
               height: 84,
               width: 84,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                   color: AppColors.field, shape: BoxShape.circle),
               child: const Icon(Icons.savings_outlined,
                   size: 38, color: AppColors.rose),
@@ -265,7 +265,7 @@ class _NotAvailableYet extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.lock_outline_rounded,
+                  Icon(Icons.lock_outline_rounded,
                       size: 18, color: AppColors.textSecondary),
                   const SizedBox(width: 12),
                   Expanded(

@@ -87,7 +87,7 @@ class _Shimmer extends StatelessWidget {
   const _Shimmer();
 
   @override
-  Widget build(BuildContext context) => const ColoredBox(
+  Widget build(BuildContext context) => ColoredBox(
         color: AppColors.field,
         child: Center(
           child: SizedBox(
@@ -111,7 +111,7 @@ class _Fallback extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (expired) {
-      return const ColoredBox(
+      return ColoredBox(
         color: AppColors.field,
         child: Center(
           child: Column(

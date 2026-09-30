@@ -287,7 +287,7 @@ class _DialCodeChip extends StatelessWidget {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            const Icon(
+            Icon(
               Icons.expand_more_rounded,
               size: 18,
               color: AppColors.textSecondary,
@@ -325,7 +325,7 @@ class _DialCodeSheet extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 18),
-          const Text('Choose your country', style: AppTextStyles.heading),
+          Text('Choose your country', style: AppTextStyles.heading),
           const SizedBox(height: 14),
           Flexible(
             child: ListView(

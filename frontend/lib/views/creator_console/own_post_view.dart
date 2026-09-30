@@ -83,7 +83,7 @@ class _OwnPostViewState extends State<OwnPostView> {
                     onPageChanged: (i) => setState(() => _page = i),
                     itemBuilder: (_, i) {
                       if (items.isEmpty) {
-                        return const Center(
+                        return Center(
                           child: Icon(Icons.image_not_supported_rounded,
                               size: 52, color: AppColors.textSecondary),
                         );

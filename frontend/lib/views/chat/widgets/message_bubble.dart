@@ -114,7 +114,7 @@ class MessageBubble extends StatelessWidget {
           color: AppColors.field,
           borderRadius: BorderRadius.circular(14),
         ),
-        child: const Column(
+        child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(Icons.hourglass_disabled_rounded,

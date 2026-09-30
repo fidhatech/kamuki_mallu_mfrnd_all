@@ -361,12 +361,12 @@ class _OwnPostTile extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
               child: Row(
                 children: [
-                  const Icon(Icons.remove_red_eye_outlined,
+                  Icon(Icons.remove_red_eye_outlined,
                       size: 13, color: AppColors.textSecondary),
                   const SizedBox(width: 4),
                   Text('${post.viewCount}', style: AppTextStyles.caption),
                   const SizedBox(width: 10),
-                  const Icon(Icons.lock_open_rounded,
+                  Icon(Icons.lock_open_rounded,
                       size: 13, color: AppColors.textSecondary),
                   const SizedBox(width: 4),
                   Text('${post.unlockCount}', style: AppTextStyles.caption),

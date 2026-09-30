@@ -187,7 +187,7 @@ class _DobField extends StatelessWidget {
                   ),
                 ),
               ),
-              const Icon(Icons.edit_calendar_rounded,
+              Icon(Icons.edit_calendar_rounded,
                   color: AppColors.textSecondary, size: 20),
             ],
           ),

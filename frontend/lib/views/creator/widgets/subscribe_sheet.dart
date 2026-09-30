@@ -78,7 +78,7 @@ class SubscribeSheet extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
@@ -159,11 +159,11 @@ class SubscribeSheet extends StatelessWidget {
                 onPressed: () => _confirmCancel(context, sub),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(54),
-                  side: const BorderSide(color: AppColors.fieldBorder),
+                  side: BorderSide(color: AppColors.fieldBorder),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(18)),
                 ),
-                child: const Text('Cancel subscription',
+                child: Text('Cancel subscription',
                     style: TextStyle(
                         color: AppColors.textSecondary,
                         fontWeight: FontWeight.w700)),

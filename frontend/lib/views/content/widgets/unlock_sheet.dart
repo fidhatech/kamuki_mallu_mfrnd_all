@@ -54,7 +54,7 @@ class UnlockSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
@@ -106,7 +106,7 @@ class UnlockSheet extends StatelessWidget {
             ),
             child: Row(
               children: [
-                const Icon(Icons.account_balance_wallet_rounded,
+                Icon(Icons.account_balance_wallet_rounded,
                     size: 18, color: AppColors.textSecondary),
                 const SizedBox(width: 10),
                 Expanded(

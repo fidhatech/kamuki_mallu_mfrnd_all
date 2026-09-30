@@ -235,11 +235,11 @@ class _SubscriptionRow extends StatelessWidget {
                 child: OutlinedButton(
                   onPressed: onOpen,
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: AppColors.fieldBorder),
+                    side: BorderSide(color: AppColors.fieldBorder),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14)),
                   ),
-                  child: const Text('View',
+                  child: Text('View',
                       style: TextStyle(
                           color: AppColors.textPrimary,
                           fontWeight: FontWeight.w700)),
@@ -256,7 +256,7 @@ class _SubscriptionRow extends StatelessWidget {
                               borderRadius: BorderRadius.circular(14)),
                           padding: const EdgeInsets.symmetric(vertical: 12),
                         ),
-                        child: const Text('Cancel',
+                        child: Text('Cancel',
                             style: TextStyle(
                                 color: AppColors.textSecondary,
                                 fontWeight: FontWeight.w700)),

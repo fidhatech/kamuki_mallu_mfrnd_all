@@ -267,7 +267,7 @@ class _PackageTile extends StatelessWidget {
                     strokeWidth: 2.2, color: AppColors.rose),
               )
             else
-              const Icon(Icons.arrow_forward_ios_rounded,
+              Icon(Icons.arrow_forward_ios_rounded,
                   size: 16, color: AppColors.textSecondary),
           ],
         ),

@@ -215,7 +215,7 @@ class _CreatorProfileViewState extends State<CreatorProfileView>
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.info_outline_rounded,
+                    Icon(Icons.info_outline_rounded,
                         size: 13, color: AppColors.textSecondary),
                     const SizedBox(width: 6),
                     Expanded(child: Text(h, style: AppTextStyles.caption)),

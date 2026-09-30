@@ -30,25 +30,30 @@ class AppColors {
 
   static const Color primary = rose;
 
-  // Surfaces
-  static const Color background = Color(0xFFFBF5F7);
-  static const Color surface = Color(0xFFFFFDFE);
-  static const Color field = Color(0xFFF5E9ED);
-  static const Color fieldBorder = Color(0xFFE7DADE);
+  /// True while the dark palette is in force. Set only by ThemeController,
+  /// which rebuilds the whole app right after — so every token below is read
+  /// fresh on the next frame.
+  static bool dark = false;
+
+  // Surfaces — the neutrals flip with the theme; the brand colours don't.
+  static Color get background => dark ? const Color(0xFF130B0F) : const Color(0xFFFBF5F7);
+  static Color get surface => dark ? const Color(0xFF1E1419) : const Color(0xFFFFFDFE);
+  static Color get field => dark ? const Color(0xFF2A1D23) : const Color(0xFFF5E9ED);
+  static Color get fieldBorder => dark ? const Color(0xFF3B2B32) : const Color(0xFFE7DADE);
 
   /// A rose wash for selected / hovered surfaces; pair with [roseText].
-  static const Color accent = Color(0xFFFBE0E5);
-  static const Color roseText = Color(0xFFAB003B);
+  static Color get accent => dark ? const Color(0xFF3D1524) : const Color(0xFFFBE0E5);
+  static Color get roseText => dark ? const Color(0xFFFF8DAB) : const Color(0xFFAB003B);
 
   // Text
-  static const Color textPrimary = Color(0xFF191419);
-  static const Color textSecondary = Color(0xFF554950); // 8.4:1 on surface
+  static Color get textPrimary => dark ? const Color(0xFFF7EEF1) : const Color(0xFF191419);
+  static Color get textSecondary => dark ? const Color(0xFFBFADB5) : const Color(0xFF554950);
   static const Color textOnBrand = Colors.white;
 
   // Utility
   static const Color error = Color(0xFFB52300);
   static const Color success = Color(0xFF0F7A3D);
-  static const Color divider = Color(0xFFE7DADE);
+  static Color get divider => fieldBorder;
 
   /// Buttons and small brand surfaces: rose into its deeper step.
   static const LinearGradient brandGradient = LinearGradient(

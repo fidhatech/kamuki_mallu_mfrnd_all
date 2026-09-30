@@ -179,7 +179,7 @@ class _PayoutsPending extends StatelessWidget {
         ),
         child: Row(
           children: [
-            const Icon(Icons.schedule_rounded,
+            Icon(Icons.schedule_rounded,
                 size: 20, color: AppColors.textSecondary),
             const SizedBox(width: 12),
             Expanded(

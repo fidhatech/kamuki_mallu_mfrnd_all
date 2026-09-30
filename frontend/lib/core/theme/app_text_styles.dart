@@ -34,7 +34,7 @@ class AppTextStyles {
     color: AppColors.textOnBrand,
   );
 
-  static const TextStyle heading = TextStyle(
+  static TextStyle get heading => TextStyle(
     fontFamily: serif,
     fontSize: 26,
     fontWeight: FontWeight.w600,
@@ -43,7 +43,7 @@ class AppTextStyles {
     color: AppColors.textPrimary,
   );
 
-  static const TextStyle subheading = TextStyle(
+  static TextStyle get subheading => TextStyle(
     fontFamily: sans,
     fontSize: 15,
     fontWeight: FontWeight.w400,
@@ -51,14 +51,14 @@ class AppTextStyles {
     color: AppColors.textSecondary,
   );
 
-  static const TextStyle label = TextStyle(
+  static TextStyle get label => TextStyle(
     fontFamily: sans,
     fontSize: 13,
     fontWeight: FontWeight.w600,
     color: AppColors.textPrimary,
   );
 
-  static const TextStyle body = TextStyle(
+  static TextStyle get body => TextStyle(
     fontFamily: sans,
     fontSize: 15,
     fontWeight: FontWeight.w500,
@@ -74,7 +74,7 @@ class AppTextStyles {
   );
 
   /// Fine print: terms line, trust chips, helper text under a field.
-  static const TextStyle caption = TextStyle(
+  static TextStyle get caption => TextStyle(
     fontFamily: sans,
     fontSize: 12.5,
     fontWeight: FontWeight.w500,
@@ -90,7 +90,7 @@ class AppTextStyles {
   );
 
   /// Figures: credits, rates, call timers. Tabular so columns don't jitter.
-  static const TextStyle figure = TextStyle(
+  static TextStyle get figure => TextStyle(
     fontFamily: mono,
     fontSize: 15,
     fontWeight: FontWeight.w500,

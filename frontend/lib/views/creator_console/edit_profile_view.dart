@@ -427,7 +427,7 @@ class _PhotoEditor extends StatelessWidget {
                     borderRadius: BorderRadius.circular(22),
                   ),
                   child: coverUrl == null
-                      ? const Center(
+                      ? Center(
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -463,7 +463,7 @@ class _PhotoEditor extends StatelessWidget {
                       border: Border.all(color: AppColors.surface, width: 3),
                     ),
                     child: photoUrl == null
-                        ? const Icon(Icons.person_outline_rounded,
+                        ? Icon(Icons.person_outline_rounded,
                             color: AppColors.textSecondary, size: 30)
                         : RemoteImage(
                             url: photoUrl,
@@ -582,7 +582,7 @@ class _DateField extends StatelessWidget {
           ),
           child: Row(
             children: [
-              const Icon(Icons.cake_outlined, color: AppColors.textSecondary),
+              Icon(Icons.cake_outlined, color: AppColors.textSecondary),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
@@ -594,7 +594,7 @@ class _DateField extends StatelessWidget {
                       : AppTextStyles.body,
                 ),
               ),
-              const Icon(Icons.edit_calendar_outlined,
+              Icon(Icons.edit_calendar_outlined,
                   size: 18, color: AppColors.textSecondary),
             ],
           ),

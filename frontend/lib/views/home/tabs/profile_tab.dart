@@ -6,6 +6,7 @@ import '../../../controllers/provider_console_controller.dart';
 import '../../../core/constants/app_branding.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/theme_controller.dart';
 import '../../../core/widgets/remote_image.dart';
 import '../../../data/models/user_model.dart';
 import '../../../data/repositories/media_repository.dart';
@@ -135,6 +136,8 @@ class ProfileTab extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 16),
+              const _AppearanceCard(),
+              const SizedBox(height: 16),
               _SectionCard(
                 children: [
                   _Row(
@@ -164,6 +167,115 @@ class ProfileTab extends StatelessWidget {
           );
         }),
       ),
+    );
+  }
+}
+
+/// Theme, chosen in place: three answers to one question, so a segmented
+/// switch rather than a screen of radio buttons.
+class _AppearanceCard extends StatelessWidget {
+  const _AppearanceCard();
+
+  static const _options = [
+    (mode: ThemeMode.system, icon: Icons.brightness_auto_rounded, label: 'System'),
+    (mode: ThemeMode.light, icon: Icons.light_mode_rounded, label: 'Light'),
+    (mode: ThemeMode.dark, icon: Icons.dark_mode_rounded, label: 'Dark'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Get.find<ThemeController>();
+    final still = MediaQuery.of(context).disableAnimations;
+    return _SectionCard(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    height: 40,
+                    width: 40,
+                    decoration: BoxDecoration(color: AppColors.field, borderRadius: BorderRadius.circular(12)),
+                    child: Icon(Icons.palette_outlined, size: 20, color: AppColors.rose),
+                  ),
+                  const SizedBox(width: 14),
+                  Text('Appearance', style: AppTextStyles.body),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Obx(() {
+                final active = _options.indexWhere((o) => o.mode == theme.mode.value);
+                return Container(
+                  height: 48,
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(color: AppColors.field, borderRadius: BorderRadius.circular(16)),
+                  child: LayoutBuilder(builder: (_, box) {
+                    final slot = box.maxWidth / _options.length;
+                    return Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        AnimatedPositioned(
+                          duration: still ? Duration.zero : const Duration(milliseconds: 420),
+                          curve: const Cubic(0.34, 1.3, 0.64, 1),
+                          left: slot * active,
+                          top: 0,
+                          bottom: 0,
+                          width: slot,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(12),
+                              boxShadow: [
+                                BoxShadow(color: AppColors.plum.withValues(alpha: 0.12), blurRadius: 10, offset: const Offset(0, 3)),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Row(
+                          children: [
+                            for (var i = 0; i < _options.length; i++)
+                              Expanded(
+                                child: Semantics(
+                                  button: true,
+                                  selected: i == active,
+                                  label: '${_options[i].label} theme',
+                                  excludeSemantics: true,
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTapUp: (d) => theme.set(_options[i].mode, origin: d.globalPosition),
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(_options[i].icon,
+                                            size: 16, color: i == active ? AppColors.roseText : AppColors.textSecondary),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          _options[i].label,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                            color: i == active ? AppColors.roseText : AppColors.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    );
+                  }),
+                );
+              }),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -217,7 +329,7 @@ class _Row extends StatelessWidget {
             ),
             const SizedBox(width: 14),
             Expanded(child: Text(label, style: AppTextStyles.body)),
-            const Icon(
+            Icon(
               Icons.chevron_right_rounded,
               color: AppColors.textSecondary,
             ),
@@ -274,7 +386,7 @@ class _LogoutSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
@@ -305,12 +417,12 @@ class _LogoutSheet extends StatelessWidget {
                   onPressed: () => Navigator.of(context).pop(false),
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 16),
-                    side: const BorderSide(color: AppColors.divider),
+                    side: BorderSide(color: AppColors.divider),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
                   ),
-                  child: const Text(
+                  child: Text(
                     'Cancel',
                     style: TextStyle(
                       color: AppColors.textPrimary,

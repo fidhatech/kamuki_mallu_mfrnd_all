@@ -291,7 +291,7 @@ class _AttachSheet extends StatelessWidget {
         top: 16,
         bottom: MediaQuery.of(context).padding.bottom + 20,
       ),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),

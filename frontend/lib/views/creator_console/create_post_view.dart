@@ -331,7 +331,7 @@ class _MediaStrip extends StatelessWidget {
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: AppColors.fieldBorder),
               ),
-              child: const Column(
+              child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Icon(Icons.add_a_photo_outlined, color: AppColors.rose),
@@ -507,7 +507,7 @@ class _SourceSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
@@ -541,7 +541,7 @@ class _SourceSheet extends StatelessWidget {
           const SizedBox(height: 14),
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel',
+            child: Text('Cancel',
                 style: TextStyle(
                     color: AppColors.textSecondary,
                     fontWeight: FontWeight.w700)),
@@ -597,7 +597,7 @@ class _SourceOption extends StatelessWidget {
                     ],
                   ),
                 ),
-                const Icon(Icons.chevron_right_rounded,
+                Icon(Icons.chevron_right_rounded,
                     color: AppColors.textSecondary),
               ],
             ),

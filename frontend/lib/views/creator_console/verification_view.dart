@@ -121,7 +121,7 @@ class _VerificationViewState extends State<VerificationView> {
                       onPressed: _pickSample,
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 14),
-                        side: const BorderSide(color: AppColors.fieldBorder),
+                        side: BorderSide(color: AppColors.fieldBorder),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16)),
                       ),
@@ -131,7 +131,7 @@ class _VerificationViewState extends State<VerificationView> {
                         verification.hasVoiceSample
                             ? 'Replace recording'
                             : 'Upload a recording',
-                        style: const TextStyle(
+                        style: TextStyle(
                             color: AppColors.textPrimary,
                             fontWeight: FontWeight.w700),
                       ),
@@ -149,7 +149,7 @@ class _VerificationViewState extends State<VerificationView> {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.info_outline_rounded,
+                  Icon(Icons.info_outline_rounded,
                       size: 18, color: AppColors.textSecondary),
                   const SizedBox(width: 12),
                   Expanded(

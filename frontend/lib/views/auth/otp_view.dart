@@ -225,7 +225,7 @@ class _ResendRow extends StatelessWidget {
       alignment: WrapAlignment.center,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        const Text('Didn\'t get it? ', style: AppTextStyles.subheading),
+        Text('Didn\'t get it? ', style: AppTextStyles.subheading),
         GestureDetector(
           onTap: enabled ? onResend : null,
           child: Text(label, style: AppTextStyles.link),
@@ -254,12 +254,12 @@ class _ChannelButton extends StatelessWidget {
       onPressed: enabled ? onTap : null,
       style: OutlinedButton.styleFrom(
         padding: const EdgeInsets.symmetric(vertical: 14),
-        side: const BorderSide(color: AppColors.divider),
+        side: BorderSide(color: AppColors.divider),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
       child: Text(
         label,
-        style: const TextStyle(
+        style: TextStyle(
           color: AppColors.textPrimary,
           fontWeight: FontWeight.w700,
         ),

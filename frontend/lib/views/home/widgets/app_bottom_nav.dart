@@ -11,14 +11,16 @@ class NavDestination {
   final String label;
 }
 
-/// The floating bottom bar. Every destination shows its icon *and* its label —
-/// the old bar labelled only the selected tab, so four of five were guesses —
-/// and a soft rose indicator slides behind the selected icon, so a tab change
-/// reads as movement rather than a swap.
+/// The floating bottom bar: a capsule where every destination shows its icon
+/// *and* its label, and a rose pill travels to the one you pick.
+///
+/// The pill moves like liquid rather than sliding rigid: its leading edge
+/// sets off first and its trailing edge follows, so it stretches toward the
+/// new tab and settles into it — a tab change reads as one continuous motion.
 ///
 /// The destinations are passed in rather than hardcoded because the user and
 /// creator sides of the app have different tabs.
-class AppBottomNav extends StatelessWidget {
+class AppBottomNav extends StatefulWidget {
   const AppBottomNav({
     super.key,
     required this.currentIndex,
@@ -30,50 +32,94 @@ class AppBottomNav extends StatelessWidget {
   final List<NavDestination> destinations;
   final ValueChanged<int> onTap;
 
-  static const _indicator = Size(56, 32);
+  @override
+  State<AppBottomNav> createState() => _AppBottomNavState();
+}
+
+class _AppBottomNavState extends State<AppBottomNav> {
+  static const _fast = Duration(milliseconds: 260);
+  static const _slow = Duration(milliseconds: 520);
+  static const _ease = Cubic(0.16, 1, 0.3, 1);
+  static const _inset = 6.0;
+
+  bool _movingRight = true;
+
+  @override
+  void didUpdateWidget(covariant AppBottomNav old) {
+    super.didUpdateWidget(old);
+    if (old.currentIndex != widget.currentIndex) {
+      _movingRight = widget.currentIndex > old.currentIndex;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final still = MediaQuery.of(context).disableAnimations;
+    final n = widget.destinations.length;
+
     return SafeArea(
       top: false,
       child: Container(
-        margin: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-        height: 70,
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        height: 68,
         decoration: BoxDecoration(
           color: AppColors.surface,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: AppColors.fieldBorder),
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: AppColors.fieldBorder.withValues(alpha: AppColors.dark ? 1 : 0.7)),
           boxShadow: [
-            BoxShadow(color: AppColors.violet.withValues(alpha: 0.08), blurRadius: 24, offset: const Offset(0, 8)),
+            BoxShadow(
+              color: (AppColors.dark ? Colors.black : AppColors.plum).withValues(alpha: AppColors.dark ? 0.4 : 0.12),
+              blurRadius: 28,
+              offset: const Offset(0, 10),
+            ),
           ],
         ),
         child: LayoutBuilder(
           builder: (context, box) {
-            final slot = box.maxWidth / destinations.length;
+            final slot = box.maxWidth / n;
+            final left = slot * widget.currentIndex + _inset;
+            final right = slot * (n - 1 - widget.currentIndex) + _inset;
+            Duration d(bool leading) => still ? Duration.zero : (leading ? _fast : _slow);
+
             return Stack(
               children: [
-                AnimatedPositioned(
-                  duration: still ? Duration.zero : const Duration(milliseconds: 380),
-                  curve: const Cubic(0.16, 1, 0.3, 1),
-                  left: slot * currentIndex + (slot - _indicator.width) / 2,
-                  top: 9,
-                  width: _indicator.width,
-                  height: _indicator.height,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(16)),
+                // Two edges, two speeds: whichever edge faces the direction of
+                // travel is the fast one.
+                TweenAnimationBuilder<double>(
+                  tween: Tween(end: left),
+                  duration: d(!_movingRight),
+                  curve: _ease,
+                  builder: (_, l, __) => TweenAnimationBuilder<double>(
+                    tween: Tween(end: right),
+                    duration: d(_movingRight),
+                    curve: _ease,
+                    builder: (_, r, __) => Positioned(
+                      left: l,
+                      right: r,
+                      top: _inset,
+                      bottom: _inset,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: AppColors.brandGradient,
+                          borderRadius: BorderRadius.circular(22),
+                          boxShadow: [
+                            BoxShadow(color: AppColors.brand.withValues(alpha: 0.35), blurRadius: 14, offset: const Offset(0, 4)),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
                 Row(
                   children: [
-                    for (var i = 0; i < destinations.length; i++)
+                    for (var i = 0; i < n; i++)
                       Expanded(
                         child: _NavButton(
-                          item: destinations[i],
-                          selected: i == currentIndex,
+                          item: widget.destinations[i],
+                          selected: i == widget.currentIndex,
                           onTap: () {
-                            if (i != currentIndex) HapticFeedback.selectionClick();
-                            onTap(i);
+                            if (i != widget.currentIndex) HapticFeedback.selectionClick();
+                            widget.onTap(i);
                           },
                         ),
                       ),
@@ -97,7 +143,8 @@ class _NavButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? AppColors.roseText : AppColors.textSecondary;
+    final still = MediaQuery.of(context).disableAnimations;
+    final color = selected ? Colors.white : AppColors.textSecondary;
     return Semantics(
       selected: selected,
       button: true,
@@ -109,16 +156,20 @@ class _NavButton extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            SizedBox(
-              height: 32,
-              child: AnimatedScale(
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeOutBack,
-                scale: selected ? 1.08 : 1,
-                child: Icon(item.icon, size: 22, color: color),
+            // Keyed on selection so the pop replays each time a tab is picked:
+            // a quick overshoot, then rest.
+            TweenAnimationBuilder<double>(
+              key: ValueKey(selected),
+              tween: Tween(begin: selected && !still ? 0.0 : 1.0, end: 1.0),
+              duration: const Duration(milliseconds: 520),
+              curve: Curves.elasticOut,
+              builder: (_, t, child) => Transform.scale(scale: selected ? 0.8 + 0.2 * t : 1, child: child),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 200),
+                child: Icon(item.icon, key: ValueKey(selected), size: 22, color: color),
               ),
             ),
-            const SizedBox(height: 3),
+            const SizedBox(height: 4),
             AnimatedDefaultTextStyle(
               duration: const Duration(milliseconds: 220),
               style: TextStyle(
