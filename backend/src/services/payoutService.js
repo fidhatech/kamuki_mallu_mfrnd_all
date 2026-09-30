@@ -345,18 +345,16 @@ export const getPolicySettings = async () => {
 
 export const setPolicy = async (updates, adminId) => {
   const { minimumCredits, creditToMinor, feeMinor } = updates;
-  // The coin value is set with the coin packs (topupService.setCoinSettings), so a change
-  // can't leave a pack under the ₹1 minimum or let buying and cashing out drift apart.
-  if (creditToMinor !== undefined) {
-    throw new AppError(400, "creditToMinor is the coin value — set it with PATCH /api/admin/coins");
-  }
-  for (const [key, value] of Object.entries({ minimumCredits, feeMinor })) {
+  // creditToMinor is what a creator is paid per coin — independent of what users pay for one
+  // (TopupCatalog.purchaseValueMinor), so each can be set on its own.
+  for (const [key, value] of Object.entries({ minimumCredits, creditToMinor, feeMinor })) {
     if (value !== undefined && (!Number.isInteger(value) || value < 0)) {
       throw new AppError(400, `${key} must be a non-negative integer`);
     }
   }
   const set = { updatedBy: adminId ?? null };
   if (minimumCredits !== undefined) set.minimumCredits = minimumCredits;
+  if (creditToMinor !== undefined) set.creditToMinor = creditToMinor;
   if (feeMinor !== undefined) set.feeMinor = feeMinor;
 
   await PayoutPolicy.findOneAndUpdate(

@@ -1291,26 +1291,27 @@ router.post("/topup/orders/:id/refund", postRefundTopupOrder);
  * @swagger
  * /api/admin/coins:
  *   get:
- *     summary: Coin value and the coin packs users can buy
+ *     summary: What users pay for coins, and the coin packs they can buy
  *     description: >
- *       `coinValueMinor` is paise per coin: what a user pays for a coin AND what a creator's
- *       withdrawal pays out per coin (before the payout fee). Each pack costs
- *       credits × coinValueMinor. Until an admin saves packs, the launch sizes apply.
+ *       `purchaseValueMinor` is paise per coin that a user pays; each pack costs
+ *       credits × purchaseValueMinor. `withdrawalValueMinor` (read-only here, set with
+ *       `PATCH /api/admin/payout-policy`) is what a creator is paid per coin, shown so the margin
+ *       is visible. Until an admin sets a purchase value it equals the withdrawal value.
  *     tags: [Admin]
  *     security: [{ bearerAuth: [] }]
  *     responses:
  *       200:
- *         description: "{ coinValueMinor, currency, packages: [{ id, credits, amountMinor, currency }], updatedAt }"
+ *         description: "{ purchaseValueMinor, withdrawalValueMinor, currency, packages: [{ id, credits, amountMinor, currency }], updatedAt }"
  *       401:
  *         description: Missing or invalid token.
  *       403:
  *         description: Caller is not an admin.
  *   patch:
- *     summary: Set the coin value and/or replace the pack sizes
+ *     summary: Set the purchase value and/or replace the pack sizes
  *     description: >
  *       Either field may be sent alone. `packages` replaces the whole list (1 to 12, display
  *       order); omit `id` for a new pack, keep it on an existing one. Rejected if any pack
- *       would cost under ₹1. Orders and withdrawals already placed keep their amounts.
+ *       would cost under ₹1. Orders already placed keep their amounts.
  *       Written to AuthAuditLog as `admin_coin_settings_change`.
  *     tags: [Admin]
  *     security: [{ bearerAuth: [] }]
@@ -1321,7 +1322,7 @@ router.post("/topup/orders/:id/refund", postRefundTopupOrder);
  *           schema:
  *             type: object
  *             properties:
- *               coinValueMinor: { type: integer, minimum: 1, example: 100 }
+ *               purchaseValueMinor: { type: integer, minimum: 1, example: 500 }
  *               packages:
  *                 type: array
  *                 items:

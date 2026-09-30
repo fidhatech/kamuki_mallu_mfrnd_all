@@ -203,8 +203,8 @@ export const api = {
 
   getCoinSettings: () => request<CoinSettings>(`/api/admin/coins`),
 
-  /** Coin value in paise (what users pay AND what withdrawals pay per coin), and/or pack sizes. */
-  updateCoinSettings: (body: { coinValueMinor?: number; packages?: { id?: string; credits: number }[] }) =>
+  /** What users pay per coin, in paise, and/or the pack sizes. Withdrawal value is the payout policy's. */
+  updateCoinSettings: (body: { purchaseValueMinor?: number; packages?: { id?: string; credits: number }[] }) =>
     request<CoinSettings>(`/api/admin/coins`, {
       method: "PATCH",
       body: JSON.stringify(body),

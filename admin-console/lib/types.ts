@@ -47,10 +47,13 @@ export interface PlatformPricing {
   updatedAt: string | null;
 }
 
-/** `GET /api/admin/coins` — one coin value prices every pack and every withdrawal. */
+/** `GET /api/admin/coins` — what users pay per coin (prices every pack), beside what creators
+ * are paid per coin on withdrawal (set on the payout policy; read-only here). */
 export interface CoinSettings {
-  /** Paise per coin. */
-  coinValueMinor: number;
+  /** Paise per coin a user pays. */
+  purchaseValueMinor: number;
+  /** Paise per coin a creator's withdrawal pays (PayoutPolicy.creditToMinor). */
+  withdrawalValueMinor: number;
   currency: string;
   packages: { id: string; credits: number; amountMinor: number; currency: string }[];
   updatedAt: string | null;

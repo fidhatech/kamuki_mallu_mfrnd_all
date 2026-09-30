@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { Plus, X } from "lucide-react";
+import Link from "next/link";
+import { Plus, TriangleAlert, X } from "lucide-react";
 import { toast } from "sonner";
 import { BorderBeam } from "./ui/border-beam";
 import { Button } from "./ui/button";
@@ -11,9 +12,9 @@ import { api } from "../lib/api";
 import { cn } from "../lib/utils";
 import type { CoinSettings } from "../lib/types";
 
-// What a coin is worth, set once: users pay it per coin when they buy a pack, and creators are
-// paid it per coin when they withdraw (backend: PayoutPolicy.creditToMinor). Packs are only
-// coin amounts; their prices follow from the value, so they re-price live as it's typed.
+// What users pay for a coin. Packs are only coin amounts; their prices follow from this value,
+// so they re-price live as it's typed. What creators are paid per coin is a separate setting on
+// the Payouts page — shown here only so the margin between the two is always in view.
 
 const MIN_PACK_MINOR = 100; // ₹1, the gateway minimum
 
@@ -38,7 +39,7 @@ export function CoinSettingsCard() {
 
   const adopt = (s: CoinSettings) => {
     setSaved(s);
-    setValue(String(s.coinValueMinor / 100));
+    setValue(String(s.purchaseValueMinor / 100));
     setPacks(s.packages.map(({ id, credits }) => ({ id, credits })));
   };
 
@@ -50,7 +51,9 @@ export function CoinSettingsCard() {
   }, []);
 
   const minor = toMinor(value);
-  const valueChanged = saved !== null && minor !== saved.coinValueMinor;
+  const valueChanged = saved !== null && minor !== saved.purchaseValueMinor;
+  // Per-coin margin: what a user pays minus what a creator is paid when they cash that coin out.
+  const margin = minor !== null && saved ? minor - saved.withdrawalValueMinor : null;
   const packsChanged = useMemo(
     () =>
       saved !== null &&
@@ -79,7 +82,7 @@ export function CoinSettingsCard() {
     if (error || minor === null) return;
     setSaving(true);
     const res = await api.updateCoinSettings({
-      ...(valueChanged ? { coinValueMinor: minor } : {}),
+      ...(valueChanged ? { purchaseValueMinor: minor } : {}),
       ...(packsChanged ? { packages: packs } : {}),
     });
     setSaving(false);
@@ -97,7 +100,7 @@ export function CoinSettingsCard() {
         {dirty && !error && <BorderBeam size={120} duration={7} className="opacity-80" />}
         <div className="grid gap-6 p-5 lg:grid-cols-[minmax(16rem,0.8fr)_minmax(0,1.6fr)] lg:gap-10">
           <div>
-            <h2 className="text-sm font-semibold">Coin value</h2>
+            <h2 className="text-sm font-semibold">What users pay</h2>
             <label htmlFor="coin-value" className="mt-3 flex items-baseline gap-3">
               <span className="font-heading text-3xl font-semibold tracking-tight">1 coin =</span>
               <span className="relative inline-flex items-baseline">
@@ -117,14 +120,44 @@ export function CoinSettingsCard() {
               </span>
             </label>
             <p id="coin-value-hint" className="mt-3 max-w-xs text-sm text-muted-foreground">
-              Users pay this for every coin they buy. Creators get the same per coin when they withdraw,
-              before the payout fee.
+              The price of one coin in every pack.
             </p>
+            {saved && margin !== null && (
+              <motion.div
+                key={margin < 0 ? "loss" : "margin"}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                className={cn(
+                  "mt-4 max-w-xs rounded-lg border px-3 py-2.5 text-sm",
+                  margin < 0 ? "border-destructive/50 bg-destructive/10" : "border-border bg-muted/40",
+                )}
+              >
+                <p className="flex items-baseline justify-between gap-3">
+                  <span className="text-muted-foreground">Creators get per coin</span>
+                  <span className="font-mono tabular-nums">{rupees(saved.withdrawalValueMinor)}</span>
+                </p>
+                <p className="mt-1 flex items-baseline justify-between gap-3">
+                  <span className="text-muted-foreground">{margin < 0 ? "Platform loses per coin" : "Platform keeps per coin"}</span>
+                  <span className={cn("font-mono tabular-nums", margin < 0 ? "text-destructive" : "text-primary")}>
+                    {rupees(Math.abs(margin))}
+                  </span>
+                </p>
+                {margin < 0 && (
+                  <p className="mt-2 flex gap-1.5 text-xs text-destructive">
+                    <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                    Users would pay less than creators cash out.
+                  </p>
+                )}
+                <Link href="/payouts" className="mt-2 inline-block text-xs text-primary underline-offset-4 hover:underline">
+                  Change what creators get on Payouts
+                </Link>
+              </motion.div>
+            )}
           </div>
 
           <div>
             <h2 className="text-sm font-semibold">Coin packs</h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">What users can buy in the app, priced from the coin value.</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">What users can buy in the app, priced from what they pay per coin.</p>
             <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
               <AnimatePresence initial={false}>
                 {packs.map((p, i) => {
@@ -200,7 +233,7 @@ export function CoinSettingsCard() {
             >
               <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
                 <p className={cn("text-sm", error ? "text-destructive" : "text-muted-foreground")}>
-                  {error ?? "Applies to new purchases and withdrawals. Orders already placed keep their price."}
+                  {error ?? "Applies to new purchases. Orders already placed keep their price."}
                 </p>
                 <div className="flex gap-2">
                   <Button variant="ghost" size="sm" onClick={() => saved && adopt(saved)} disabled={saving}>

@@ -9,10 +9,12 @@ import { AppError } from "../utils/AppError.js";
 import { paginate, parseLimit } from "../utils/cursor.js";
 import appLogger from "../utils/appLogger.js";
 
-// Credits are abstract integers, not currency. What a coin costs is ONE platform-wide value,
-// PayoutPolicy.creditToMinor (paise per coin) — the same rate a creator's withdrawal pays out
-// at — and every pack is priced as credits × that value. Admins set the value and the pack
-// sizes from the console (`/api/admin/coins`); until they save packs, these sizes apply.
+// Credits are abstract integers, not currency. What a user pays for a coin is one admin-set
+// value (TopupCatalog.purchaseValueMinor, paise per coin) and every pack is priced as
+// credits × that value. It is separate from what a creator's withdrawal pays per coin
+// (PayoutPolicy.creditToMinor, set on the Payouts page): buy at ₹5, cash out at ₹1, and the
+// ₹4 between is the platform's margin. Admins set the purchase value and pack sizes from the
+// console (`/api/admin/coins`); until they save packs, these sizes apply.
 const CURRENCY = "INR";
 const DEFAULT_PACKAGES = [
   { id: "starter", credits: 100 },
@@ -27,7 +29,7 @@ const MIN_AMOUNT_MINOR = 100;
 const MAX_COIN_VALUE_MINOR = 1_000_000; // ₹10,000 a coin — only catches a typo
 const PACK_ID = /^[a-z0-9-]{1,32}$/;
 
-const coinValueMinor = async () =>
+const withdrawalValueMinor = async () =>
   (
     await PayoutPolicy.findOneAndUpdate(
       { singleton: "singleton" },
@@ -35,6 +37,11 @@ const coinValueMinor = async () =>
       { upsert: true, setDefaultsOnInsert: true, returnDocument: "after" }
     )
   ).creditToMinor;
+
+/** What a user pays per coin. Falls back to the withdrawal value until an admin sets one. */
+const purchaseValueMinor = async (catalog) =>
+  (catalog ?? (await TopupCatalog.findOne({ singleton: "singleton" })))?.purchaseValueMinor ??
+  (await withdrawalValueMinor());
 
 const priced = (packs, value) =>
   packs.map((p) => ({ id: p.id, credits: p.credits, amountMinor: p.credits * value, currency: CURRENCY }));
@@ -44,7 +51,7 @@ const packSizes = async () => {
   return catalog?.packages?.length ? catalog.packages : DEFAULT_PACKAGES;
 };
 
-const currentPackages = async () => priced(await packSizes(), await coinValueMinor());
+const currentPackages = async () => priced(await packSizes(), await purchaseValueMinor());
 
 export const listPackages = async () => ({
   packages: await currentPackages(),
@@ -52,12 +59,12 @@ export const listPackages = async () => ({
 });
 
 export const getCoinSettings = async () => {
-  const [catalog, value] = await Promise.all([
-    TopupCatalog.findOne({ singleton: "singleton" }),
-    coinValueMinor(),
-  ]);
+  const catalog = await TopupCatalog.findOne({ singleton: "singleton" });
+  const [value, withdrawal] = await Promise.all([purchaseValueMinor(catalog), withdrawalValueMinor()]);
   return {
-    coinValueMinor: value,
+    purchaseValueMinor: value,
+    // Read-only here — set on the Payouts page. Shown so the margin per coin is visible.
+    withdrawalValueMinor: withdrawal,
     currency: CURRENCY,
     packages: priced(catalog?.packages?.length ? catalog.packages : DEFAULT_PACKAGES, value),
     updatedAt: catalog?.updatedAt ?? null,
@@ -90,37 +97,33 @@ const normalizePacks = (packages) => {
 };
 
 /**
- * Set the coin value (paise per coin — what users pay AND what withdrawals pay out) and/or
- * replace the pack sizes. Either may be sent alone. Rejected if any pack would cost under ₹1.
+ * Set the purchase value (paise per coin — what users pay) and/or replace the pack sizes.
+ * Either may be sent alone. Rejected if any pack would cost under ₹1. The withdrawal value is
+ * not touched here; it belongs to the payout policy.
  */
-export const setCoinSettings = async ({ coinValueMinor: value, packages } = {}, adminId) => {
+export const setCoinSettings = async ({ purchaseValueMinor: value, packages } = {}, adminId) => {
   if (value === undefined && packages === undefined) {
-    throw new AppError(400, "provide coinValueMinor and/or packages");
+    throw new AppError(400, "provide purchaseValueMinor and/or packages");
   }
   if (value !== undefined && (!Number.isInteger(value) || value < 1 || value > MAX_COIN_VALUE_MINOR)) {
-    throw new AppError(400, `coinValueMinor must be whole paise from 1 to ${MAX_COIN_VALUE_MINOR}`);
+    throw new AppError(400, `purchaseValueMinor must be whole paise from 1 to ${MAX_COIN_VALUE_MINOR}`);
   }
   const packs = packages === undefined ? await packSizes() : normalizePacks(packages);
-  const nextValue = value ?? (await coinValueMinor());
+  const nextValue = value ?? (await purchaseValueMinor());
   const smallest = Math.min(...packs.map((p) => p.credits));
   if (smallest * nextValue < MIN_AMOUNT_MINOR) {
-    throw new AppError(400, `the ${smallest}-coin pack would cost under ₹1 — raise the coin value or the pack size`);
+    throw new AppError(400, `the ${smallest}-coin pack would cost under ₹1 — raise the purchase value or the pack size`);
   }
 
-  if (packages !== undefined) {
-    await TopupCatalog.findOneAndUpdate(
-      { singleton: "singleton" },
-      { packages: packs, ...(adminId ? { updatedBy: adminId } : {}) },
-      { upsert: true, runValidators: true, setDefaultsOnInsert: true }
-    );
-  }
-  if (value !== undefined) {
-    await PayoutPolicy.findOneAndUpdate(
-      { singleton: "singleton" },
-      { creditToMinor: value, updatedBy: adminId ?? null },
-      { upsert: true, setDefaultsOnInsert: true }
-    );
-  }
+  await TopupCatalog.findOneAndUpdate(
+    { singleton: "singleton" },
+    {
+      ...(packages !== undefined ? { packages: packs } : {}),
+      ...(value !== undefined ? { purchaseValueMinor: value } : {}),
+      ...(adminId ? { updatedBy: adminId } : {}),
+    },
+    { upsert: true, runValidators: true, setDefaultsOnInsert: true }
+  );
   return getCoinSettings();
 };
 

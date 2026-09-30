@@ -456,7 +456,10 @@ export const patchCoinSettingsAdmin = async (req, res) => {
   await audit({
     action: "admin_coin_settings_change",
     actorId: req.user.id,
-    meta: { coinValueMinor: result.coinValueMinor, packages: result.packages.map(({ id, credits }) => ({ id, credits })) },
+    meta: {
+      purchaseValueMinor: result.purchaseValueMinor,
+      packages: result.packages.map(({ id, credits }) => ({ id, credits })),
+    },
     ip: clientIp(req),
   });
   res.status(200).json(result);

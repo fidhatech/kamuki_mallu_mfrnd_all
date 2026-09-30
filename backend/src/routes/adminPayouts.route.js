@@ -247,7 +247,8 @@ router.patch("/payout-settings", patchPayoutSettingsAdmin);
  *     summary: Update the withdrawal policy
  *     description: >
  *       Takes effect immediately, no redeploy. Audit logged as `admin_payout_policy_change`.
- *       `creditToMinor` (the coin value) is rejected here — set it with `PATCH /api/admin/coins`.
+ *       `creditToMinor` is what a creator is paid per coin on withdrawal — separate from what
+ *       users pay for a coin (`PATCH /api/admin/coins`).
  *     tags: [Admin]
  *     security: [{ bearerAuth: [] }]
  *     requestBody:
@@ -258,6 +259,7 @@ router.patch("/payout-settings", patchPayoutSettingsAdmin);
  *             type: object
  *             properties:
  *               minimumCredits: { type: integer, minimum: 0 }
+ *               creditToMinor: { type: integer, minimum: 0 }
  *               feeMinor: { type: integer, minimum: 0 }
  *     responses:
  *       200:

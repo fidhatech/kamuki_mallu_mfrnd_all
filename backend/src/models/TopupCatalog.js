@@ -1,12 +1,16 @@
 import mongoose from "mongoose";
 
-// Single row: the coin packs users can buy, as coin amounts only. A pack's price is always
-// credits × the platform coin value (PayoutPolicy.creditToMinor — the same rate withdrawals
-// pay out at), so buying and cashing out a coin can never drift apart. Orders snapshot
-// credits and amount when created, so a later change never touches an order already placed.
+// Single row: what users pay for coins. `purchaseValueMinor` is paise per coin and every
+// pack (stored as a coin amount only) is priced credits × that value. It is deliberately
+// separate from what creators are paid per coin on withdrawal (PayoutPolicy.creditToMinor):
+// the gap between the two is the platform's margin on every coin. Orders snapshot credits and
+// amount when created, so a later change never touches an order already placed.
 const topupCatalogSchema = new mongoose.Schema(
   {
     singleton: { type: String, required: true, unique: true, default: "singleton" },
+    // Unset until an admin saves one; until then packs are priced at the withdrawal value, so
+    // introducing this field re-priced nothing.
+    purchaseValueMinor: { type: Number, min: 1 },
     packages: {
       type: [
         {

@@ -68,7 +68,7 @@ export default function PricingPage() {
       <header>
         <h1 className="font-heading text-2xl font-semibold tracking-tight">Pricing</h1>
         <p className="mt-1 max-w-prose text-sm text-muted-foreground">
-          What users pay, the platform&apos;s cut, and what a coin is worth. To change one creator, open their page.
+          What users pay, the platform&apos;s cut, and the price of a coin. To change one creator, open their page.
         </p>
       </header>
 
