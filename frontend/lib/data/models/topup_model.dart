@@ -5,7 +5,9 @@ class TopupPackage {
     required this.credits,
     required this.amountMinor,
     required this.currency,
-  });
+    int? regularAmountMinor,
+    this.customPrice = false,
+  }) : regularAmountMinor = regularAmountMinor ?? amountMinor;
 
   final String id;
   final int credits;
@@ -16,10 +18,31 @@ class TopupPackage {
 
   final String currency;
 
-  String get priceLabel {
+  /// What these coins would cost at the platform's base rate. Above
+  /// [amountMinor] when an admin priced this pack as a deal; equal otherwise
+  /// (and on older backends that don't send it).
+  final int regularAmountMinor;
+
+  /// True when an admin set this pack's price rather than the base rate.
+  final bool customPrice;
+
+  /// A deal only when it's actually cheaper — a custom price above the base
+  /// rate is just a price, not something to strike through.
+  bool get isDeal => regularAmountMinor > amountMinor;
+
+  /// Whole percent saved against the base rate, rounded down so the badge
+  /// never promises more than the pack gives.
+  int get percentOff => isDeal ? ((regularAmountMinor - amountMinor) * 100) ~/ regularAmountMinor : 0;
+
+  String get priceLabel => _format(amountMinor);
+
+  /// The base-rate price, for the struck-through figure beside a deal.
+  String get regularPriceLabel => _format(regularAmountMinor);
+
+  String _format(int value) {
     final symbol = _symbols[currency] ?? '$currency ';
-    final major = amountMinor ~/ 100;
-    final minor = (amountMinor % 100).toString().padLeft(2, '0');
+    final major = value ~/ 100;
+    final minor = (value % 100).toString().padLeft(2, '0');
     return minor == '00' ? '$symbol$major' : '$symbol$major.$minor';
   }
 
@@ -39,6 +62,8 @@ class TopupPackage {
         credits: (json['credits'] as num?)?.toInt() ?? 0,
         amountMinor: (json['amountMinor'] as num?)?.toInt() ?? 0,
         currency: (json['currency'] ?? 'INR').toString(),
+        regularAmountMinor: (json['regularAmountMinor'] as num?)?.toInt(),
+        customPrice: json['customPrice'] == true,
       );
 }
 

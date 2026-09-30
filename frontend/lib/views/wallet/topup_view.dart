@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:intl/intl.dart';
 
 import '../../controllers/topup_controller.dart';
 import '../../controllers/wallet_controller.dart';
@@ -200,20 +201,32 @@ class _PackageTile extends StatelessWidget {
   final bool busy;
   final VoidCallback onTap;
 
+  static final _fmt = NumberFormat.decimalPattern('en_IN');
+
+  /// Coins this pack gives beyond what its price buys at the base rate —
+  /// 3,600 coins for ₹199 when ₹199 would normally buy 2,388 is +1,212.
+  int get _bonusCoins =>
+      package.credits - (package.credits * package.amountMinor / package.regularAmountMinor).round();
+
   @override
   Widget build(BuildContext context) {
+    final deal = package.isDeal;
+    final highlight = isBest || deal;
     return GestureDetector(
       onTap: busy ? null : onTap,
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.fromLTRB(16, 16, 20, 16),
         decoration: BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isBest ? AppColors.rose : AppColors.fieldBorder,
-            width: isBest ? 1.6 : 1,
+            color: highlight ? AppColors.rose : AppColors.fieldBorder,
+            width: highlight ? 1.6 : 1,
           ),
+          boxShadow: deal
+              ? [BoxShadow(color: AppColors.brand.withValues(alpha: 0.14), blurRadius: 20, offset: const Offset(0, 8))]
+              : null,
         ),
         child: Row(
           children: [
@@ -231,49 +244,88 @@ class _PackageTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Text('${package.credits} coins',
-                          style: AppTextStyles.body
-                              .copyWith(fontWeight: FontWeight.w800)),
-                      if (isBest) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: AppColors.rose.withOpacity(0.12),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Text('Best value',
-                              style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.rose)),
-                        ),
+                  Text('${_fmt.format(package.credits)} coins',
+                      style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w700)),
+                  if (deal || isBest) ...[
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        if (deal && _bonusCoins > 0) _Badge('+${_fmt.format(_bonusCoins)} bonus coins', filled: true),
+                        if (isBest) const _Badge('Best value'),
                       ],
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(package.priceLabel, style: AppTextStyles.subheading),
+                    ),
+                  ],
                 ],
               ),
             ),
-            if (busy)
-              const SizedBox(
-                height: 20,
-                width: 20,
-                child: CircularProgressIndicator(
-                    strokeWidth: 2.2, color: AppColors.rose),
-              )
-            else
-              Icon(Icons.arrow_forward_ios_rounded,
-                  size: 16, color: AppColors.textSecondary),
+            const SizedBox(width: 12),
+            SizedBox(
+              // Wide enough for "₹1,999" so prices line up down the list.
+              width: 72,
+              child: busy
+                  ? const Align(
+                      alignment: Alignment.centerRight,
+                      child: SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2.2, color: AppColors.rose),
+                      ),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          package.priceLabel,
+                          style: AppTextStyles.figure.copyWith(fontSize: 17, fontWeight: FontWeight.w600),
+                        ),
+                        if (deal) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            package.regularPriceLabel,
+                            style: AppTextStyles.figure.copyWith(
+                              fontSize: 12.5,
+                              color: AppColors.textSecondary,
+                              decoration: TextDecoration.lineThrough,
+                              decorationColor: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+            ),
           ],
         ),
       ),
     );
   }
+}
+
+class _Badge extends StatelessWidget {
+  const _Badge(this.label, {this.filled = false});
+
+  final String label;
+
+  /// Solid rose for the deal — the one thing on the list worth noticing first.
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: filled ? AppColors.rose : AppColors.accent,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: filled ? Colors.white : AppColors.roseText,
+          ),
+        ),
+      );
 }
 
 class _Settling extends StatelessWidget {
