@@ -189,7 +189,7 @@ class _CreatorFilterSheetState extends State<CreatorFilterSheet> {
                   child: Text(
                     _filters.maxAudioRate == null
                         ? 'Any'
-                        : '${_filters.maxAudioRate}/min',
+                        : '${_filters.maxAudioRate} coins',
                     style: AppTextStyles.label,
                   ),
                 ),

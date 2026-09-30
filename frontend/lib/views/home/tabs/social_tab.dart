@@ -11,6 +11,7 @@ import '../../../core/widgets/state_views.dart';
 import '../../../data/models/content_model.dart';
 import '../../../data/models/creator_model.dart';
 import '../../creator_console/create_post_view.dart';
+import '../../../core/widgets/coin.dart';
 import '../../creator_console/own_post_view.dart';
 
 /// The creator's social tab: everything she has published, and the way to
@@ -283,7 +284,8 @@ class _Stat extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 17, color: AppColors.rose),
+            // Coins are gold, everywhere.
+            icon == Icons.savings_rounded ? const Coin(size: 17) : Icon(icon, size: 17, color: AppColors.rose),
             const SizedBox(height: 8),
             FittedBox(
               fit: BoxFit.scaleDown,

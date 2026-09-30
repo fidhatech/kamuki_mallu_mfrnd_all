@@ -9,6 +9,7 @@ import '../../core/theme/app_text_styles.dart';
 import '../../core/utils/after_build.dart';
 import '../../core/widgets/gradient_button.dart';
 import '../../core/widgets/state_views.dart';
+import '../../core/widgets/coin.dart';
 import '../../data/models/topup_model.dart';
 
 /// Buying credits.
@@ -103,12 +104,8 @@ class _Packages extends StatelessWidget {
       return ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
         children: [
-          Container(
+          VaultCard(
             padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              gradient: AppColors.auroraGradient,
-              borderRadius: BorderRadius.circular(24),
-            ),
             child: Row(
               children: [
                 Expanded(
@@ -116,16 +113,13 @@ class _Packages extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('Current balance',
-                          style: TextStyle(
-                              color: Colors.white.withOpacity(0.9),
-                              fontSize: 13)),
+                          style: AppTextStyles.caption.copyWith(color: Colors.white.withValues(alpha: 0.7), fontSize: 13)),
                       const SizedBox(height: 6),
-                      Text('${wallet.balance.value} coins',
-                          style: AppTextStyles.wordmark.copyWith(fontSize: 28)),
+                      GoldFigure(wallet.balance.value, count: true, style: AppTextStyles.wordmark.copyWith(fontSize: 32, height: 1.1)),
                     ],
                   ),
                 ),
-                const Icon(Icons.bolt_rounded, color: Colors.white, size: 34),
+                const Coin(size: 40),
               ],
             ),
           ),
@@ -221,11 +215,11 @@ class _PackageTile extends StatelessWidget {
           color: AppColors.surface,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: highlight ? AppColors.rose : AppColors.fieldBorder,
+            color: deal ? AppColors.gold : (isBest ? AppColors.rose : AppColors.fieldBorder),
             width: highlight ? 1.6 : 1,
           ),
           boxShadow: deal
-              ? [BoxShadow(color: AppColors.brand.withValues(alpha: 0.14), blurRadius: 20, offset: const Offset(0, 8))]
+              ? [BoxShadow(color: AppColors.gold.withValues(alpha: 0.22), blurRadius: 20, offset: const Offset(0, 8))]
               : null,
         ),
         child: Row(
@@ -234,10 +228,12 @@ class _PackageTile extends StatelessWidget {
               height: 48,
               width: 48,
               decoration: BoxDecoration(
-                gradient: AppColors.brandGradient,
+                color: AppColors.goldWash,
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: const Icon(Icons.bolt_rounded, color: Colors.white),
+              alignment: Alignment.center,
+              // A bigger pack reads as a bigger stack.
+              child: _CoinStack(count: package.credits >= 3000 ? 3 : (package.credits >= 1000 ? 2 : 1)),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -302,19 +298,39 @@ class _PackageTile extends StatelessWidget {
   }
 }
 
+/// One to three coins, overlapped — a pack's size at a glance.
+class _CoinStack extends StatelessWidget {
+  const _CoinStack({required this.count});
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: 22.0 + 7 * (count - 1),
+        height: 22.0 + 4 * (count - 1),
+        child: Stack(
+          children: [
+            for (var i = 0; i < count; i++)
+              Positioned(left: 7.0 * i, top: 4.0 * (count - 1 - i), child: const Coin(size: 22)),
+          ],
+        ),
+      );
+}
+
 class _Badge extends StatelessWidget {
   const _Badge(this.label, {this.filled = false});
 
   final String label;
 
-  /// Solid rose for the deal — the one thing on the list worth noticing first.
+  /// Gold for the deal: bonus coins are coins, and the one thing on the list
+  /// worth noticing first.
   final bool filled;
 
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
-          color: filled ? AppColors.rose : AppColors.accent,
+          gradient: filled ? AppColors.goldGradient : null,
+          color: filled ? null : AppColors.accent,
           borderRadius: BorderRadius.circular(8),
         ),
         child: Text(
@@ -322,7 +338,7 @@ class _Badge extends StatelessWidget {
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w600,
-            color: filled ? Colors.white : AppColors.roseText,
+            color: filled ? const Color(0xFF4A2E00) : AppColors.roseText,
           ),
         ),
       );

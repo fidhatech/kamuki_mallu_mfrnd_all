@@ -162,11 +162,11 @@ class _CreatorProfileViewState extends State<CreatorProfileView>
 
   Widget _actions(CreatorProfile profile) {
     final audio = AccessAction.forVerdict(_callVerdict(profile, 'audio'),
-        feature: 'audio', verb: 'Audio');
+        feature: 'audio', verb: 'Audio', blockSeconds: profile.pricing.blockFor('audio'));
     final video = AccessAction.forVerdict(_callVerdict(profile, 'video'),
-        feature: 'video', verb: 'Video');
+        feature: 'video', verb: 'Video', blockSeconds: profile.pricing.blockFor('video'));
     final chat = AccessAction.forVerdict(profile.verdict('chat'),
-        feature: 'chat', verb: 'Chat');
+        feature: 'chat', verb: 'Chat', blockSeconds: profile.pricing.blockFor('chat'));
 
     final helpers = [audio, video, chat]
         .map((a) => a.helper)

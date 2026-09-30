@@ -9,6 +9,7 @@ import '../../core/theme/app_text_styles.dart';
 import '../../core/utils/after_build.dart';
 import '../../core/widgets/state_views.dart';
 import '../../data/models/wallet_model.dart';
+import '../../core/widgets/coin.dart';
 import 'withdraw_view.dart';
 
 /// Earnings: what came in, from where, and what is left.
@@ -68,27 +69,23 @@ class _EarningsViewState extends State<EarningsView> {
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
-              Container(
-                padding: const EdgeInsets.all(22),
-                decoration: BoxDecoration(
-                  gradient: AppColors.auroraGradient,
-                  borderRadius: BorderRadius.circular(26),
-                ),
+              VaultCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Balance',
-                        style: TextStyle(
-                            color: Colors.white.withOpacity(0.9),
-                            fontSize: 13)),
-                    const SizedBox(height: 6),
-                    Text('${earnings.balance} coins',
-                        style: AppTextStyles.wordmark.copyWith(fontSize: 34)),
-                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Text('Balance',
+                            style: AppTextStyles.caption.copyWith(color: Colors.white.withValues(alpha: 0.7), fontSize: 13)),
+                        const Spacer(),
+                        const Coin(size: 36),
+                      ],
+                    ),
+                    GoldFigure(earnings.balance, count: true, style: AppTextStyles.wordmark.copyWith(fontSize: 40, height: 1.1)),
+                    const SizedBox(height: 8),
                     Text(
-                      'Earned ${earnings.totals.total} in total',
-                      style: TextStyle(
-                          color: Colors.white.withOpacity(0.85), fontSize: 13),
+                      'Earned ${earnings.totals.total} coins in total',
+                      style: AppTextStyles.caption.copyWith(color: Colors.white.withValues(alpha: 0.6)),
                     ),
                   ],
                 ),
@@ -127,21 +124,10 @@ class _EarningsViewState extends State<EarningsView> {
               if (!AppConfig.withdrawalsEnabled)
                 const _PayoutsPending()
               else
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: () => Get.to(() => const WithdrawView()),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.rose,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(18)),
-                    ),
-                    icon: const Icon(Icons.payments_rounded),
-                    label: const Text('Withdraw',
-                        style: TextStyle(fontWeight: FontWeight.w800)),
-                  ),
+                GoldButton(
+                  label: 'Withdraw',
+                  icon: Icons.account_balance_rounded,
+                  onTap: () => Get.to(() => const WithdrawView()),
                 ),
               const SizedBox(height: 26),
               Text('Activity',

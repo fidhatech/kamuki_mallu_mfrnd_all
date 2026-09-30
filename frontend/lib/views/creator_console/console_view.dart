@@ -4,13 +4,12 @@ import 'package:get/get.dart';
 
 import '../../controllers/home_shell_controller.dart';
 import '../../controllers/provider_console_controller.dart';
-import '../../core/config/app_config.dart';
 import '../../core/motion/blur_fade.dart';
-import '../../core/motion/count_up.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/utils/after_build.dart';
 import '../../core/widgets/app_snackbar.dart';
+import '../../core/widgets/coin.dart';
 import '../../core/widgets/state_views.dart';
 import '../../data/models/provider_profile_model.dart';
 import '../home/home_tab.dart';
@@ -92,8 +91,8 @@ class _ConsoleViewState extends State<ConsoleView> {
           final profileTodo = _profileSubtitle(profile);
 
           return ListView(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 120),
-            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
+            physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
             children: [
               BlurFade(
                 child: Row(
@@ -102,9 +101,14 @@ class _ConsoleViewState extends State<ConsoleView> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Studio', style: AppTextStyles.heading),
+                          Text(_greeting(), style: AppTextStyles.caption.copyWith(fontSize: 13)),
                           const SizedBox(height: 2),
-                          Text(profile.displayName, style: AppTextStyles.subheading),
+                          Text(
+                            profile.displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.heading.copyWith(fontSize: 30),
+                          ),
                         ],
                       ),
                     ),
@@ -112,10 +116,10 @@ class _ConsoleViewState extends State<ConsoleView> {
                   ],
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 20),
               if (profile.verification.isSuspended) _SuspendedBanner(verification: profile.verification),
               BlurFade(delay: const Duration(milliseconds: 70), child: _EarningsCard(console: _console)),
-              const SizedBox(height: 22),
+              const SizedBox(height: 28),
               BlurFade(
                 delay: const Duration(milliseconds: 140),
                 child: _AvailabilityCard(console: _console, profile: profile),
@@ -123,16 +127,17 @@ class _ConsoleViewState extends State<ConsoleView> {
               Obx(() => _console.mustStayInForeground
                   ? const _Note(icon: Icons.notifications_off_outlined, text: 'Notifications are off, so calls only ring with the app open.')
                   : const SizedBox.shrink()),
-              const SizedBox(height: 22),
+              const SizedBox(height: 28),
               BlurFade(
                 delay: const Duration(milliseconds: 210),
                 child: GridView.count(
                   crossAxisCount: 2,
                   shrinkWrap: true,
+                  padding: EdgeInsets.zero,
                   physics: const NeverScrollableScrollPhysics(),
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                  childAspectRatio: 1.55,
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  childAspectRatio: 1.45,
                   children: [
                     _Action(
                       icon: Icons.person_outline_rounded,
@@ -153,7 +158,7 @@ class _ConsoleViewState extends State<ConsoleView> {
                     _Action(
                       icon: Icons.workspace_premium_outlined,
                       title: 'Subscribers',
-                      value: '${profile.stats.subscriberCount}',
+                      value: '${profile.stats.subscriberCount} active',
                       onTap: () => Get.to(() => const SubscribersView()),
                     ),
                     _Action(
@@ -163,12 +168,6 @@ class _ConsoleViewState extends State<ConsoleView> {
                       attention: !profile.verification.hasVoiceSample,
                       onTap: () => Get.to(() => const VerificationView()),
                     ),
-                    _Action(
-                      icon: Icons.account_balance_outlined,
-                      title: 'Withdraw',
-                      value: AppConfig.withdrawalsEnabled ? 'Cash out coins' : 'Not available yet',
-                      onTap: () => Get.to(() => const WithdrawView()),
-                    ),
                   ],
                 ),
               ),
@@ -177,6 +176,14 @@ class _ConsoleViewState extends State<ConsoleView> {
         }),
       ),
     );
+  }
+
+  static String _greeting() {
+    final h = DateTime.now().hour;
+    if (h < 5) return 'Up late';
+    if (h < 12) return 'Good morning';
+    if (h < 17) return 'Good afternoon';
+    return 'Good evening';
   }
 }
 
@@ -221,134 +228,131 @@ class _SuspendedBanner extends StatelessWidget {
       );
 }
 
-/// The balance, counting up, on a dark ink card with the logo's rose glowing
-/// in one corner; a bar splitting what's been earned by where it came from
-/// (labels only — exact coins per source are on the Earnings tab, and a bare
-/// number beside "Subscriptions" read as a head count); and the subscriber
-/// count itself, as people. Tapping it opens the Earnings tab.
+/// The balance in gold on the vault card; a bar splitting what's been earned
+/// by where it came from (labels only — exact coins per source are on the
+/// Earnings tab); the subscriber count, as people; and Withdraw, so every
+/// money action lives on the money card. Tapping the card opens Earnings.
 class _EarningsCard extends StatelessWidget {
   const _EarningsCard({required this.console});
   final ProviderConsoleController console;
 
   static const _streams = [
-    // Rose to blush: all four have to read on the ink card.
-    ('Calls', AppColors.brand),
-    ('Chat', Color(0xFFFF7FA6)),
-    ('Posts', Color(0xFFFFB8CC)),
-    ('Subscriptions', Color(0xFFF3E4EA)),
+    // Gold to cream: four steps of the same metal, all legible on the vault.
+    ('Calls', AppColors.gold),
+    ('Chat', Color(0xFFE09A24)),
+    ('Posts', Color(0xFFFFD98A)),
+    ('Subscriptions', Color(0xFFFFF1CC)),
   ];
 
   @override
   Widget build(BuildContext context) {
-    return _Pressable(
+    return VaultCard(
       // Earnings is a tab, not a sub-page: switch to it so the bottom bar
       // follows, rather than stacking a second copy over the Studio tab.
       onTap: () => Get.find<HomeShellController>().go(HomeTab.earnings),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-        decoration: BoxDecoration(
-          color: AppColors.violet,
-          borderRadius: BorderRadius.circular(24),
-          gradient: const RadialGradient(
-            center: Alignment(1.1, -1.2),
-            radius: 1.4,
-            colors: [Color(0xFF9A0B3E), AppColors.violet],
-          ),
-        ),
-        child: Obx(() {
-          final earnings = console.earnings.value;
-          final t = earnings.totals;
-          final parts = [t.calls, t.chat, t.content, t.subscriptions];
-          final total = parts.fold<int>(0, (a, b) => a + b);
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Text('Balance', style: AppTextStyles.caption.copyWith(color: Colors.white.withValues(alpha: 0.7))),
-                  const Spacer(),
-                  // People, not coins: how many subscribe right now.
-                  Builder(builder: (context) {
-                    final subs = console.profile.value?.stats.subscriberCount ?? 0;
-                    return Container(
-                      padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
-                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(999)),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+      child: Obx(() {
+        final earnings = console.earnings.value;
+        final t = earnings.totals;
+        final parts = [t.calls, t.chat, t.content, t.subscriptions];
+        final total = parts.fold<int>(0, (a, b) => a + b);
+        final subs = console.profile.value?.stats.subscriberCount ?? 0;
+        final soft = Colors.white.withValues(alpha: 0.62);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text('Balance', style: AppTextStyles.caption.copyWith(color: soft, fontSize: 13)),
+                const Spacer(),
+                // People, not coins: how many subscribe right now.
+                Container(
+                  padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
+                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(999)),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.workspace_premium_rounded, size: 14, color: Colors.white),
+                      const SizedBox(width: 5),
+                      Text('$subs ${subs == 1 ? 'subscriber' : 'subscribers'}',
+                          style: AppTextStyles.caption.copyWith(color: Colors.white, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Coin(size: 34),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: GoldFigure(earnings.balance, count: true, style: AppTextStyles.wordmark.copyWith(fontSize: 42, height: 1.1)),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            // Where the money came from. An empty track until the first coin.
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              // Full width and a stretched row: bare ColoredBoxes have no size
+              // of their own, so without both the bar collapsed to nothing.
+              child: SizedBox(
+                height: 6,
+                width: double.infinity,
+                child: total == 0
+                    ? ColoredBox(color: Colors.white.withValues(alpha: 0.1))
+                    : Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Icon(Icons.workspace_premium_rounded, size: 14, color: Colors.white),
-                          const SizedBox(width: 5),
-                          Text('$subs ${subs == 1 ? 'subscriber' : 'subscribers'}',
-                              style: AppTextStyles.caption.copyWith(color: Colors.white, fontWeight: FontWeight.w600)),
-                        ],
-                      ),
-                    );
-                  }),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  CountUp(value: earnings.balance, style: AppTextStyles.wordmark.copyWith(fontSize: 40)),
-                  const SizedBox(width: 8),
-                  Text('coins', style: AppTextStyles.body.copyWith(color: Colors.white.withValues(alpha: 0.7))),
-                ],
-              ),
-              const SizedBox(height: 16),
-              // Where the money came from. An empty track until the first coin.
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                // Full width and a stretched row: bare ColoredBoxes have no size
-                // of their own, so without both the bar collapsed to nothing.
-                child: SizedBox(
-                  height: 6,
-                  width: double.infinity,
-                  child: total == 0
-                      ? ColoredBox(color: Colors.white.withValues(alpha: 0.12))
-                      : Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (var i = 0; i < parts.length; i++)
-                              if (parts[i] > 0)
-                                Expanded(
-                                  flex: parts[i],
-                                  child: TweenAnimationBuilder<double>(
-                                    tween: Tween(begin: 0, end: 1),
-                                    duration: Duration(milliseconds: 700 + i * 120),
-                                    curve: const Cubic(0.16, 1, 0.3, 1),
-                                    builder: (context, v, _) => FractionallySizedBox(
-                                      alignment: Alignment.centerLeft,
-                                      widthFactor: v,
-                                      child: ColoredBox(color: _streams[i].$2),
-                                    ),
+                          for (var i = 0; i < parts.length; i++)
+                            if (parts[i] > 0)
+                              Expanded(
+                                flex: parts[i],
+                                child: TweenAnimationBuilder<double>(
+                                  tween: Tween(begin: 0, end: 1),
+                                  duration: Duration(milliseconds: 700 + i * 120),
+                                  curve: const Cubic(0.16, 1, 0.3, 1),
+                                  builder: (context, v, _) => FractionallySizedBox(
+                                    alignment: Alignment.centerLeft,
+                                    widthFactor: v,
+                                    child: ColoredBox(color: _streams[i].$2),
                                   ),
                                 ),
-                          ],
-                        ),
-                ),
+                              ),
+                        ],
+                      ),
               ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 14,
-                runSpacing: 6,
-                children: [
-                  for (var i = 0; i < parts.length; i++)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(width: 7, height: 7, decoration: BoxDecoration(color: _streams[i].$2, shape: BoxShape.circle)),
-                        const SizedBox(width: 6),
-                        Text(_streams[i].$1, style: AppTextStyles.caption.copyWith(color: Colors.white.withValues(alpha: 0.7))),
-                      ],
-                    ),
-                ],
-              ),
-            ],
-          );
-        }),
-      ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 14,
+              runSpacing: 6,
+              children: [
+                for (var i = 0; i < parts.length; i++)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(width: 7, height: 7, decoration: BoxDecoration(color: _streams[i].$2, shape: BoxShape.circle)),
+                      const SizedBox(width: 6),
+                      Text(_streams[i].$1, style: AppTextStyles.caption.copyWith(color: soft)),
+                    ],
+                  ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            GoldButton(
+              label: 'Withdraw',
+              icon: Icons.account_balance_rounded,
+              onTap: () => Get.to(() => const WithdrawView()),
+            ),
+          ],
+        );
+      }),
     );
   }
 }
@@ -449,11 +453,21 @@ class _AvailabilityCard extends StatelessWidget {
   final ProviderProfile profile;
 
   /// What she earns while taking this — her cut only, never the user's price.
-  String _earning(String feature, bool on) {
+  Widget _earning(String feature, bool on) {
     final earn = profile.earnings.forFeature(feature);
-    if (earn == null) return 'Not offered';
-    if (!on) return 'Off';
-    return earn == 0 ? 'Free' : 'Earn $earn/${perBlock(profile.earnings.blockFor(feature))}';
+    final style = AppTextStyles.caption;
+    if (earn == null) return Text('Not offered', style: style);
+    if (earn == 0) return Text('Free', style: style);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text('Earn ', style: style),
+        Coin(size: 12),
+        const SizedBox(width: 3),
+        Text('$earn / ${perBlock(profile.earnings.blockFor(feature))}',
+            style: style.copyWith(color: on ? AppColors.goldText : AppColors.textSecondary, fontWeight: FontWeight.w600)),
+      ],
+    );
   }
 
   @override
@@ -461,51 +475,37 @@ class _AvailabilityCard extends StatelessWidget {
     final availability = profile.availability;
     final suspended = profile.verification.isSuspended;
     final noCalls = !availability.acceptingAudioCalls && !availability.acceptingVideoCalls;
+    Widget row(IconData icon, String label, String feature, bool on, ValueChanged<bool> set) => _Toggle(
+          icon: icon,
+          label: label,
+          detail: _earning(feature, on),
+          // An unpriced stream can't be taken, whatever the stored switch says.
+          on: on && profile.earnings.forFeature(feature) != null,
+          // Unpriced is unavailable, never free: nothing to switch on.
+          onChanged: suspended || profile.earnings.forFeature(feature) == null ? null : set,
+        );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Taking', style: AppTextStyles.label.copyWith(color: AppColors.textSecondary)),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: _Toggle(
-                icon: Icons.call_rounded,
-                label: 'Audio',
-                detail: _earning('audio', availability.acceptingAudioCalls),
-                on: availability.acceptingAudioCalls,
-                onChanged: suspended ? null : (v) => _set(context, audio: v),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _Toggle(
-                icon: Icons.videocam_rounded,
-                label: 'Video',
-                detail: _earning('video', availability.acceptingVideoCalls),
-                on: availability.acceptingVideoCalls,
-                onChanged: suspended ? null : (v) => _set(context, video: v),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _Toggle(
-                icon: Icons.chat_bubble_rounded,
-                label: 'Chat',
-                detail: _earning('chat', availability.acceptingChats),
-                on: availability.acceptingChats,
-                onChanged: suspended ? null : (v) => _set(context, chats: v),
-              ),
-            ),
-          ],
+        Text('Taking right now', style: AppTextStyles.label.copyWith(color: AppColors.textSecondary)),
+        const SizedBox(height: 12),
+        Container(
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: AppColors.fieldBorder),
+          ),
+          child: Column(
+            children: [
+              row(Icons.call_rounded, 'Audio calls', 'audio', availability.acceptingAudioCalls, (v) => _set(context, audio: v)),
+              Divider(height: 1, indent: 68, color: AppColors.divider),
+              row(Icons.videocam_rounded, 'Video calls', 'video', availability.acceptingVideoCalls, (v) => _set(context, video: v)),
+              Divider(height: 1, indent: 68, color: AppColors.divider),
+              row(Icons.chat_bubble_rounded, 'Chat', 'chat', availability.acceptingChats, (v) => _set(context, chats: v)),
+            ],
+          ),
         ),
         if (noCalls && !suspended) const _Note(icon: Icons.phone_disabled_outlined, text: 'Calls are off. People can still find you and chat.'),
-        // Detected from what the server echoed back, not assumed: an older
-        // backend keeps one combined `acceptingCalls`, and a creator who turns
-        // video off deserves to know callers may still see both buttons.
-        Obx(() => console.perCallTypeAvailabilityStored.value
-            ? const SizedBox.shrink()
-            : const _Note(icon: Icons.cloud_off_outlined, text: 'Callers may still see both call types until the server updates.')),
       ],
     );
   }
@@ -542,24 +542,25 @@ class _Note extends StatelessWidget {
       );
 }
 
-/// A big square switch: tap anywhere to flip it. On is solid rose with a
-/// white glyph; off is quiet paper — readable across the room.
+/// One availability row: the whole row is the switch. On lights the icon
+/// chip rose and slides the thumb across with a little overshoot.
 class _Toggle extends StatelessWidget {
   const _Toggle({required this.icon, required this.label, required this.detail, required this.on, required this.onChanged});
 
   final IconData icon;
   final String label;
-  final String detail;
+  final Widget detail;
   final bool on;
   final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final fg = on ? Colors.white : AppColors.textPrimary;
+    final still = MediaQuery.of(context).disableAnimations;
+    final d = still ? Duration.zero : const Duration(milliseconds: 320);
     return Semantics(
       toggled: on,
       button: true,
-      label: '$label, $detail',
+      label: label,
       excludeSemantics: true,
       child: _Pressable(
         onTap: onChanged == null
@@ -568,43 +569,59 @@ class _Toggle extends StatelessWidget {
                 HapticFeedback.lightImpact();
                 onChanged!(!on);
               },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 260),
-          curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-          decoration: BoxDecoration(
-            gradient: on ? AppColors.brandGradient : null,
-            color: on ? null : AppColors.surface,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: on ? Colors.transparent : AppColors.fieldBorder),
-            boxShadow: on ? [BoxShadow(color: AppColors.brand.withValues(alpha: 0.28), blurRadius: 16, offset: const Offset(0, 6))] : const [],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Row(
             children: [
-              Row(
-                children: [
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 220),
-                    transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
-                    child: Icon(icon, key: ValueKey(on), size: 20, color: on ? Colors.white : AppColors.rose),
-                  ),
-                  const Spacer(),
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 260),
-                    width: 8,
-                    height: 8,
+              AnimatedContainer(
+                duration: d,
+                curve: Curves.easeOutCubic,
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  gradient: on ? AppColors.brandGradient : null,
+                  color: on ? null : AppColors.field,
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: on ? [BoxShadow(color: AppColors.brand.withValues(alpha: 0.3), blurRadius: 12, offset: const Offset(0, 4))] : const [],
+                ),
+                child: Icon(icon, size: 20, color: on ? Colors.white : AppColors.textSecondary),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 2),
+                    detail,
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              AnimatedContainer(
+                duration: d,
+                width: 50,
+                height: 30,
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: on ? AppColors.rose : AppColors.fieldBorder,
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: AnimatedAlign(
+                  duration: still ? Duration.zero : const Duration(milliseconds: 380),
+                  curve: const Cubic(0.34, 1.4, 0.64, 1),
+                  alignment: on ? Alignment.centerRight : Alignment.centerLeft,
+                  child: Container(
+                    width: 24,
+                    height: 24,
                     decoration: BoxDecoration(
-                      color: on ? Colors.white : AppColors.fieldBorder,
+                      color: Colors.white,
                       shape: BoxShape.circle,
+                      boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 4, offset: const Offset(0, 1))],
                     ),
                   ),
-                ],
+                ),
               ),
-              const SizedBox(height: 18),
-              Text(label, style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w600, color: fg)),
-              const SizedBox(height: 1),
-              Text(detail, style: AppTextStyles.caption.copyWith(color: on ? Colors.white.withValues(alpha: 0.8) : AppColors.textSecondary)),
             ],
           ),
         ),
@@ -628,10 +645,10 @@ class _Action extends StatelessWidget {
   Widget build(BuildContext context) => _Pressable(
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: AppColors.surface,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(20),
             border: Border.all(color: AppColors.fieldBorder),
           ),
           child: Column(
@@ -639,7 +656,12 @@ class _Action extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Icon(icon, size: 20, color: AppColors.rose),
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(11)),
+                    child: Icon(icon, size: 19, color: AppColors.roseText),
+                  ),
                   const Spacer(),
                   if (attention) Container(width: 7, height: 7, decoration: const BoxDecoration(color: AppColors.brand, shape: BoxShape.circle)),
                 ],

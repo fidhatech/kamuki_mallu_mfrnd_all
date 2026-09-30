@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/billing_units.dart';
 import '../../../data/models/creator_model.dart';
 
 /// What a verdict means for one control on screen.
@@ -29,11 +30,15 @@ class AccessAction {
     AccessVerdict verdict, {
     required String feature,
     required String verb,
+    // Seconds one price buys: rates are per block, and a block can be 10
+    // seconds or an hour, so "/min" would misstate it.
+    int blockSeconds = 60,
   }) {
+    final unit = perBlock(blockSeconds);
     if (verdict.allowed) {
       final rate = verdict.rate ?? 0;
       return AccessAction(
-        label: rate <= 0 ? '$verb · Free' : '$verb · $rate/min',
+        label: rate <= 0 ? '$verb · Free' : '$verb · $rate/$unit',
         kind: AccessActionKind.proceed,
       );
     }
@@ -47,9 +52,9 @@ class AccessAction {
       case AccessReason.insufficientBalance:
         final rate = verdict.rate ?? 0;
         return AccessAction(
-          label: 'Top up · $rate/min',
+          label: 'Top up · $rate/$unit',
           kind: AccessActionKind.topUp,
-          helper: 'You need at least $rate coins for one minute.',
+          helper: 'You need at least $rate coins to start.',
         );
       case AccessReason.creatorUnavailable:
         return const AccessAction(

@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/motion/blur_fade.dart';
-import '../../../core/motion/count_up.dart';
 import '../../../core/motion/particles.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/coin.dart';
 import '../../../core/theme/app_text_styles.dart';
 
 /// The welcome bonus, celebrated once: a brand-new account lands on the home
@@ -43,7 +43,14 @@ class _Sheet extends StatelessWidget {
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       child: Container(
-        decoration: const BoxDecoration(gradient: AppColors.auroraGradient),
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(
+            center: Alignment(0, -0.9),
+            radius: 1.3,
+            colors: [Color(0xFF6B420C), Color(0xFF2A1512), Color(0xFF170B0E)],
+            stops: [0, 0.45, 1],
+          ),
+        ),
         child: Stack(
           children: [
             const Positioned.fill(child: DriftingParticles(count: 34, speed: 14, maxRadius: 2.2)),
@@ -62,16 +69,7 @@ class _Sheet extends StatelessWidget {
                   ),
                   const SizedBox(height: 32),
                   BlurFade(
-                    child: Container(
-                      width: 64,
-                      height: 64,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Colors.white.withValues(alpha: 0.14),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
-                      ),
-                      child: const Icon(Icons.card_giftcard_rounded, color: Colors.white, size: 30),
-                    ),
+                    child: const _SpinningCoin(),
                   ),
                   const SizedBox(height: 22),
                   BlurFade(
@@ -86,10 +84,7 @@ class _Sheet extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.baseline,
                       textBaseline: TextBaseline.alphabetic,
                       children: [
-                        CountUp(
-                          value: coins,
-                          style: AppTextStyles.wordmark.copyWith(fontSize: 64, height: 1),
-                        ),
+                        GoldFigure(coins, count: true, style: AppTextStyles.wordmark.copyWith(fontSize: 64, height: 1)),
                         const SizedBox(width: 10),
                         Text(
                           'coins',
@@ -131,6 +126,30 @@ class _Sheet extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The gift itself: a coin that flips in on its edge and settles face-up —
+/// the one moment in the app a coin is allowed to show off.
+class _SpinningCoin extends StatelessWidget {
+  const _SpinningCoin();
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.of(context).disableAnimations;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: still ? 1 : 0, end: 1),
+      duration: const Duration(milliseconds: 1400),
+      curve: Curves.easeOutBack,
+      builder: (_, t, child) => Transform(
+        alignment: Alignment.center,
+        transform: Matrix4.identity()
+          ..setEntry(3, 2, 0.002)
+          ..rotateY((1 - t) * 6.283 * 2),
+        child: child,
+      ),
+      child: const Coin(size: 76),
     );
   }
 }

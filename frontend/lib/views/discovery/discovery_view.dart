@@ -9,7 +9,6 @@ import '../../controllers/call_controller.dart';
 import '../../controllers/discovery_controller.dart';
 import '../../controllers/wallet_controller.dart';
 import '../../core/motion/blur_fade.dart';
-import '../../core/motion/count_up.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/utils/after_build.dart';
@@ -20,6 +19,7 @@ import '../../data/models/creator_model.dart';
 import '../creator/creator_profile_view.dart';
 import '../wallet/topup_view.dart';
 import 'widgets/creator_card.dart';
+import '../../core/widgets/coin.dart';
 import 'widgets/creator_filter_sheet.dart';
 
 /// Discovery — the user app's home screen.
@@ -303,8 +303,8 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// Coins, in ink rather than rose: the one dark object in the header, so it
-/// reads as the wallet and not as another button asking to be pressed.
+/// Coins, in gold on ink: the one dark object in the header, so it reads as
+/// the wallet and not as another button asking to be pressed.
 class _BalancePill extends StatelessWidget {
   const _BalancePill({required this.wallet});
   final WalletController wallet;
@@ -328,18 +328,11 @@ class _BalancePill extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              height: 24,
-              width: 24,
-              decoration: const BoxDecoration(color: AppColors.rose, shape: BoxShape.circle),
-              child: const Icon(Icons.bolt_rounded, color: Colors.white, size: 16),
-            ),
+            const Coin(size: 24),
             const SizedBox(width: 8),
             Obx(
-              () => CountUp(
-                value: wallet.balance.value,
-                style: AppTextStyles.figure.copyWith(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
-              ),
+              () => GoldFigure(wallet.balance.value,
+                  count: true, style: AppTextStyles.figure.copyWith(fontSize: 15, fontWeight: FontWeight.w600)),
             ),
             const SizedBox(width: 6),
             Icon(Icons.add_rounded, size: 16, color: Colors.white.withValues(alpha: 0.6)),

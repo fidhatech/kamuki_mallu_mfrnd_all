@@ -5,6 +5,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/billing_units.dart';
 import '../../../core/widgets/remote_image.dart';
+import '../../../core/widgets/coin.dart';
 import '../../../data/models/creator_model.dart';
 
 /// One creator in discovery: a full-bleed portrait with the name set on it,
@@ -190,8 +191,8 @@ class _Meta extends StatelessWidget {
     return Row(
       children: [
         if (price != null) ...[
-          const Icon(Icons.bolt_rounded, size: 13, color: AppColors.brand),
-          const SizedBox(width: 2),
+          const Coin(size: 13),
+          const SizedBox(width: 4),
           Text(price, style: AppTextStyles.figure.copyWith(fontSize: 12, color: Colors.white)),
         ],
         if (lang != null)

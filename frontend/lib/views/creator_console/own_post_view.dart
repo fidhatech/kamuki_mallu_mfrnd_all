@@ -7,6 +7,7 @@ import '../../core/theme/app_text_styles.dart';
 import '../../core/widgets/app_snackbar.dart';
 import '../../core/widgets/remote_image.dart';
 import '../../data/models/content_model.dart';
+import '../../core/widgets/coin.dart';
 import '../home/tabs/social_tab.dart' show PostTag;
 
 /// One of the creator's own posts, seen the way she published it.
@@ -290,7 +291,8 @@ class _Metric extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, size: 17, color: AppColors.rose),
+              // Coins are gold, everywhere.
+              icon == Icons.savings_rounded ? const Coin(size: 17) : Icon(icon, size: 17, color: AppColors.rose),
               const SizedBox(height: 8),
               FittedBox(
                 fit: BoxFit.scaleDown,

@@ -11,6 +11,7 @@ import '../../core/widgets/app_snackbar.dart';
 import '../../core/widgets/gradient_button.dart';
 import '../../core/widgets/state_views.dart';
 import '../../data/models/withdrawal_model.dart';
+import '../../core/widgets/coin.dart';
 import 'add_payout_method_view.dart';
 
 /// Cashing out — the withdrawal request form, method picker, validation and
@@ -64,21 +65,20 @@ class _WithdrawViewState extends State<WithdrawView> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
           children: [
-            Container(
+            VaultCard(
               padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                gradient: AppColors.auroraGradient,
-                borderRadius: BorderRadius.circular(24),
-              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Available to withdraw',
-                      style: TextStyle(
-                          color: Colors.white.withOpacity(0.9), fontSize: 13)),
-                  const SizedBox(height: 6),
-                  Text('${_controller.withdrawable} coins',
-                      style: AppTextStyles.wordmark.copyWith(fontSize: 30)),
+                  Row(
+                    children: [
+                      Text('Available to withdraw',
+                          style: AppTextStyles.caption.copyWith(color: Colors.white.withValues(alpha: 0.7), fontSize: 13)),
+                      const Spacer(),
+                      const Coin(size: 32),
+                    ],
+                  ),
+                  GoldFigure(_controller.withdrawable, style: AppTextStyles.wordmark.copyWith(fontSize: 34, height: 1.1)),
                   if (_controller.held > 0) ...[
                     const SizedBox(height: 6),
                     Text(

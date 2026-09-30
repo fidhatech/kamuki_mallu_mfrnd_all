@@ -9,6 +9,7 @@ import '../../core/utils/after_build.dart';
 import '../../core/widgets/state_views.dart';
 import '../../data/models/wallet_model.dart';
 import '../subscriptions/subscriptions_view.dart';
+import '../../core/widgets/coin.dart';
 import 'topup_view.dart';
 
 /// The wallet: one balance, one ledger, every stream.
@@ -110,60 +111,39 @@ class _BalanceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return VaultCard(
       padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        gradient: AppColors.auroraGradient,
-        borderRadius: BorderRadius.circular(28),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.rose.withOpacity(0.3),
-            blurRadius: 28,
-            offset: const Offset(0, 14),
-          ),
-        ],
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.account_balance_wallet_rounded,
-                  color: Colors.white.withOpacity(0.9), size: 20),
-              const SizedBox(width: 8),
-              Text('Available balance',
-                  style: TextStyle(
-                      color: Colors.white.withOpacity(0.9),
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14)),
+              Text('Balance', style: AppTextStyles.caption.copyWith(color: Colors.white.withValues(alpha: 0.7), fontSize: 13)),
+              const Spacer(),
+              const Coin(size: 44),
             ],
           ),
-          const SizedBox(height: 14),
           Obx(
             () => Row(
               crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic,
               children: [
-                Text('${wallet.balance.value}',
-                    style: AppTextStyles.wordmark.copyWith(fontSize: 44)),
-                const SizedBox(width: 8),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Text('coins',
-                      style: TextStyle(
-                          color: Colors.white.withOpacity(0.9),
-                          fontWeight: FontWeight.w600,
-                          fontSize: 15)),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: GoldFigure(wallet.balance.value, count: true, style: AppTextStyles.wordmark.copyWith(fontSize: 46, height: 1)),
+                  ),
                 ),
+                const SizedBox(width: 8),
+                Text('coins', style: AppTextStyles.body.copyWith(color: Colors.white.withValues(alpha: 0.6))),
               ],
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 12),
           Text(
-            'Calls and chat bill by the minute. Subscriptions and post '
-            'unlocks are one-off.',
-            style:
-                TextStyle(color: Colors.white.withOpacity(0.85), fontSize: 13),
+            'Calls and chat bill as you talk. Subscriptions and posts are one-off.',
+            style: AppTextStyles.caption.copyWith(color: Colors.white.withValues(alpha: 0.6)),
           ),
         ],
       ),

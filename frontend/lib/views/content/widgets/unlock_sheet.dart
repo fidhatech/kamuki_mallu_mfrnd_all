@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/gradient_button.dart';
+import '../../../core/widgets/coin.dart';
 import '../../../data/models/content_model.dart';
 
 /// Buying a single `paid` post.
@@ -106,8 +107,7 @@ class UnlockSheet extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Icon(Icons.account_balance_wallet_rounded,
-                    size: 18, color: AppColors.textSecondary),
+                const Coin(size: 18),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text('Balance: $balance coins',

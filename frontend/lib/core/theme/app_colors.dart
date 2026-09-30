@@ -50,6 +50,26 @@ class AppColors {
   static Color get textSecondary => dark ? const Color(0xFFBFADB5) : const Color(0xFF554950);
   static const Color textOnBrand = Colors.white;
 
+  // Coins — gold, and only coins. Rose is what you press; gold is what you
+  // hold. A balance, a price, a bonus: gold. A button that spends it: rose.
+  static const Color gold = Color(0xFFF5B82E);
+  static const Color goldLight = Color(0xFFFFE7A3);
+  static const Color goldDeep = Color(0xFF9C6400);
+
+  /// Gold that reads as text on the page (AA on paper and on the dark surface).
+  static Color get goldText => dark ? const Color(0xFFFFCF5C) : const Color(0xFF855400);
+
+  /// A pale gold surface for coin tiles and bonus badges.
+  static Color get goldWash => dark ? const Color(0xFF342710) : const Color(0xFFFFF3D4);
+
+  /// Struck metal: pale highlight, full gold, burnt edge.
+  static const LinearGradient goldGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFFFFEDB0), Color(0xFFF7BF3A), Color(0xFFC4850E)],
+    stops: [0.0, 0.5, 1.0],
+  );
+
   // Utility
   static const Color error = Color(0xFFB52300);
   static const Color success = Color(0xFF0F7A3D);

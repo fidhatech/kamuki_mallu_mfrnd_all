@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../controllers/call_controller.dart';
+import '../../../core/widgets/coin.dart';
 import '../../../core/utils/billing_units.dart';
 
 /// Live in-call status.
@@ -107,7 +108,10 @@ class CallBillingChip extends StatelessWidget {
   Widget _metric(IconData icon, String value, String unit) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: Colors.white70),
+          // Anything counted in coins shows the coin.
+          [Icons.account_balance_wallet_rounded, Icons.payments_rounded, Icons.savings_rounded].contains(icon)
+              ? const Coin(size: 14)
+              : Icon(icon, size: 14, color: Colors.white70),
           const SizedBox(width: 5),
           Text(value,
               style: const TextStyle(
