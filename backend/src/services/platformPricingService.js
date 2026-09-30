@@ -13,6 +13,8 @@ export const COMMISSION_STREAMS = ["audio", "video", "chat", "subscription", "co
 /** Timed streams, whose price buys a block of `billingBlockSeconds` (default a minute). */
 export const BLOCK_STREAMS = ["audio", "video", "chat"];
 export const DEFAULT_BLOCK_SECONDS = 60;
+export const DEFAULT_PERIOD_DAYS = 7;
+const MAX_PERIOD_DAYS = 365;
 const MAX_BLOCK_SECONDS = 86_400;
 
 /**
@@ -45,6 +47,7 @@ export const serializePlatformPricing = (doc) => ({
   billingBlockSeconds: Object.fromEntries(
     BLOCK_STREAMS.map((s) => [s, doc.billingBlockSeconds?.[s] ?? DEFAULT_BLOCK_SECONDS])
   ),
+  subscriptionPeriodDays: doc.subscriptionPeriodDays ?? DEFAULT_PERIOD_DAYS,
   updatedAt: doc.updatedAt ?? null,
 });
 
@@ -65,6 +68,12 @@ const assertPercent = (value, label) => {
 const assertBlock = (value, label) => {
   if (!Number.isInteger(value) || value < 1 || value > MAX_BLOCK_SECONDS) {
     throw new AppError(400, `${label} must be a whole number of seconds from 1 to ${MAX_BLOCK_SECONDS}`);
+  }
+};
+
+const assertPeriod = (value) => {
+  if (!Number.isInteger(value) || value < 1 || value > MAX_PERIOD_DAYS) {
+    throw new AppError(400, `subscriptionPeriodDays must be a whole number of days from 1 to ${MAX_PERIOD_DAYS}`);
   }
 };
 
@@ -95,6 +104,7 @@ export const syncCreatorsToPlatform = async (platform) => {
       `billingBlockSeconds.${s}`,
       doc.billingBlockSeconds?.[s] ?? DEFAULT_BLOCK_SECONDS,
     ]),
+    ["subscriptionPeriodDaysOverride", "subscriptionPeriodDays", doc.subscriptionPeriodDays ?? DEFAULT_PERIOD_DAYS],
   ].map(([overridePath, path, value]) => ({
     updateMany: {
       filter: { [overridePath]: null },
@@ -117,6 +127,10 @@ export const updatePlatformPricing = async (body = {}, adminId) => {
     assertBlock(value, `billingBlockSeconds.${s}`);
     update.$set[`billingBlockSeconds.${s}`] = value;
   }
+  if (body.subscriptionPeriodDays !== undefined) {
+    assertPeriod(body.subscriptionPeriodDays);
+    update.$set.subscriptionPeriodDays = body.subscriptionPeriodDays;
+  }
   for (const f of PRICE_FIELDS) {
     const value = body.pricing?.[f];
     if (value === undefined) continue;
@@ -131,7 +145,7 @@ export const updatePlatformPricing = async (body = {}, adminId) => {
   }
 
   if (!Object.keys(update.$set).length && !Object.keys(update.$unset).length) {
-    throw new AppError(400, "provide at least one of: pricing, commission, billingBlockSeconds");
+    throw new AppError(400, "provide at least one of: pricing, commission, billingBlockSeconds, subscriptionPeriodDays");
   }
   if (adminId) update.$set.updatedBy = adminId;
   if (!Object.keys(update.$unset).length) delete update.$unset;
@@ -156,7 +170,12 @@ export const platformDefaultsForNewProfile = async () => {
   const billingBlockSeconds = Object.fromEntries(
     BLOCK_STREAMS.map((s) => [s, doc.billingBlockSeconds?.[s] ?? DEFAULT_BLOCK_SECONDS])
   );
-  return { pricing, commission, billingBlockSeconds };
+  return {
+    pricing,
+    commission,
+    billingBlockSeconds,
+    subscriptionPeriodDays: doc.subscriptionPeriodDays ?? DEFAULT_PERIOD_DAYS,
+  };
 };
 
 /**
@@ -178,6 +197,12 @@ export const setCreatorPricing = async (creatorId, body = {}) => {
     update.$set[`billingBlockSeconds.${s}`] =
       value ?? platform.billingBlockSeconds?.[s] ?? DEFAULT_BLOCK_SECONDS;
   }
+  if (body.subscriptionPeriodDays !== undefined) {
+    const value = body.subscriptionPeriodDays;
+    if (value !== null) assertPeriod(value);
+    setOrUnset(update, "subscriptionPeriodDaysOverride", value);
+    update.$set.subscriptionPeriodDays = value ?? platform.subscriptionPeriodDays ?? DEFAULT_PERIOD_DAYS;
+  }
 
   for (const f of PRICE_FIELDS) {
     const value = body[f];
@@ -195,7 +220,10 @@ export const setCreatorPricing = async (creatorId, body = {}) => {
   }
 
   if (!Object.keys(update.$set).length && !Object.keys(update.$unset).length) {
-    throw new AppError(400, `provide at least one of: ${PRICE_FIELDS.join(", ")}, commission, billingBlockSeconds`);
+    throw new AppError(
+      400,
+      `provide at least one of: ${PRICE_FIELDS.join(", ")}, commission, billingBlockSeconds, subscriptionPeriodDays`
+    );
   }
   if (!Object.keys(update.$unset).length) delete update.$unset;
 
@@ -218,7 +246,12 @@ export const serializeAdminPricing = (profile) => ({
   billingBlockSecondsOverride: Object.fromEntries(
     BLOCK_STREAMS.map((s) => [s, profile.billingBlockSecondsOverride?.[s] ?? null])
   ),
+  subscriptionPeriodDays: periodDaysOf(profile),
+  subscriptionPeriodDaysOverride: profile.subscriptionPeriodDaysOverride ?? null,
 });
+
+/** Days one subscription payment to this creator buys — public, like the price label. */
+export const periodDaysOf = (profile) => profile?.subscriptionPeriodDays ?? DEFAULT_PERIOD_DAYS;
 
 /** A profile's effective billing block per timed stream — public: clients show "5 / 10 sec". */
 export const blocksOf = (profile) =>

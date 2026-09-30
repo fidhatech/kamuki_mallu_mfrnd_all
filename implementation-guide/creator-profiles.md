@@ -201,7 +201,7 @@ All partial — send only what changed; omitted fields are untouched. All return
 | `PATCH /me/access` | `audio` `video` `chat`, each `open` or `subscribers_only` | |
 | `PATCH /me/availability` | `acceptingCalls` `acceptingChats`, booleans | |
 
-**Billing blocks.** Each timed price (`audioPerMinute`, `videoPerMinute`, `chatPerMinute`) buys one block of `billingBlockSeconds.<stream>` seconds — a minute unless an admin chose 10 seconds, an hour, etc. — and each block is charged as it starts. Cards, verdicts (`blockSeconds`) and socket events carry the block length; label prices "5 coins / 10 sec", never assume a minute.
+**Billing blocks.** Each timed price (`audioPerMinute`, `videoPerMinute`, `chatPerMinute`) buys one block of `billingBlockSeconds.<stream>` seconds — a minute unless an admin chose 10 seconds, an hour, etc. — and each block is charged as it starts. Cards, verdicts (`blockSeconds`) and socket events carry the block length; label prices "5 coins / 10 sec", never assume a minute. Likewise `subscriptionWeekly` is the price of one subscription period of `subscriptionPeriodDays` days (on cards; `periodDays` on each subscription) — a week by default, but it can be a day, a month or a year.
 
 **Creators never see what users pay.** `GET /api/provider/me` has `earningRates` (their net per block / per subscriber week) instead of `pricing`; creator-side socket events carry `earnPerBlock` / `earnedSoFar` instead of rates and balances; call history gives the creator `creditsEarned`; their subscriber list gives `creatorCredits`; discovery omits prices for a creator viewer.
 

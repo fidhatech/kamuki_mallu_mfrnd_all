@@ -500,6 +500,7 @@ router.get("/creators/:id/subscribers", getCreatorSubscribersHandler);
  *                   videoPerMinute: { type: integer, minimum: 0, nullable: true }
  *                   chatPerMinute: { type: integer, minimum: 0, nullable: true }
  *                   subscriptionWeekly: { type: integer, minimum: 0, nullable: true }
+ *               subscriptionPeriodDays: { type: integer, minimum: 1, maximum: 365, description: "Days one subscription payment buys" }
  *               commission:
  *                 type: object
  *                 properties:
@@ -548,6 +549,7 @@ router.patch("/pricing", patchPlatformPricing);
  *               videoPerMinute: { type: integer, minimum: 0, nullable: true }
  *               chatPerMinute: { type: integer, minimum: 0, nullable: true }
  *               subscriptionWeekly: { type: integer, minimum: 0, nullable: true }
+ *               subscriptionPeriodDays: { type: integer, minimum: 1, maximum: 365, nullable: true }
  *               commission:
  *                 type: object
  *                 properties:

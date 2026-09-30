@@ -10,6 +10,7 @@ import '../../core/widgets/app_snackbar.dart';
 import '../../core/widgets/state_views.dart';
 import '../../data/models/subscription_model.dart';
 import '../creator/creator_profile_view.dart';
+import '../../core/utils/billing_units.dart';
 
 /// "My subscriptions".
 ///
@@ -107,7 +108,7 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
 
   Future<void> _cancel(SubscriptionModel sub) async {
     final until = sub.expiresAt == null
-        ? 'the end of the paid week'
+        ? 'the end of the paid period'
         : DateFormat('d MMMM').format(sub.expiresAt!.toLocal());
     final confirmed = await showDialog<bool>(
       context: context,
@@ -142,7 +143,7 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
     if (error != null) {
       AppSnackbar.error(context, error);
     } else {
-      AppSnackbar.success(context, 'Renewed for another week');
+      AppSnackbar.success(context, 'Renewed for another ${periodName(sub.periodDays)}');
     }
   }
 }

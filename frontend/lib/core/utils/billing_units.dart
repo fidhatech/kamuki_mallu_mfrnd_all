@@ -16,3 +16,18 @@ String billedTime(int seconds) {
   final parts = [if (h > 0) '$h hr', if (m > 0) '$m min', if (s > 0 || seconds == 0) '$s sec'];
   return parts.join(' ');
 }
+
+/// A subscription period, admin-set in days: 1 → "day", 7 → "week",
+/// 14 → "2 weeks", 30 → "30 days", 365 → "year" — for "49 coins / week".
+String periodName(int days) {
+  if (days == 1) return 'day';
+  if (days == 365) return 'year';
+  if (days % 7 == 0 && days <= 28) return days == 7 ? 'week' : '${days ~/ 7} weeks';
+  return '$days days';
+}
+
+/// "one week", "30 days", "one year" — how much access one payment buys.
+String periodSpan(int days) {
+  final name = periodName(days);
+  return name.contains(' ') ? name : 'one $name';
+}

@@ -47,6 +47,7 @@ export default function PricingPage() {
     if (Object.keys(changes.billingBlockSeconds).length) {
       body.billingBlockSeconds = changes.billingBlockSeconds as Record<string, number>;
     }
+    if (changes.subscriptionPeriodDays != null) body.subscriptionPeriodDays = changes.subscriptionPeriodDays;
     const res = await api.updatePlatformPricing(body);
     if (res.ok && res.data) {
       setPlatform(res.data);
@@ -103,6 +104,7 @@ export default function PricingPage() {
                 pricing: platform.pricing,
                 commission: platform.commission,
                 billingBlockSeconds: platform.billingBlockSeconds,
+                subscriptionPeriodDays: platform.subscriptionPeriodDays ?? 7,
               }}
               onSave={save}
             />

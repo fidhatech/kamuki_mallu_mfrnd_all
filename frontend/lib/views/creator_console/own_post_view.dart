@@ -169,7 +169,7 @@ class _OwnPostViewState extends State<OwnPostView> {
             subtitle: switch (_post.visibility) {
               PostVisibility.public => 'Anyone can see it',
               PostVisibility.subscribers =>
-                'Anyone with an active weekly subscription',
+                'Anyone with an active subscription',
               PostVisibility.paid => _post.priceLabel,
             },
           ),

@@ -4,7 +4,7 @@ import User from "../models/User.js";
 import Wallet from "../models/Wallet.js";
 import WalletTransaction from "../models/WalletTransaction.js";
 import { requireUsableMedia } from "./storageService.js";
-import { blocksOf, creatorShare, platformDefaultsForNewProfile } from "./platformPricingService.js";
+import { blocksOf, creatorShare, periodDaysOf, platformDefaultsForNewProfile } from "./platformPricingService.js";
 import { AppError } from "../utils/AppError.js";
 import { acceptsAudioCalls, acceptsVideoCalls, serializeAvailability } from "../utils/availability.js";
 import { paginate, parseLimit } from "../utils/cursor.js";
@@ -72,6 +72,7 @@ export const serializeOwnProfile = (profile, user) => ({
     subscriptionWeekly: creatorShare(profile.pricing?.subscriptionWeekly, profile.commission?.subscription ?? 0),
   },
   billingBlockSeconds: blocksOf(profile),
+  subscriptionPeriodDays: periodDaysOf(profile),
   access: {
     audio: profile.access.audio,
     video: profile.access.video,

@@ -364,8 +364,8 @@ class _CreatorProfileViewState extends State<CreatorProfileView>
                               : 'Exclusive posts unlocked')
                           : switch (profile.pricing.subscriptionWeekly) {
                               null => 'Not available yet',
-                              <= 0 => 'Free · weekly',
-                              final price => '$price coins / week',
+                              <= 0 => 'Free · every ${periodName(profile.pricing.subscriptionPeriodDays)}',
+                              final price => '$price coins / ${periodName(profile.pricing.subscriptionPeriodDays)}',
                             },
                       style: TextStyle(
                         color: active
@@ -395,6 +395,7 @@ class _CreatorProfileViewState extends State<CreatorProfileView>
       context,
       creatorName: profile.displayName,
       weeklyPrice: weeklyPrice,
+      periodDays: profile.pricing.subscriptionPeriodDays,
       balance: _wallet.balance.value,
       subscription: profile.subscription,
       onSubscribe: () async {

@@ -7,15 +7,16 @@ import ChatSession from "../models/ChatSession.js";
 import ContentUnlock from "../models/ContentUnlock.js";
 import WalletTransaction from "../models/WalletTransaction.js";
 import { applyTransaction } from "./walletService.js";
-import { commissionFor, splitCharge } from "./platformPricingService.js";
+import { commissionFor, periodDaysOf, splitCharge } from "./platformPricingService.js";
 import { assertAccess, findActiveSubscription } from "./accessService.js";
 import { AppError } from "../utils/AppError.js";
 import { paginate, parseLimit } from "../utils/cursor.js";
 import { requireObjectId } from "../utils/objectId.js";
 import { notifyNewSubscriber, notifySubscriptionExpiring } from "./pushService.js";
 
-const periodDays = () => Number(process.env.SUBSCRIPTION_PERIOD_DAYS) || 7;
-const periodMs = () => periodDays() * 86_400_000;
+// How long a payment buys is admin-set per creator (profile.subscriptionPeriodDays, a week by
+// default) and snapshotted onto the subscription at purchase.
+const periodMs = (days) => days * 86_400_000;
 
 /** A subscription grants access while it is unexpired and not `expired`-labelled. */
 const isCurrentlyActive = (sub) =>
@@ -38,6 +39,7 @@ export const serializeSubscription = (sub, creator, profile) => ({
   // may already have lapsed.
   active: isCurrentlyActive(sub),
   priceCredits: sub.priceCredits,
+  periodDays: sub.periodDays ?? 7,
   startedAt: sub.startedAt,
   expiresAt: sub.expiresAt,
   autoRenew: sub.autoRenew,
@@ -137,6 +139,7 @@ export const subscribe = async (userId, { creatorId }) => {
   const profile = await ServiceProviderProfile.findOne({ userId: creatorId });
   const priceCredits = requirePrice(profile);
   const creatorCredits = await creatorCreditsFor(creatorId, priceCredits);
+  const periodDays = periodDaysOf(profile);
 
   const now = new Date();
   const session = await mongoose.startSession();
@@ -154,8 +157,9 @@ export const subscribe = async (userId, { creatorId }) => {
             status: "active",
             priceCredits,
             creatorCredits,
+            periodDays,
             startedAt: now,
-            expiresAt: new Date(now.getTime() + periodMs()),
+            expiresAt: new Date(now.getTime() + periodMs(periodDays)),
           },
         ],
         { session }
@@ -266,11 +270,13 @@ export const renewSubscription = async (userId, subscriptionId) => {
   // A renewal is a fresh purchase at TODAY's price, and the row's snapshot moves with it.
   const priceCredits = requirePrice(profile);
   const creatorCredits = await creatorCreditsFor(sub.creatorId, priceCredits);
+  // Like the price, the period is today's, not the one the subscription started on.
+  const periodDays = periodDaysOf(profile);
 
   // Extend from the current expiry when still inside the period, so renewing early never
   // loses paid-for days; restart from now when it has already lapsed.
   const base = Math.max(Date.now(), sub.expiresAt.getTime());
-  const expiresAt = new Date(base + periodMs());
+  const expiresAt = new Date(base + periodMs(periodDays));
 
   const session = await mongoose.startSession();
 
@@ -284,6 +290,7 @@ export const renewSubscription = async (userId, subscriptionId) => {
           status: "active",
           priceCredits,
           creatorCredits,
+          periodDays,
           expiresAt,
           $unset: { cancelledAt: "", expiryNotifiedAt: "" },
         },
@@ -496,6 +503,7 @@ export const listSubscribers = async (
       ...(asCreator
         ? { creatorCredits: sub.creatorCredits ?? sub.priceCredits }
         : { priceCredits: sub.priceCredits, creatorCredits: sub.creatorCredits ?? sub.priceCredits }),
+      periodDays: sub.periodDays ?? 7,
       startedAt: sub.startedAt,
       expiresAt: sub.expiresAt,
       // How many times this subscription has ever been paid for — the first purchase plus

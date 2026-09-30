@@ -59,6 +59,7 @@ function PricingForm({ detail, onSaved }: { detail: CreatorDetail; onSaved: () =
       pricing: detail.pricingOverride,
       commission: detail.commissionOverride,
       billingBlockSeconds: detail.billingBlockSecondsOverride,
+      subscriptionPeriodDays: detail.subscriptionPeriodDaysOverride ?? null,
     }),
     [detail],
   );
@@ -70,6 +71,7 @@ function PricingForm({ detail, onSaved }: { detail: CreatorDetail; onSaved: () =
       ...changes.pricing,
       ...(Object.keys(changes.commission).length ? { commission: changes.commission } : {}),
       ...(Object.keys(changes.billingBlockSeconds).length ? { billingBlockSeconds: changes.billingBlockSeconds } : {}),
+      ...(changes.subscriptionPeriodDays !== undefined ? { subscriptionPeriodDays: changes.subscriptionPeriodDays } : {}),
     });
     toast(res.ok ? "Pricing updated" : (res.error ?? "Failed to update pricing"));
     if (res.ok) onSaved();

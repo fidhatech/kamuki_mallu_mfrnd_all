@@ -7,7 +7,7 @@ import { canAccess } from "./accessService.js";
 import { listCreatorContent } from "./contentService.js";
 import { getViewUrl } from "./storageService.js";
 import { ageFrom } from "./providerProfileService.js";
-import { blocksOf } from "./platformPricingService.js";
+import { blocksOf, periodDaysOf } from "./platformPricingService.js";
 import { AppError } from "../utils/AppError.js";
 import { paginate, parseLimit } from "../utils/cursor.js";
 import { serializeAvailability } from "../utils/availability.js";
@@ -73,6 +73,8 @@ const serializeCard = async (profile, user, viewerId) => ({
   },
   // Seconds each timed price buys ("5 coins / 10 sec"); a minute unless an admin set otherwise.
   billingBlockSeconds: blocksOf(profile),
+  // Days one subscription payment buys ("49 coins / week", "/ 30 days").
+  subscriptionPeriodDays: periodDaysOf(profile),
   access: {
     audio: profile.access.audio,
     video: profile.access.video,

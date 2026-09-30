@@ -1,4 +1,4 @@
-/// A weekly, per-creator subscription paid from the wallet.
+/// A per-creator subscription paid from the wallet, for an admin-set period (a week by default).
 ///
 /// **Render [active], never [status].** They answer different questions and
 /// `status` is the wrong one in both directions: a `cancelled` row can still
@@ -13,6 +13,7 @@ class SubscriptionModel {
     required this.status,
     required this.active,
     this.priceCredits = 0,
+    this.periodDays = 7,
     this.creatorName,
     this.creatorPhotoId,
     this.startedAt,
@@ -32,6 +33,9 @@ class SubscriptionModel {
   final bool active;
 
   final int priceCredits;
+
+  /// Days the latest payment bought (admin-set per creator).
+  final int periodDays;
   final String? creatorName;
   final String? creatorPhotoId;
   final DateTime? startedAt;
@@ -66,6 +70,7 @@ class SubscriptionModel {
       status: (json['status'] ?? '').toString(),
       active: json['active'] == true,
       priceCredits: (json['priceCredits'] as num?)?.toInt() ?? 0,
+      periodDays: (json['periodDays'] as num?)?.toInt() ?? 7,
       creatorName: creatorMap['displayName']?.toString() ??
           creatorMap['name']?.toString(),
       creatorPhotoId: creatorMap['profilePhotoId']?.toString(),

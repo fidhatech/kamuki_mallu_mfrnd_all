@@ -194,6 +194,39 @@ describe("billing blocks", () => {
   });
 });
 
+describe("subscription period", () => {
+  it("is admin-set, overridable per creator, and fixes how long a purchase lasts", async () => {
+    await setPlatform({ pricing: { subscriptionWeekly: 30 }, subscriptionPeriodDays: 30 });
+    const monthly = await makeCreator();
+    const daily = await makeCreator();
+    expect((await setCreator(daily._id, { subscriptionPeriodDays: 1 })).body.subscriptionPeriodDays).toBe(1);
+
+    const fan = await provisionUser({ phone: uniquePhone(), name: "Fan", role: "user" });
+    await applyTransaction(fan._id, "seed", 100, "test");
+    const auth = `Bearer ${signToken({ id: fan._id, role: "user" })}`;
+    const buy = (creator) =>
+      request(app).post("/api/subscriptions").set("Authorization", auth).send({ creatorId: creator._id.toString() });
+
+    const DAY = 86_400_000;
+    for (const [creator, days] of [[monthly, 30], [daily, 1]]) {
+      const res = await buy(creator);
+      expect(res.status).toBe(201);
+      const sub = await Subscription.findOne({ userId: fan._id, creatorId: creator._id });
+      expect(sub.periodDays).toBe(days);
+      expect(Math.round((sub.expiresAt - sub.startedAt) / DAY)).toBe(days);
+    }
+
+    const card = await request(app).get(`/api/creators/${monthly._id}`).set("Authorization", auth);
+    expect(card.body.subscriptionPeriodDays).toBe(30);
+  });
+
+  it("rejects anything but whole days from 1 to a year", async () => {
+    for (const bad of [0, 1.5, 366, null]) {
+      expect((await setPlatform({ subscriptionPeriodDays: bad })).status).toBe(400);
+    }
+  });
+});
+
 describe("creators never see what users pay", () => {
   it("their profile, discovery and subscriber list carry only net earnings", async () => {
     await setPlatform({

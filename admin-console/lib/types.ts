@@ -42,6 +42,8 @@ export interface PlatformPricing {
   pricing: Pricing;
   commission: Commission;
   billingBlockSeconds: BillingBlocks;
+  /** Days one subscription payment buys. */
+  subscriptionPeriodDays: number;
   updatedAt: string | null;
 }
 
@@ -177,6 +179,8 @@ export interface CreatorDetail extends CreatorProfile {
   commissionOverride: Record<keyof Commission, number | null>;
   billingBlockSeconds: BillingBlocks;
   billingBlockSecondsOverride: Record<keyof BillingBlocks, number | null>;
+  subscriptionPeriodDays: number;
+  subscriptionPeriodDaysOverride: number | null;
   phone: string | null;
   live: boolean;
   earnings: { balance: number; totals: EarningsTotals };

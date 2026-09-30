@@ -53,6 +53,10 @@ const serviceProviderProfileSchema = new mongoose.Schema(
       video: { type: Number, min: 1, max: 86_400 },
       chat: { type: Number, min: 1, max: 86_400 },
     },
+    // Days one `pricing.subscriptionWeekly` payment buys (the name predates configurable
+    // periods). Effective value, same sync rule as `pricing`; snapshotted per purchase.
+    subscriptionPeriodDays: { type: Number, min: 1, max: 365, default: 7 },
+    subscriptionPeriodDaysOverride: { type: Number, min: 1, max: 365 },
     // The platform's cut of each stream, as a whole percent — effective value, same sync
     // rule as `pricing`. Snapshotted onto a call or chat session when it starts.
     commission: {

@@ -22,6 +22,9 @@ const subscriptionSchema = new mongoose.Schema(
     // cut). The creator is shown this, never priceCredits. Unset on rows from before commission,
     // when the two were equal.
     creatorCredits: { type: Number, min: 0 },
+    // Days the latest payment bought (admin-set, per creator). Unset on rows from before the
+    // period was configurable, when it was always 7.
+    periodDays: { type: Number, min: 1 },
     startedAt: { type: Date, required: true, default: Date.now },
     expiresAt: { type: Date, required: true },
     autoRenew: { type: Boolean, default: false },

@@ -214,6 +214,7 @@ export const api = {
     pricing?: Partial<Pricing>;
     commission?: Partial<Commission>;
     billingBlockSeconds?: Partial<BillingBlocks>;
+    subscriptionPeriodDays?: number;
   }) =>
     request<PlatformPricing>(`/api/admin/pricing`, {
       method: "PATCH",
@@ -226,6 +227,7 @@ export const api = {
     body: Partial<Pricing> & {
       commission?: Partial<Record<keyof Commission, number | null>>;
       billingBlockSeconds?: Partial<Record<keyof BillingBlocks, number | null>>;
+      subscriptionPeriodDays?: number | null;
     },
   ) =>
     request<CreatorDetail>(`/api/admin/creators/${id}/pricing`, {

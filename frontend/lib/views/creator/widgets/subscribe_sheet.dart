@@ -5,18 +5,20 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/gradient_button.dart';
 import '../../../data/models/subscription_model.dart';
+import '../../../core/utils/billing_units.dart';
 
 /// The subscribe / manage-subscription sheet.
 ///
 /// Two things it must say out loud, because users assume the opposite of both:
 /// a subscription unlocks `subscribers` posts but **not** individually-priced
 /// `paid` posts, and cancelling gives no refund and no immediate cut-off —
-/// access runs to the end of the paid week.
+/// access runs to the end of the paid period.
 class SubscribeSheet extends StatelessWidget {
   const SubscribeSheet({
     super.key,
     required this.creatorName,
     required this.weeklyPrice,
+    this.periodDays = 7,
     required this.balance,
     this.subscription,
     required this.onSubscribe,
@@ -27,6 +29,9 @@ class SubscribeSheet extends StatelessWidget {
 
   final String creatorName;
   final int weeklyPrice;
+
+  /// Days one payment buys (admin-set; a week by default).
+  final int periodDays;
   final int balance;
   final SubscriptionModel? subscription;
   final VoidCallback onSubscribe;
@@ -38,6 +43,7 @@ class SubscribeSheet extends StatelessWidget {
     BuildContext context, {
     required String creatorName,
     required int weeklyPrice,
+    int periodDays = 7,
     required int balance,
     SubscriptionModel? subscription,
     required VoidCallback onSubscribe,
@@ -52,6 +58,7 @@ class SubscribeSheet extends StatelessWidget {
         builder: (_) => SubscribeSheet(
           creatorName: creatorName,
           weeklyPrice: weeklyPrice,
+          periodDays: periodDays,
           balance: balance,
           subscription: subscription,
           onSubscribe: onSubscribe,
@@ -117,8 +124,8 @@ class SubscribeSheet extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       _isFree
-                          ? 'Free · renews weekly'
-                          : '$weeklyPrice coins · one week',
+                          ? 'Free · every ${periodName(periodDays)}'
+                          : '$weeklyPrice coins · ${periodSpan(periodDays)}',
                       style: AppTextStyles.subheading,
                     ),
                   ],
@@ -127,7 +134,7 @@ class SubscribeSheet extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 20),
-          if (active && sub != null) _ActiveState(sub: sub) else _Perks(),
+          if (active && sub != null) _ActiveState(sub: sub) else _Perks(periodDays: periodDays),
           const SizedBox(height: 20),
           if (!active) ...[
             if (!_canAfford)
@@ -176,7 +183,7 @@ class SubscribeSheet extends StatelessWidget {
   Future<void> _confirmCancel(
       BuildContext context, SubscriptionModel sub) async {
     final until = sub.expiresAt == null
-        ? 'the end of the paid week'
+        ? 'the end of the paid period'
         : DateFormat('d MMMM').format(sub.expiresAt!.toLocal());
     final confirmed = await showDialog<bool>(
       context: context,
@@ -254,20 +261,23 @@ class _ActiveState extends StatelessWidget {
 }
 
 class _Perks extends StatelessWidget {
+  const _Perks({required this.periodDays});
+  final int periodDays;
+
   @override
   Widget build(BuildContext context) => Column(
-        children: const [
-          _Perk(
+        children: [
+          const _Perk(
             icon: Icons.photo_library_rounded,
             text: 'All subscriber-only photos and videos',
           ),
-          _Perk(
+          const _Perk(
             icon: Icons.videocam_rounded,
             text: 'Any call or chat this creator keeps for subscribers',
           ),
           _Perk(
             icon: Icons.event_repeat_rounded,
-            text: 'One week of access — renew whenever you like',
+            text: 'Access for ${periodSpan(periodDays)}, renew whenever you like',
           ),
         ],
       );

@@ -47,7 +47,8 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${sourceSerif.variable} ${plexSans.variable} ${plexMono.variable} h-full`}
     >
-      <body className="min-h-full">
+      {/* Extensions (Grammarly, ColorZilla) stamp attributes on <body> before hydration. */}
+      <body className="min-h-full" suppressHydrationWarning>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
           {/* Lives here, not inside each page, so the sidebar and the session check
            * persist across client-side navigations instead of remounting — and re-checking

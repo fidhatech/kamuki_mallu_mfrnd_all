@@ -25,6 +25,12 @@ const isTimed = (s: Stream): s is BlockStream => (BLOCK_STREAMS as string[]).inc
 
 /** Billing units an admin can pick. A timed price buys one block, charged as it starts. */
 const BLOCK_PRESETS = [1, 10, 15, 30, 60, 300, 600, 900, 1800, 3600];
+/** Subscription periods an admin can pick, in days. */
+const PERIOD_PRESETS = [1, 7, 14, 30, 90, 180, 365];
+
+/** 1 → "day", 7 → "week", 14 → "2 weeks", 30 → "30 days", 365 → "year". */
+export const periodLabel = (d: number) =>
+  d === 1 ? "day" : d === 365 ? "year" : d % 7 === 0 && d <= 28 ? (d === 7 ? "week" : `${d / 7} weeks`) : `${d} days`;
 
 /** 1 → "second", 10 → "10 seconds", 60 → "minute", 300 → "5 minutes", 3600 → "hour". */
 export const blockLabel = (s: number) => {
@@ -52,12 +58,15 @@ export interface PricingValues {
   pricing: Record<PriceKey, number | null>;
   commission: Record<Stream, number | null>;
   billingBlockSeconds: Record<BlockStream, number | null>;
+  subscriptionPeriodDays: number | null;
 }
 
 export interface PricingChanges {
   pricing: Partial<Record<PriceKey, number | null>>;
   commission: Partial<Record<Stream, number | null>>;
   billingBlockSeconds: Partial<Record<BlockStream, number | null>>;
+  /** undefined = unchanged, null = follow the platform (creator mode). */
+  subscriptionPeriodDays?: number | null;
 }
 
 type Draft = {
@@ -65,12 +74,16 @@ type Draft = {
   commission: Record<Stream, string>;
   /** "" = follow the platform (creator mode only). */
   blocks: Record<BlockStream, string>;
+  period: string;
 };
 
+// Every read tolerates a missing field: an older API (or a cached page) may predate blocks
+// and periods, and the editor must still open rather than crash.
 const toDraft = (v: PricingValues): Draft => ({
   blocks: Object.fromEntries(
-    BLOCK_STREAMS.map((s) => [s, v.billingBlockSeconds[s] === null ? "" : String(v.billingBlockSeconds[s])]),
+    BLOCK_STREAMS.map((s) => [s, v.billingBlockSeconds?.[s] == null ? "" : String(v.billingBlockSeconds[s])]),
   ) as Draft["blocks"],
+  period: v.subscriptionPeriodDays == null ? "" : String(v.subscriptionPeriodDays),
   pricing: Object.fromEntries(
     Object.entries(v.pricing).map(([k, n]) => [k, n === null ? "" : String(n)]),
   ) as Draft["pricing"],
@@ -159,24 +172,29 @@ function NumberCell({
   );
 }
 
-/** "per minute ▾": how much time one price buys. In creator mode, "" follows the platform. */
-function BlockPicker({
+/** "per minute ▾" / "per week ▾": how much time one price buys. In creator mode, "" follows
+ * the platform. */
+function UnitPicker({
   id,
   label,
   value,
-  platformSeconds,
+  platformValue,
+  presets,
+  format,
   creatorMode,
   onChange,
 }: {
   id: string;
   label: string;
   value: string;
-  platformSeconds: number;
+  platformValue: number;
+  presets: number[];
+  format: (n: number) => string;
   creatorMode: boolean;
   onChange: (v: string) => void;
 }) {
   const current = value === "" ? null : Number(value);
-  const options = [...new Set([...BLOCK_PRESETS, ...(current ? [current] : []), platformSeconds])].sort((a, b) => a - b);
+  const options = [...new Set([...presets, ...(current ? [current] : []), platformValue])].sort((a, b) => a - b);
   const PLATFORM = "platform";
   return (
     <Select value={value === "" ? PLATFORM : value} onValueChange={(v) => onChange(v === PLATFORM ? "" : String(v))}>
@@ -190,14 +208,14 @@ function BlockPicker({
         )}
       >
         <SelectValue>
-          {(v: string) => (v === PLATFORM ? `per ${blockLabel(platformSeconds)}` : `per ${blockLabel(Number(v))}`)}
+          {(v: string) => (v === PLATFORM ? `per ${format(platformValue)}` : `per ${format(Number(v))}`)}
         </SelectValue>
       </SelectTrigger>
       <SelectContent>
-        {creatorMode && <SelectItem value={PLATFORM}>Platform, per {blockLabel(platformSeconds)}</SelectItem>}
+        {creatorMode && <SelectItem value={PLATFORM}>Platform, per {format(platformValue)}</SelectItem>}
         {options.map((s) => (
           <SelectItem key={s} value={String(s)}>
-            per {blockLabel(s)}
+            per {format(s)}
           </SelectItem>
         ))}
       </SelectContent>
@@ -280,6 +298,7 @@ export function PricingEditor({
   for (const s of BLOCK_STREAMS) {
     if (draft.blocks[s] !== initial.blocks[s]) changes.billingBlockSeconds[s] = parse(draft.blocks[s]);
   }
+  if (draft.period !== initial.period) changes.subscriptionPeriodDays = parse(draft.period);
   for (const row of ROWS) {
     if (row.priceKey) {
       if (priceError(draft.pricing[row.priceKey])) errors += 1;
@@ -295,7 +314,8 @@ export function PricingEditor({
   const changeCount =
     Object.keys(changes.pricing).length +
     Object.keys(changes.commission).length +
-    Object.keys(changes.billingBlockSeconds).length;
+    Object.keys(changes.billingBlockSeconds).length +
+    (changes.subscriptionPeriodDays !== undefined ? 1 : 0);
   // An invalid field counts too, so the bar (and its disabled Save) stays up while it's fixed.
   const dirty = changeCount > 0 || errors > 0;
 
@@ -309,6 +329,8 @@ export function PricingEditor({
   const setPercent = (k: Stream, v: string) =>
     setDraft((d) => ({ ...d, commission: { ...d.commission, [k]: v } }));
   const setBlock = (k: BlockStream, v: string) => setDraft((d) => ({ ...d, blocks: { ...d.blocks, [k]: v } }));
+  const platformBlock = (s: BlockStream) => platform.billingBlockSeconds?.[s] ?? 60;
+  const platformPeriod = platform.subscriptionPeriodDays ?? 7;
 
   const platformPrice = (k: PriceKey) => platform.pricing[k];
   const shownPlatformPrice = (k: PriceKey) => (platformPrice(k) === null ? "not offered" : `${platformPrice(k)} coins`);
@@ -333,7 +355,8 @@ export function PricingEditor({
             const priceOverridden = isCreator && row.priceKey !== null && priceDraft.trim() !== "";
             const percentOverridden = isCreator && percentDraft.trim() !== "";
             const blockOverridden = isCreator && isTimed(row.stream) && draft.blocks[row.stream] !== "";
-            const custom = priceOverridden || percentOverridden || blockOverridden;
+            const periodOverridden = isCreator && row.stream === "subscription" && draft.period !== "";
+            const custom = priceOverridden || percentOverridden || blockOverridden || periodOverridden;
 
             const effectivePrice = row.priceKey
               ? priceError(priceDraft)
@@ -373,13 +396,26 @@ export function PricingEditor({
                       )}
                     </p>
                     {isTimed(row.stream) ? (
-                      <BlockPicker
+                      <UnitPicker
                         id={`block-${row.stream}`}
                         label={`${row.label} billing unit`}
                         value={draft.blocks[row.stream]}
-                        platformSeconds={platform.billingBlockSeconds[row.stream]}
+                        platformValue={platformBlock(row.stream)}
+                        presets={BLOCK_PRESETS}
+                        format={blockLabel}
                         creatorMode={isCreator}
                         onChange={(v) => setBlock(row.stream as BlockStream, v)}
+                      />
+                    ) : row.stream === "subscription" ? (
+                      <UnitPicker
+                        id="period-subscription"
+                        label="Subscription period"
+                        value={draft.period}
+                        platformValue={platformPeriod}
+                        presets={PERIOD_PRESETS}
+                        format={periodLabel}
+                        creatorMode={isCreator}
+                        onChange={(v) => setDraft((d) => ({ ...d, period: v }))}
                       />
                     ) : (
                       <p className="text-xs text-muted-foreground">{row.unit}</p>

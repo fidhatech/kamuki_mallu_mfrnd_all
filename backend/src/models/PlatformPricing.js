@@ -25,6 +25,9 @@ const platformPricingSchema = new mongoose.Schema(
       video: block,
       chat: block,
     },
+    // How long one subscription payment (`pricing.subscriptionWeekly` — the name predates
+    // configurable periods) grants access for.
+    subscriptionPeriodDays: { type: Number, min: 1, max: 365, default: 7 },
     commission: {
       audio: percent,
       video: percent,

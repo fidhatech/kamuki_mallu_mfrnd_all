@@ -103,7 +103,7 @@ class _CreatePostViewState extends State<CreatePostView> {
           _VisibilityOption(
             icon: Icons.workspace_premium_rounded,
             title: 'Subscribers',
-            subtitle: 'Anyone with an active weekly subscription',
+            subtitle: 'Anyone with an active subscription',
             selected: _visibility == PostVisibility.subscribers,
             onTap: () =>
                 setState(() => _visibility = PostVisibility.subscribers),
