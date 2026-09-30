@@ -1293,21 +1293,22 @@ router.post("/topup/orders/:id/refund", postRefundTopupOrder);
  *   get:
  *     summary: What users pay for coins, and the coin packs they can buy
  *     description: >
- *       `purchaseValueMinor` is paise per coin that a user pays; each pack costs
- *       credits × purchaseValueMinor. `withdrawalValueMinor` (read-only here, set with
+ *       `purchaseRate` is what users pay — `{ amountMinor, credits }`, "amountMinor paise buys
+ *       credits coins" (₹100 buys 1200 → { 10000, 1200 }); each pack costs its coins at that
+ *       ratio, rounded to the paisa. `withdrawalValueMinor` (read-only here, set with
  *       `PATCH /api/admin/payout-policy`) is what a creator is paid per coin, shown so the margin
- *       is visible. Until an admin sets a purchase value it equals the withdrawal value.
+ *       is visible. Until an admin sets a rate, 1 coin costs the withdrawal value.
  *     tags: [Admin]
  *     security: [{ bearerAuth: [] }]
  *     responses:
  *       200:
- *         description: "{ purchaseValueMinor, withdrawalValueMinor, currency, packages: [{ id, credits, amountMinor, currency }], updatedAt }"
+ *         description: "{ purchaseRate: { amountMinor, credits }, withdrawalValueMinor, currency, packages: [{ id, credits, amountMinor, currency }], updatedAt }"
  *       401:
  *         description: Missing or invalid token.
  *       403:
  *         description: Caller is not an admin.
  *   patch:
- *     summary: Set the purchase value and/or replace the pack sizes
+ *     summary: Set the purchase rate and/or replace the pack sizes
  *     description: >
  *       Either field may be sent alone. `packages` replaces the whole list (1 to 12, display
  *       order); omit `id` for a new pack, keep it on an existing one. Rejected if any pack
@@ -1322,7 +1323,11 @@ router.post("/topup/orders/:id/refund", postRefundTopupOrder);
  *           schema:
  *             type: object
  *             properties:
- *               purchaseValueMinor: { type: integer, minimum: 1, example: 500 }
+ *               purchaseRate:
+ *                 type: object
+ *                 properties:
+ *                   amountMinor: { type: integer, minimum: 1, example: 10000 }
+ *                   credits: { type: integer, minimum: 1, example: 1200 }
  *               packages:
  *                 type: array
  *                 items:

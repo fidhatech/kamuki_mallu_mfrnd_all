@@ -1,7 +1,9 @@
 import mongoose from "mongoose";
 
-// Single row: what users pay for coins. `purchaseValueMinor` is paise per coin and every
-// pack (stored as a coin amount only) is priced credits × that value. It is deliberately
+// Single row: what users pay for coins. `purchaseRate` is "₹amount buys N coins" (e.g. ₹100
+// buys 1200) and every pack (stored as a coin amount only) is priced at that ratio, rounded to
+// the paisa. A ratio, not a per-coin price, because the client prices coins in bulk and a
+// per-coin price like ₹0.0833 can't be held in whole paise. It is deliberately
 // separate from what creators are paid per coin on withdrawal (PayoutPolicy.creditToMinor):
 // the gap between the two is the platform's margin on every coin. Orders snapshot credits and
 // amount when created, so a later change never touches an order already placed.
@@ -10,6 +12,11 @@ const topupCatalogSchema = new mongoose.Schema(
     singleton: { type: String, required: true, unique: true, default: "singleton" },
     // Unset until an admin saves one; until then packs are priced at the withdrawal value, so
     // introducing this field re-priced nothing.
+    purchaseRate: {
+      amountMinor: { type: Number, min: 1 }, // paise
+      credits: { type: Number, min: 1 },
+    },
+    // Legacy: paise per coin, from before the ratio. Read as { amountMinor: it, credits: 1 }.
     purchaseValueMinor: { type: Number, min: 1 },
     packages: {
       type: [

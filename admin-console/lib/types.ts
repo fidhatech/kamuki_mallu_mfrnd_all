@@ -50,8 +50,8 @@ export interface PlatformPricing {
 /** `GET /api/admin/coins` — what users pay per coin (prices every pack), beside what creators
  * are paid per coin on withdrawal (set on the payout policy; read-only here). */
 export interface CoinSettings {
-  /** Paise per coin a user pays. */
-  purchaseValueMinor: number;
+  /** What users pay: `amountMinor` paise buys `credits` coins (₹100 buys 1200 → 10000 / 1200). */
+  purchaseRate: { amountMinor: number; credits: number };
   /** Paise per coin a creator's withdrawal pays (PayoutPolicy.creditToMinor). */
   withdrawalValueMinor: number;
   currency: string;

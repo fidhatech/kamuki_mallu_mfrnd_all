@@ -231,8 +231,11 @@ export const api = {
 
   resumeGrant: (id: string) => request<CoinGrant>(`/api/admin/bonus/grants/${id}/resume`, { method: "POST" }),
 
-  /** What users pay per coin, in paise, and/or the pack sizes. Withdrawal value is the payout policy's. */
-  updateCoinSettings: (body: { purchaseValueMinor?: number; packages?: { id?: string; credits: number }[] }) =>
+  /** What users pay ("amountMinor paise buys credits coins") and/or the pack sizes. Withdrawal value is the payout policy's. */
+  updateCoinSettings: (body: {
+    purchaseRate?: { amountMinor: number; credits: number };
+    packages?: { id?: string; credits: number }[];
+  }) =>
     request<CoinSettings>(`/api/admin/coins`, {
       method: "PATCH",
       body: JSON.stringify(body),

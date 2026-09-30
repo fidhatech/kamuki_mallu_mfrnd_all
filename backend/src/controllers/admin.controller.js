@@ -457,7 +457,7 @@ export const patchCoinSettingsAdmin = async (req, res) => {
     action: "admin_coin_settings_change",
     actorId: req.user.id,
     meta: {
-      purchaseValueMinor: result.purchaseValueMinor,
+      purchaseRate: result.purchaseRate,
       packages: result.packages.map(({ id, credits }) => ({ id, credits })),
     },
     ip: clientIp(req),

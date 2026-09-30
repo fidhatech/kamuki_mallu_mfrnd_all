@@ -9,9 +9,9 @@ import { AppError } from "../utils/AppError.js";
 import { paginate, parseLimit } from "../utils/cursor.js";
 import appLogger from "../utils/appLogger.js";
 
-// Credits are abstract integers, not currency. What a user pays for a coin is one admin-set
-// value (TopupCatalog.purchaseValueMinor, paise per coin) and every pack is priced as
-// credits × that value. It is separate from what a creator's withdrawal pays per coin
+// Credits are abstract integers, not currency. What a user pays for coins is one admin-set
+// ratio (TopupCatalog.purchaseRate: "₹amount buys N coins") and every pack is priced at it,
+// rounded to the paisa. It is separate from what a creator's withdrawal pays per coin
 // (PayoutPolicy.creditToMinor, set on the Payouts page): buy at ₹5, cash out at ₹1, and the
 // ₹4 between is the platform's margin. Admins set the purchase value and pack sizes from the
 // console (`/api/admin/coins`); until they save packs, these sizes apply.
@@ -26,7 +26,7 @@ const MAX_PACKAGES = 12;
 const MAX_CREDITS = 1_000_000;
 // Razorpay's minimum charge is ₹1, so no pack may cost less.
 const MIN_AMOUNT_MINOR = 100;
-const MAX_COIN_VALUE_MINOR = 1_000_000; // ₹10,000 a coin — only catches a typo
+const MAX_RATE_AMOUNT_MINOR = 100_000_00; // ₹1,00,000 — only catches a typo
 const PACK_ID = /^[a-z0-9-]{1,32}$/;
 
 const withdrawalValueMinor = async () =>
@@ -38,20 +38,30 @@ const withdrawalValueMinor = async () =>
     )
   ).creditToMinor;
 
-/** What a user pays per coin. Falls back to the withdrawal value until an admin sets one. */
-const purchaseValueMinor = async (catalog) =>
-  (catalog ?? (await TopupCatalog.findOne({ singleton: "singleton" })))?.purchaseValueMinor ??
-  (await withdrawalValueMinor());
+/**
+ * What users pay: `{ amountMinor, credits }` — amountMinor paise buys `credits` coins. Falls back
+ * to a per-coin value saved before the ratio existed, then to the withdrawal value.
+ */
+const purchaseRate = async (catalog) => {
+  const doc = catalog ?? (await TopupCatalog.findOne({ singleton: "singleton" }));
+  if (doc?.purchaseRate?.amountMinor && doc?.purchaseRate?.credits) {
+    return { amountMinor: doc.purchaseRate.amountMinor, credits: doc.purchaseRate.credits };
+  }
+  return { amountMinor: doc?.purchaseValueMinor ?? (await withdrawalValueMinor()), credits: 1 };
+};
 
-const priced = (packs, value) =>
-  packs.map((p) => ({ id: p.id, credits: p.credits, amountMinor: p.credits * value, currency: CURRENCY }));
+/** A pack's price at the rate, rounded to the nearest paisa. */
+const priceFor = (credits, rate) => Math.round((credits * rate.amountMinor) / rate.credits);
+
+const priced = (packs, rate) =>
+  packs.map((p) => ({ id: p.id, credits: p.credits, amountMinor: priceFor(p.credits, rate), currency: CURRENCY }));
 
 const packSizes = async () => {
   const catalog = await TopupCatalog.findOne({ singleton: "singleton" });
   return catalog?.packages?.length ? catalog.packages : DEFAULT_PACKAGES;
 };
 
-const currentPackages = async () => priced(await packSizes(), await purchaseValueMinor());
+const currentPackages = async () => priced(await packSizes(), await purchaseRate());
 
 export const listPackages = async () => ({
   packages: await currentPackages(),
@@ -60,13 +70,13 @@ export const listPackages = async () => ({
 
 export const getCoinSettings = async () => {
   const catalog = await TopupCatalog.findOne({ singleton: "singleton" });
-  const [value, withdrawal] = await Promise.all([purchaseValueMinor(catalog), withdrawalValueMinor()]);
+  const [rate, withdrawal] = await Promise.all([purchaseRate(catalog), withdrawalValueMinor()]);
   return {
-    purchaseValueMinor: value,
+    purchaseRate: rate,
     // Read-only here — set on the Payouts page. Shown so the margin per coin is visible.
     withdrawalValueMinor: withdrawal,
     currency: CURRENCY,
-    packages: priced(catalog?.packages?.length ? catalog.packages : DEFAULT_PACKAGES, value),
+    packages: priced(catalog?.packages?.length ? catalog.packages : DEFAULT_PACKAGES, rate),
     updatedAt: catalog?.updatedAt ?? null,
   };
 };
@@ -97,29 +107,35 @@ const normalizePacks = (packages) => {
 };
 
 /**
- * Set the purchase value (paise per coin — what users pay) and/or replace the pack sizes.
- * Either may be sent alone. Rejected if any pack would cost under ₹1. The withdrawal value is
- * not touched here; it belongs to the payout policy.
+ * Set the purchase rate ("₹amount buys N coins": `{ amountMinor, credits }`) and/or replace the
+ * pack sizes. Either may be sent alone. Rejected if any pack would cost under ₹1. The
+ * withdrawal value is not touched here; it belongs to the payout policy.
  */
-export const setCoinSettings = async ({ purchaseValueMinor: value, packages } = {}, adminId) => {
-  if (value === undefined && packages === undefined) {
-    throw new AppError(400, "provide purchaseValueMinor and/or packages");
+export const setCoinSettings = async ({ purchaseRate: rate, packages } = {}, adminId) => {
+  if (rate === undefined && packages === undefined) {
+    throw new AppError(400, "provide purchaseRate and/or packages");
   }
-  if (value !== undefined && (!Number.isInteger(value) || value < 1 || value > MAX_COIN_VALUE_MINOR)) {
-    throw new AppError(400, `purchaseValueMinor must be whole paise from 1 to ${MAX_COIN_VALUE_MINOR}`);
+  if (rate !== undefined) {
+    if (!rate || typeof rate !== "object") throw new AppError(400, "purchaseRate must be { amountMinor, credits }");
+    if (!Number.isInteger(rate.amountMinor) || rate.amountMinor < 1 || rate.amountMinor > MAX_RATE_AMOUNT_MINOR) {
+      throw new AppError(400, `purchaseRate.amountMinor must be whole paise from 1 to ${MAX_RATE_AMOUNT_MINOR}`);
+    }
+    if (!Number.isInteger(rate.credits) || rate.credits < 1 || rate.credits > MAX_CREDITS) {
+      throw new AppError(400, `purchaseRate.credits must be a whole number of coins from 1 to ${MAX_CREDITS}`);
+    }
   }
   const packs = packages === undefined ? await packSizes() : normalizePacks(packages);
-  const nextValue = value ?? (await purchaseValueMinor());
+  const nextRate = rate ? { amountMinor: rate.amountMinor, credits: rate.credits } : await purchaseRate();
   const smallest = Math.min(...packs.map((p) => p.credits));
-  if (smallest * nextValue < MIN_AMOUNT_MINOR) {
-    throw new AppError(400, `the ${smallest}-coin pack would cost under ₹1 — raise the purchase value or the pack size`);
+  if (priceFor(smallest, nextRate) < MIN_AMOUNT_MINOR) {
+    throw new AppError(400, `the ${smallest}-coin pack would cost under ₹1 — raise the price or the pack size`);
   }
 
   await TopupCatalog.findOneAndUpdate(
     { singleton: "singleton" },
     {
       ...(packages !== undefined ? { packages: packs } : {}),
-      ...(value !== undefined ? { purchaseValueMinor: value } : {}),
+      ...(rate ? { purchaseRate: nextRate, $unset: { purchaseValueMinor: "" } } : {}),
       ...(adminId ? { updatedBy: adminId } : {}),
     },
     { upsert: true, runValidators: true, setDefaultsOnInsert: true }

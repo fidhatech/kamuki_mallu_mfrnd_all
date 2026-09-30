@@ -12,14 +12,19 @@ import { api } from "../lib/api";
 import { cn } from "../lib/utils";
 import type { CoinSettings } from "../lib/types";
 
-// What users pay for a coin. Packs are only coin amounts; their prices follow from this value,
-// so they re-price live as it's typed. What creators are paid per coin is a separate setting on
+// What users pay for coins, set the way it's sold: "₹100 buys 1200 coins". Packs are only coin
+// amounts; their prices follow from that ratio (rounded to the paisa, as the backend does), so
+// they re-price live as it's typed. What creators are paid per coin is a separate setting on
 // the Payouts page — shown here only so the margin between the two is always in view.
 
 const MIN_PACK_MINOR = 100; // ₹1, the gateway minimum
 
 const rupees = (minor: number) =>
   `₹${(minor / 100).toLocaleString("en-IN", { minimumFractionDigits: minor % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
+
+/** A pack's price at the rate — mirrors priceFor in backend topupService. */
+const priceFor = (credits: number, rate: { amountMinor: number; credits: number }) =>
+  Math.round((credits * rate.amountMinor) / rate.credits);
 
 /** "1.5" → 150 paise; null when it isn't a positive amount with at most 2 decimals. */
 const toMinor = (s: string): number | null => {
@@ -33,13 +38,15 @@ type Pack = { id?: string; credits: number };
 export function CoinSettingsCard() {
   const [saved, setSaved] = useState<CoinSettings | null>(null);
   const [value, setValue] = useState("");
+  const [rateCoins, setRateCoins] = useState("");
   const [packs, setPacks] = useState<Pack[]>([]);
   const [adding, setAdding] = useState("");
   const [saving, setSaving] = useState(false);
 
   const adopt = (s: CoinSettings) => {
     setSaved(s);
-    setValue(String(s.purchaseValueMinor / 100));
+    setValue(String(s.purchaseRate.amountMinor / 100));
+    setRateCoins(String(s.purchaseRate.credits));
     setPacks(s.packages.map(({ id, credits }) => ({ id, credits })));
   };
 
@@ -51,19 +58,27 @@ export function CoinSettingsCard() {
   }, []);
 
   const minor = toMinor(value);
-  const valueChanged = saved !== null && minor !== saved.purchaseValueMinor;
-  // Per-coin margin: what a user pays minus what a creator is paid when they cash that coin out.
-  const margin = minor !== null && saved ? minor - saved.withdrawalValueMinor : null;
+  const coinsPer = /^\d+$/.test(rateCoins) && Number(rateCoins) >= 1 ? Number(rateCoins) : null;
+  const rate = minor !== null && coinsPer !== null ? { amountMinor: minor, credits: coinsPer } : null;
+  const valueChanged =
+    saved !== null &&
+    (minor !== saved.purchaseRate.amountMinor || coinsPer !== saved.purchaseRate.credits);
+  // Margin on the rate's own bundle (e.g. per 1,200 coins): what users pay for it minus what
+  // creators are paid when they cash the same coins out.
+  const creatorsGet = rate && saved ? rate.credits * saved.withdrawalValueMinor : null;
+  const margin = rate && creatorsGet !== null ? rate.amountMinor - creatorsGet : null;
   const packsChanged = useMemo(
     () =>
       saved !== null &&
       JSON.stringify(packs.map((p) => p.credits)) !== JSON.stringify(saved.packages.map((p) => p.credits)),
     [packs, saved],
   );
-  const tooCheap = minor !== null ? packs.filter((p) => p.credits * minor < MIN_PACK_MINOR) : [];
+  const tooCheap = rate ? packs.filter((p) => priceFor(p.credits, rate) < MIN_PACK_MINOR) : [];
   const error =
     minor === null
-      ? "Enter an amount in rupees, like 1 or 0.50"
+      ? "Enter an amount in rupees, like 100 or 99.50"
+      : coinsPer === null
+        ? "Enter how many coins that buys"
       : packs.length === 0
         ? "Keep at least one pack"
         : tooCheap.length
@@ -79,10 +94,10 @@ export function CoinSettingsCard() {
   };
 
   const save = async () => {
-    if (error || minor === null) return;
+    if (error || !rate) return;
     setSaving(true);
     const res = await api.updateCoinSettings({
-      ...(valueChanged ? { purchaseValueMinor: minor } : {}),
+      ...(valueChanged ? { purchaseRate: rate } : {}),
       ...(packsChanged ? { packages: packs } : {}),
     });
     setSaving(false);
@@ -101,26 +116,41 @@ export function CoinSettingsCard() {
         <div className="grid gap-6 p-5 lg:grid-cols-[minmax(16rem,0.8fr)_minmax(0,1.6fr)] lg:gap-10">
           <div>
             <h2 className="text-sm font-semibold">What users pay</h2>
-            <label htmlFor="coin-value" className="mt-3 flex items-baseline gap-3">
-              <span className="font-heading text-3xl font-semibold tracking-tight">1 coin =</span>
+            <div className="mt-3 flex items-baseline gap-2">
               <span className="relative inline-flex items-baseline">
-                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-lg text-muted-foreground">
+                <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 font-mono text-base text-muted-foreground">
                   ₹
                 </span>
                 <Input
                   id="coin-value"
+                  aria-label="Rupees the user pays"
                   inputMode="decimal"
                   value={value}
                   disabled={!saved}
                   onChange={(e) => setValue(e.target.value.replace(/[^\d.]/g, ""))}
                   aria-invalid={minor === null ? true : undefined}
                   aria-describedby="coin-value-hint"
-                  className="h-12 w-32 pl-8 font-mono text-2xl tabular-nums"
+                  className="h-11 w-24 pl-7 font-mono text-xl tabular-nums"
                 />
               </span>
-            </label>
+              <span className="font-heading text-xl font-semibold tracking-tight">buys</span>
+              <Input
+                id="coin-rate-coins"
+                aria-label="Coins it buys"
+                inputMode="numeric"
+                value={rateCoins}
+                disabled={!saved}
+                onChange={(e) => setRateCoins(e.target.value.replace(/\D/g, ""))}
+                aria-invalid={coinsPer === null ? true : undefined}
+                aria-describedby="coin-value-hint"
+                className="h-11 w-24 font-mono text-xl tabular-nums"
+              />
+              <span className="font-heading text-xl font-semibold tracking-tight">coins</span>
+            </div>
             <p id="coin-value-hint" className="mt-3 max-w-xs text-sm text-muted-foreground">
-              The price of one coin in every pack.
+              {rate
+                ? `₹${(rate.amountMinor / rate.credits / 100).toLocaleString("en-IN", { maximumFractionDigits: 4 })} a coin. Every pack is priced at this rate.`
+                : "Every pack is priced at this rate."}
             </p>
             {saved && margin !== null && (
               <motion.div
@@ -132,12 +162,17 @@ export function CoinSettingsCard() {
                   margin < 0 ? "border-destructive/50 bg-destructive/10" : "border-border bg-muted/40",
                 )}
               >
-                <p className="flex items-baseline justify-between gap-3">
-                  <span className="text-muted-foreground">Creators get per coin</span>
-                  <span className="font-mono tabular-nums">{rupees(saved.withdrawalValueMinor)}</span>
+                <p className="text-xs text-muted-foreground">For {rate!.credits.toLocaleString("en-IN")} coins</p>
+                <p className="mt-1.5 flex items-baseline justify-between gap-3">
+                  <span className="text-muted-foreground">Users pay</span>
+                  <span className="font-mono tabular-nums">{rupees(rate!.amountMinor)}</span>
                 </p>
                 <p className="mt-1 flex items-baseline justify-between gap-3">
-                  <span className="text-muted-foreground">{margin < 0 ? "Platform loses per coin" : "Platform keeps per coin"}</span>
+                  <span className="text-muted-foreground">Creators can cash out</span>
+                  <span className="font-mono tabular-nums">{rupees(creatorsGet!)}</span>
+                </p>
+                <p className="mt-1 flex items-baseline justify-between gap-3">
+                  <span className="text-muted-foreground">{margin < 0 ? "Platform loses" : "Platform keeps"}</span>
                   <span className={cn("font-mono tabular-nums", margin < 0 ? "text-destructive" : "text-primary")}>
                     {rupees(Math.abs(margin))}
                   </span>
@@ -157,11 +192,11 @@ export function CoinSettingsCard() {
 
           <div>
             <h2 className="text-sm font-semibold">Coin packs</h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">What users can buy in the app, priced from what they pay per coin.</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">What users can buy in the app, priced at the rate.</p>
             <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
               <AnimatePresence initial={false}>
                 {packs.map((p, i) => {
-                  const price = minor !== null ? p.credits * minor : null;
+                  const price = rate ? priceFor(p.credits, rate) : null;
                   const cheap = price !== null && price < MIN_PACK_MINOR;
                   return (
                     <motion.li
