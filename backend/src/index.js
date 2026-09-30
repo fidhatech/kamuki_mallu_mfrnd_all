@@ -23,6 +23,7 @@ import {
   reconcileStaleChatSessions,
 } from "./services/callReconciliationService.js";
 import { bootstrapAdmin } from "./services/authService.js";
+import { markInterruptedGrants } from "./services/bonusService.js";
 
 const startServer = async () => {
   // Load environment variables from .env file
@@ -78,6 +79,11 @@ const startServer = async () => {
         `Reconciled stale calls on startup: ${missedRinging} marked missed, ${endedOngoing} marked ended`,
         "SERVER"
       );
+    }
+
+    const interruptedGrants = await markInterruptedGrants();
+    if (interruptedGrants) {
+      appLogger.info(`Marked ${interruptedGrants} coin grant(s) interrupted; resume them from the console`, "SERVER");
     }
 
     const { endedChatSessions } = await reconcileStaleChatSessions();

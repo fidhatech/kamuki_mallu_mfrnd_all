@@ -262,7 +262,9 @@ describe("creators never see what users pay", () => {
     expect(subs.body.subscribers[0]).toMatchObject({ creatorCredits: 40, totalSpentCredits: 40 });
     expect(subs.body.subscribers[0].priceCredits).toBeUndefined();
     expect(subs.body.topSpenders[0].totalSpentCredits).toBe(40);
-    expect(JSON.stringify(subs.body)).not.toContain(":50");
+    // No field anywhere in the creator's copy carries the fan's price.
+    const numbers = JSON.stringify(subs.body).match(/"\w+":\d+/g) ?? [];
+    expect(numbers.filter((kv) => kv.endsWith(":50"))).toEqual([]);
 
     // The admin still sees the gross.
     const adminView = await asAdmin(request(app).get(`/api/admin/creators/${creator._id}/subscribers`));

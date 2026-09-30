@@ -17,6 +17,7 @@ import chatRouter from "./chat.route.js";
 import callsRouter from "./calls.route.js";
 import deviceRouter from "./device.route.js";
 import adminPushRouter from "./adminPush.route.js";
+import adminBonusRouter from "./adminBonus.route.js";
 
 const router = express.Router();
 
@@ -29,6 +30,7 @@ router.use("/wallet", walletRouter);
 router.use("/admin", adminRouter);
 router.use("/admin", adminPayoutsRouter);
 router.use("/admin", adminPushRouter);
+router.use("/admin", adminBonusRouter);
 router.use("/webhooks", webhooksRouter);
 router.use("/media", mediaRouter);
 router.use("/subscriptions", subscriptionRouter);

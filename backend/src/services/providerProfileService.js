@@ -312,6 +312,7 @@ export const getEarnings = async (userId, { cursor, limit } = {}) => {
       amount: t.amount,
       balanceAfter: t.balanceAfter,
       reference: t.reference ?? null,
+      note: t.note ?? null,
       createdAt: t.createdAt,
     })),
     nextCursor: page.nextCursor,

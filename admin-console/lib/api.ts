@@ -25,6 +25,9 @@ import type {
   PlatformPricing,
   BillingBlocks,
   CoinSettings,
+  BonusSettings,
+  CoinGrant,
+  GrantTarget,
   Pricing,
   PushDevice,
   PushLogEntry,
@@ -202,6 +205,31 @@ export const api = {
   getPlatformPricing: () => request<PlatformPricing>(`/api/admin/pricing`),
 
   getCoinSettings: () => request<CoinSettings>(`/api/admin/coins`),
+
+  getBonusSettings: () => request<BonusSettings>(`/api/admin/bonus/settings`),
+
+  updateBonusSettings: (body: { signupBonus?: Partial<BonusSettings["signupBonus"]>; signupMessage?: string }) =>
+    request<BonusSettings>(`/api/admin/bonus/settings`, { method: "PATCH", body: JSON.stringify(body) }),
+
+  previewGrant: (target: GrantTarget, amount?: number) =>
+    request<{ recipients: number; totalCredits: number | null }>(`/api/admin/bonus/preview`, {
+      method: "POST",
+      body: JSON.stringify({ target, amount }),
+    }),
+
+  /** A picked list is paid before this returns (201); a role or segment keeps running (202). */
+  createGrant: (body: { target: GrantTarget; amount: number; message?: string }) =>
+    request<CoinGrant>(`/api/admin/bonus/grants`, { method: "POST", body: JSON.stringify(body) }),
+
+  deductCoins: (body: { userId: string; amount: number; reason: string }) =>
+    request<CoinGrant>(`/api/admin/bonus/deduct`, { method: "POST", body: JSON.stringify(body) }),
+
+  listGrants: (cursor?: Cursor) =>
+    request<{ grants: CoinGrant[]; nextCursor: Cursor }>(
+      `/api/admin/bonus/grants${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
+    ),
+
+  resumeGrant: (id: string) => request<CoinGrant>(`/api/admin/bonus/grants/${id}/resume`, { method: "POST" }),
 
   /** What users pay per coin, in paise, and/or the pack sizes. Withdrawal value is the payout policy's. */
   updateCoinSettings: (body: { purchaseValueMinor?: number; packages?: { id?: string; credits: number }[] }) =>

@@ -253,6 +253,7 @@ class _LedgerRow extends StatelessWidget {
     'subscription': Icons.workspace_premium_rounded,
     'withdrawal': Icons.payments_rounded,
     'wallet': Icons.account_balance_wallet_rounded,
+    'bonus': Icons.card_giftcard_rounded,
   };
 
   @override
@@ -260,8 +261,9 @@ class _LedgerRow extends StatelessWidget {
     final credit = transaction.isCredit;
     final color = credit ? AppColors.success : AppColors.error;
     final date = transaction.createdAt;
-    final subtitle =
-        date != null ? DateFormat('d MMM, HH:mm').format(date.toLocal()) : '';
+    final when = date != null ? DateFormat('d MMM, HH:mm').format(date.toLocal()) : '';
+    // An admin's message (or the welcome text) says why coins arrived or left.
+    final subtitle = transaction.note == null ? when : '${transaction.note} · $when';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),

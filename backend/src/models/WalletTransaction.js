@@ -23,10 +23,18 @@ const walletTransactionSchema = new mongoose.Schema(
         "subscription_credit",
         "withdrawal_debit",
         "withdrawal_refund",
+        // Free coins: the automatic welcome bonus, and admin grants and removals. No matching
+        // debit/credit pair — the platform is the other side.
+        "signup_bonus",
+        "admin_grant",
+        "admin_deduct",
       ],
       required: true,
     },
     amount: { type: Number, required: true },
+    // Shown to the account holder on their ledger row — an admin's message on a grant or the
+    // reason for a removal. Unset on everything else.
+    note: { type: String, trim: true, maxlength: 200 },
     balanceAfter: { type: Number, required: true },
     reference: { type: String },
   },

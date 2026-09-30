@@ -13,6 +13,7 @@ import '../data/models/otp_models.dart';
 import '../data/repositories/auth_repository.dart';
 import '../data/repositories/provider_repository.dart';
 import 'auth_controller.dart';
+import '../views/home/widgets/welcome_gift_sheet.dart';
 
 /// What `verify` decided. The *server* picks the branch, not the client:
 /// there is no way to know whether a number is registered until its code has
@@ -223,6 +224,8 @@ class OtpController extends GetxController {
           email: email,
         );
         await _auth.applySession(session);
+        // Celebrated once the home screen is up, after onboarding.
+        WelcomeGift.pending = session.welcomeBonus;
         _finish();
       } on ApiException catch (e) {
         throw AuthErrors.signup(e);

@@ -20,6 +20,7 @@ import 'home_tab.dart';
 import 'tabs/profile_tab.dart';
 import 'tabs/social_tab.dart';
 import 'widgets/app_bottom_nav.dart';
+import 'widgets/welcome_gift_sheet.dart';
 
 /// The authenticated container.
 ///
@@ -78,8 +79,11 @@ class _HomeShellState extends State<HomeShell> {
 
     // A notification tapped while signed out or before the shell existed
     // (including the one that cold-started the app) opens once we're up.
-    WidgetsBinding.instance
-        .addPostFrameCallback((_) => PushService.instance.consumePendingOpen());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      PushService.instance.consumePendingOpen();
+      // A brand-new account's welcome bonus, celebrated once.
+      if (mounted) WelcomeGift.maybeShow(context);
+    });
   }
 
   @override

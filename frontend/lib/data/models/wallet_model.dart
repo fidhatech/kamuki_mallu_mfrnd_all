@@ -7,7 +7,11 @@ class WalletTransaction {
     required this.balanceAfter,
     required this.reference,
     required this.createdAt,
+    this.note,
   });
+
+  /// An admin's message on a grant or removal, or the welcome bonus text.
+  final String? note;
 
   /// One of `seed`, `topup`, `call_debit`/`call_credit`,
   /// `chat_debit`/`chat_credit`, `content_debit`/`content_credit`,
@@ -55,6 +59,12 @@ class WalletTransaction {
         return 'Withdrawal requested';
       case 'withdrawal_refund':
         return 'Withdrawal returned';
+      case 'signup_bonus':
+        return 'Welcome bonus';
+      case 'admin_grant':
+        return 'Free coins';
+      case 'admin_deduct':
+        return 'Coins removed';
       default:
         return type.replaceAll('_', ' ');
     }
@@ -67,6 +77,7 @@ class WalletTransaction {
     if (type.startsWith('content')) return 'content';
     if (type.startsWith('subscription')) return 'subscription';
     if (type.startsWith('withdrawal')) return 'withdrawal';
+    if (type == 'signup_bonus' || type.startsWith('admin_')) return 'bonus';
     return 'wallet';
   }
 
@@ -77,6 +88,7 @@ class WalletTransaction {
         amount: (json['amount'] as num?)?.toInt() ?? 0,
         balanceAfter: (json['balanceAfter'] as num?)?.toInt() ?? 0,
         reference: json['reference']?.toString(),
+        note: json['note']?.toString(),
         createdAt: DateTime.tryParse((json['createdAt'] ?? '').toString()),
       );
 }

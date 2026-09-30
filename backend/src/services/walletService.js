@@ -2,7 +2,7 @@ import Wallet from "../models/Wallet.js";
 import WalletTransaction from "../models/WalletTransaction.js";
 import { AppError } from "../utils/AppError.js";
 
-export const applyTransaction = async (userId, type, amount, reference = null, session = null) => {
+export const applyTransaction = async (userId, type, amount, reference = null, session = null, { note } = {}) => {
   if (!Number.isInteger(amount) || amount === 0) {
     throw new AppError(400, "amount must be a non-zero integer");
   }
@@ -38,6 +38,7 @@ export const applyTransaction = async (userId, type, amount, reference = null, s
         amount,
         balanceAfter: wallet.balance,
         reference,
+        ...(note ? { note } : {}),
       },
     ],
     sessionOpt
@@ -66,6 +67,7 @@ export const getWalletSnapshot = async (userId, { limit = 20 } = {}) => {
       amount: t.amount,
       balanceAfter: t.balanceAfter,
       reference: t.reference ?? null,
+      note: t.note ?? null,
       createdAt: t.createdAt,
     })),
   };

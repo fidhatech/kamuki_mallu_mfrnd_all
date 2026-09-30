@@ -92,6 +92,7 @@ class AuthRepository {
       user: UserModel.fromJson(
         (json['user'] as Map<String, dynamic>?) ?? const {},
       ),
+      welcomeBonus: (json['welcomeBonus'] as num?)?.toInt() ?? 0,
     );
   }
 

@@ -21,6 +21,7 @@ import '../network/api_client.dart';
 import '../network/api_exception.dart';
 import '../storage/auth_storage.dart';
 import 'call_notification_service.dart';
+import '../../controllers/wallet_controller.dart';
 
 /// FCM's background entry point. Must be a top-level function — the plugin
 /// starts it in its own isolate, with none of the app's state.
@@ -262,6 +263,10 @@ class PushService {
         return;
       case 'chat_message':
         if (data['threadId'] == openThreadId) return;
+      case 'coins_granted':
+      case 'coins_deducted':
+        // The balance on screen is stale the moment an admin moves coins.
+        if (Get.isRegistered<WalletController>()) Get.find<WalletController>().load();
     }
     display(data);
   }
@@ -319,6 +324,9 @@ class PushService {
         return 'withdrawal:${data['withdrawalId']}';
       case 'subscription_expiring':
         return 'subscription:${data['subscriptionId']}';
+      case 'coins_granted':
+      case 'coins_deducted':
+        return 'coins';
       default:
         return '${data['type']}';
     }
@@ -417,6 +425,11 @@ class PushService {
         return;
       case 'new_content':
         shell.go(HomeTab.feed);
+        return;
+      case 'coins_granted':
+      case 'coins_deducted':
+        // Users see coins in Wallet; creators have no Wallet tab, so Earnings.
+        shell.go(shell.tabs.contains(HomeTab.wallet) ? HomeTab.wallet : HomeTab.earnings);
         return;
       // 'call': opening the app is the whole action — the server re-delivers
       // the ring over the socket the moment it connects, and CallView takes it

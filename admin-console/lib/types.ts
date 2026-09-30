@@ -490,3 +490,43 @@ export interface PushTestResult {
   failureCount?: number;
   prunedCount?: number;
 }
+
+/* ---------- Admin: bonus coins ---------- */
+
+export type GrantRole = "user" | "service_provider";
+export type SegmentKind = "joined_within" | "never_topped_up" | "no_spend_within";
+
+/** `GET /api/admin/bonus/settings` — free coins each new account gets (0 = off). */
+export interface BonusSettings {
+  signupBonus: Record<GrantRole, number>;
+  signupMessage: string;
+  updatedAt: string | null;
+}
+
+export type GrantTarget =
+  | { mode: "users"; userIds: string[] }
+  | { mode: "all"; roles: GrantRole[] }
+  | { mode: "segment"; roles: GrantRole[]; segment: { kind: SegmentKind; days?: number } };
+
+/** One grant or removal, as `GET /api/admin/bonus/grants` lists it. */
+export interface CoinGrant {
+  id: string;
+  kind: "grant" | "deduct";
+  amount: number;
+  message: string | null;
+  target: {
+    mode: "users" | "all" | "segment";
+    roles: GrantRole[] | null;
+    segment: { kind: SegmentKind; days: number | null } | null;
+    users: { id: string; name: string | null }[] | null;
+    userCount: number | null;
+  };
+  status: "running" | "done" | "interrupted";
+  recipients: number;
+  processed: number;
+  failed: number;
+  totalCredits: number;
+  createdBy: { id: string; name: string | null } | null;
+  createdAt: string;
+  finishedAt: string | null;
+}

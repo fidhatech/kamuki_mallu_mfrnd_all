@@ -18,6 +18,7 @@ import {
   ScrollText,
   LogOut,
   Coins,
+  Gift,
 } from "lucide-react";
 import { Avatar, AvatarFallback } from "./ui/avatar";
 import { AnimatedThemeToggler } from "./ui/animated-theme-toggler";
@@ -57,6 +58,7 @@ const NAV = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/creators", label: "Creators", icon: Users },
   { href: "/pricing", label: "Pricing", icon: Coins },
+  { href: "/bonus", label: "Bonus coins", icon: Gift },
   { href: "/users", label: "Users", icon: UserRound },
   { href: "/content", label: "Content", icon: ImageIcon },
   { href: "/payments", label: "Payments", icon: Wallet },

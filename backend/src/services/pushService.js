@@ -452,3 +452,22 @@ export const sendTest = async (userId, { title, body } = {}) => {
     throw new AppError(502, `push provider rejected the send: ${err.message}`);
   }
 };
+
+/**
+ * Coins an admin gave (or took back), to every account in `userIds` — one grant's batch at a
+ * time, so a platform-wide grant fans out in FCM-sized pieces. Fire-and-forget like the rest.
+ */
+export const notifyCoinsChanged = ({ userIds, amount, message, deducted = false }) =>
+  dispatch(deducted ? "coins_deducted" : "coins_granted", () => {
+    if (!userIds?.length) return null;
+    const type = deducted ? "coins_deducted" : "coins_granted";
+    return sendToUsers(userIds, {
+      type,
+      priority: "normal",
+      data: {
+        amount: String(amount),
+        title: deducted ? `${amount} coins removed` : `You got ${amount} free coins`,
+        body: message || (deducted ? "An admin adjusted your wallet." : "They're in your wallet — enjoy."),
+      },
+    });
+  });

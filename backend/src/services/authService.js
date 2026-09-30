@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 import ServiceProviderProfile from "../models/ServiceProviderProfile.js";
 import { platformDefaultsForNewProfile } from "./platformPricingService.js";
+import { applySignupBonus } from "./bonusService.js";
 import Wallet from "../models/Wallet.js";
 import { AppError } from "../utils/AppError.js";
 import appLogger from "../utils/appLogger.js";
@@ -104,6 +105,9 @@ export const provisionUser = async ({ phone, name, role, email }) => {
   }
   if (role === "user" || role === "service_provider") {
     await Wallet.create({ userId: user._id });
+    // Free coins for a new account, when an admin has switched the welcome bonus on. Carried
+    // on the returned document so the signup response can tell the app to celebrate it.
+    user.welcomeBonus = await applySignupBonus(user);
   }
 
   return user;
@@ -154,7 +158,13 @@ export const completeSignup = async ({ signupToken, name, role, email }) => {
 
   try {
     const user = await provisionUser({ phone, name: name.trim(), role, email });
-    return { token: signToken({ id: user._id, role: user.role }), user: await sanitizeUser(user) };
+    return {
+      token: signToken({ id: user._id, role: user.role }),
+      user: await sanitizeUser(user),
+      // Coins credited as a welcome bonus (0 when off), so the app can show it right away —
+      // a push can't reach an account that hasn't registered a device yet.
+      welcomeBonus: user.welcomeBonus ?? 0,
+    };
   } catch (err) {
     // Two concurrent completions race on the partial unique index; the loser gets a clean 409.
     if (err?.code === 11000) {

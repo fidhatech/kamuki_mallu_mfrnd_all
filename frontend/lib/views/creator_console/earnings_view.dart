@@ -278,6 +278,9 @@ class _Row extends StatelessWidget {
                 Text(transaction.title,
                     style: AppTextStyles.body
                         .copyWith(fontWeight: FontWeight.w700)),
+                if (transaction.note != null)
+                  Text(transaction.note!,
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.caption),
                 if (date != null)
                   Text(DateFormat('d MMM, HH:mm').format(date.toLocal()),
                       style: AppTextStyles.caption),

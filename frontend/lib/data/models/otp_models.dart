@@ -134,9 +134,13 @@ class OtpChallenge {
 
 /// A signed-in session: the 30-day JWT plus the account it belongs to.
 class AuthSession {
-  const AuthSession({required this.token, required this.user});
+  const AuthSession({required this.token, required this.user, this.welcomeBonus = 0});
   final String token;
   final UserModel user;
+
+  /// Free coins credited when this account was created (0 when the admin has
+  /// the welcome bonus off). Only a fresh signup carries it.
+  final int welcomeBonus;
 }
 
 /// `POST /api/auth/otp/verify` answers with one of two shapes. Branch on
