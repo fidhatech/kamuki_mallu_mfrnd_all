@@ -18,7 +18,11 @@ const requirePolicy = async () =>
     { upsert: true, setDefaultsOnInsert: true, returnDocument: "after" }
   );
 
-const payoutMinorFor = (policy, credits) => Math.max(0, credits * policy.creditToMinor - policy.feeMinor);
+/** Gross rupee value of the coins, less the percentage fee (rounded to the nearest paisa). */
+const payoutMinorFor = (policy, credits) => {
+  const gross = credits * policy.creditToMinor;
+  return Math.max(0, gross - Math.round((gross * (policy.feePercent ?? 0)) / 100));
+};
 
 export const getPolicy = async () => {
   const policy = await requirePolicy();
@@ -27,7 +31,7 @@ export const getPolicy = async () => {
     minimumCredits: policy.minimumCredits,
     creditToMinor: policy.creditToMinor,
     currency: policy.currency,
-    feeMinor: policy.feeMinor,
+    feePercent: policy.feePercent ?? 0,
     available: Boolean(provider),
   };
 };
@@ -339,15 +343,25 @@ export const getPolicySettings = async () => {
     minimumCredits: policy.minimumCredits,
     creditToMinor: policy.creditToMinor,
     currency: policy.currency,
-    feeMinor: policy.feeMinor,
+    feePercent: policy.feePercent ?? 0,
   };
 };
 
 export const setPolicy = async (updates, adminId) => {
-  const { minimumCredits, creditToMinor, feeMinor } = updates;
+  const { minimumCredits, creditToMinor, feePercent } = updates;
   // creditToMinor is what a creator is paid per coin — independent of what users pay for one
   // (TopupCatalog.purchaseValueMinor), so each can be set on its own.
-  for (const [key, value] of Object.entries({ minimumCredits, creditToMinor, feeMinor })) {
+  if (
+    feePercent !== undefined &&
+    (typeof feePercent !== "number" ||
+      !Number.isFinite(feePercent) ||
+      feePercent < 0 ||
+      feePercent > 100 ||
+      Math.round(feePercent * 100) !== feePercent * 100)
+  ) {
+    throw new AppError(400, "feePercent must be a percent from 0 to 100, with at most two decimals");
+  }
+  for (const [key, value] of Object.entries({ minimumCredits, creditToMinor })) {
     if (value !== undefined && (!Number.isInteger(value) || value < 0)) {
       throw new AppError(400, `${key} must be a non-negative integer`);
     }
@@ -355,7 +369,7 @@ export const setPolicy = async (updates, adminId) => {
   const set = { updatedBy: adminId ?? null };
   if (minimumCredits !== undefined) set.minimumCredits = minimumCredits;
   if (creditToMinor !== undefined) set.creditToMinor = creditToMinor;
-  if (feeMinor !== undefined) set.feeMinor = feeMinor;
+  if (feePercent !== undefined) set.feePercent = feePercent;
 
   await PayoutPolicy.findOneAndUpdate(
     { singleton: "singleton" },

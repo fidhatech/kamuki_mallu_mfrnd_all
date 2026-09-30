@@ -415,7 +415,8 @@ export interface PayoutPolicy {
   minimumCredits: number;
   creditToMinor: number;
   currency: string;
-  feeMinor: number;
+  /** The platform's fee on each withdrawal, as a percent of its value (up to two decimals). */
+  feePercent: number;
 }
 
 export type WithdrawalStatus = "pending" | "processing" | "paid" | "rejected" | "failed" | "cancelled";

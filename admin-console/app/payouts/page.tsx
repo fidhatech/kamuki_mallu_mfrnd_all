@@ -73,14 +73,19 @@ const STATUS_BADGE: Record<WithdrawalStatus, "outline" | "success" | "destructiv
   cancelled: "secondary",
 };
 
-// Mirrors payoutMinorFor in backend/src/services/payoutService.js — the fee comes off the top
-// and the payout never goes negative.
-const payoutMinorFor = (credits: number, creditToMinor: number, feeMinor: number) =>
-  Math.max(0, credits * creditToMinor - feeMinor);
+// Mirrors payoutMinorFor in backend/src/services/payoutService.js — the fee is a percent of the
+// withdrawal's value, rounded to the nearest paisa, and the payout never goes negative.
+const feeMinorFor = (grossMinor: number, feePercent: number) => Math.round((grossMinor * feePercent) / 100);
 
-// Credits and paise are integers end to end; a fractional value would only fail later at the
-// API, so the form refuses it here.
+// Coins are whole numbers; a fractional value would only fail later at the API.
 const parseCount = (value: string) => (/^\d+$/.test(value) ? Number(value) : null);
+
+/** "1.50" → 150 paise. Admins think in rupees; the API stores paise. */
+const parseRupees = (value: string) => (/^\d+(\.\d{1,2})?$/.test(value) ? Math.round(Number(value) * 100) : null);
+
+/** 0 to 100, at most two decimals. */
+const parsePercent = (value: string) =>
+  /^\d+(\.\d{1,2})?$/.test(value) && Number(value) <= 100 ? Number(value) : null;
 
 /**
  * Unlike the topup mode switch, `manual` is the safe default here — RazorpayX Fund Account
@@ -186,6 +191,8 @@ function PolicyField({
   value,
   onChange,
   hint,
+  prefix,
+  parse = parseCount,
 }: {
   id: string;
   label: string;
@@ -193,8 +200,10 @@ function PolicyField({
   value: string;
   onChange: (v: string) => void;
   hint?: string;
+  prefix?: string;
+  parse?: (v: string) => number | null;
 }) {
-  const invalid = parseCount(value) === null;
+  const invalid = parse(value) === null;
   return (
     <div className="grid grid-cols-[1fr_8.5rem] items-center gap-x-3 gap-y-0.5">
       <Label htmlFor={id} className="text-sm font-normal">
@@ -203,13 +212,18 @@ function PolicyField({
       <div className="relative row-span-2">
         <Input
           id={id}
-          inputMode="numeric"
+          inputMode={parse === parseCount ? "numeric" : "decimal"}
           value={value}
           aria-invalid={invalid}
           aria-describedby={hint ? `${id}-hint` : undefined}
           onChange={(e) => onChange(e.target.value.trim())}
-          className="pr-14 text-right font-mono"
+          className={cn("pr-14 text-right font-mono", prefix && "pl-7")}
         />
+        {prefix && (
+          <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-mono text-sm text-muted-foreground">
+            {prefix}
+          </span>
+        )}
         <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">
           {unit}
         </span>
@@ -226,14 +240,14 @@ function PolicyField({
 function PolicyCard({ policy, onSave }: { policy: PayoutPolicy | null; onSave: (next: Partial<PayoutPolicy>) => Promise<void> }) {
   const [minimumCredits, setMinimumCredits] = useState("");
   const [creditToMinor, setCreditToMinor] = useState("");
-  const [feeMinor, setFeeMinor] = useState("");
+  const [feePercent, setFeePercent] = useState("");
   const [saving, setSaving] = useState(false);
 
   const reset = useCallback(() => {
     if (!policy) return;
     setMinimumCredits(String(policy.minimumCredits));
-    setCreditToMinor(String(policy.creditToMinor));
-    setFeeMinor(String(policy.feeMinor));
+    setCreditToMinor(String(policy.creditToMinor / 100));
+    setFeePercent(String(policy.feePercent ?? 0));
   }, [policy]);
 
   useEffect(() => {
@@ -256,26 +270,25 @@ function PolicyCard({ policy, onSave }: { policy: PayoutPolicy | null; onSave: (
   }
 
   const min = parseCount(minimumCredits);
-  const rate = parseCount(creditToMinor);
-  const fee = parseCount(feeMinor);
+  const rate = parseRupees(creditToMinor);
+  const fee = parsePercent(feePercent);
   const valid = min !== null && rate !== null && fee !== null;
   const dirty =
-    minimumCredits !== String(policy.minimumCredits) ||
-    creditToMinor !== String(policy.creditToMinor) ||
-    feeMinor !== String(policy.feeMinor);
+    min !== policy.minimumCredits || rate !== policy.creditToMinor || fee !== (policy.feePercent ?? 0);
 
   // The slip previews the draft as it's typed; while a field is invalid it holds the saved value.
   const shown = valid
     ? { min, rate, fee }
-    : { min: policy.minimumCredits, rate: policy.creditToMinor, fee: policy.feeMinor };
+    : { min: policy.minimumCredits, rate: policy.creditToMinor, fee: policy.feePercent ?? 0 };
   const gross = shown.min * shown.rate;
-  const net = payoutMinorFor(shown.min, shown.rate, shown.fee);
+  const feeMinor = feeMinorFor(gross, shown.fee);
+  const net = Math.max(0, gross - feeMinor);
   const symbol = currencySymbol(policy.currency);
 
   const save = async () => {
     if (!valid) return;
     setSaving(true);
-    await onSave({ minimumCredits: min, creditToMinor: rate, feeMinor: fee });
+    await onSave({ minimumCredits: min, creditToMinor: rate, feePercent: fee });
     setSaving(false);
   };
 
@@ -295,19 +308,22 @@ function PolicyCard({ policy, onSave }: { policy: PayoutPolicy | null; onSave: (
         <PolicyField
           id="creditToMinor"
           label="Creators get per coin"
-          unit="paise"
+          unit="rupees"
+          prefix={currencySymbol(policy.currency)}
           value={creditToMinor}
           onChange={setCreditToMinor}
+          parse={parseRupees}
           // What users pay for a coin is set separately, on the Pricing page.
-          hint={rate !== null ? `${formatMinor(rate, policy.currency)} per coin withdrawn` : "Whole paise only"}
+          hint={rate !== null ? "What users pay is set on Pricing" : "Rupees, like 1 or 0.50"}
         />
         <PolicyField
-          id="feeMinor"
+          id="feePercent"
           label="Fee per withdrawal"
-          unit="paise"
-          value={feeMinor}
-          onChange={setFeeMinor}
-          hint={fee !== null ? `${formatMinor(fee, policy.currency)} kept per request` : "Whole paise only"}
+          unit="%"
+          value={feePercent}
+          onChange={setFeePercent}
+          parse={parsePercent}
+          hint={fee !== null ? "Of each withdrawal's value" : "0 to 100, like 2 or 2.5"}
         />
       </div>
 
@@ -320,8 +336,8 @@ function PolicyCard({ policy, onSave }: { policy: PayoutPolicy | null; onSave: (
             {shown.min.toLocaleString("en-IN")} coins
           </dt>
           <dd className="text-right">{formatMinor(gross, policy.currency)}</dd>
-          <dt className="font-sans text-muted-foreground">Fee</dt>
-          <dd className="text-right">− {formatMinor(shown.fee, policy.currency)}</dd>
+          <dt className="font-sans text-muted-foreground">Fee ({shown.fee}%)</dt>
+          <dd className="text-right">− {formatMinor(feeMinor, policy.currency)}</dd>
         </dl>
         <div className="relative -mx-4 my-3 border-t border-dashed border-border" aria-hidden>
           <span className="absolute -top-2 -left-2 size-4 rounded-full bg-card" />

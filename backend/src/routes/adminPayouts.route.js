@@ -238,7 +238,7 @@ router.patch("/payout-settings", patchPayoutSettingsAdmin);
  *     security: [{ bearerAuth: [] }]
  *     responses:
  *       200:
- *         description: "{ minimumCredits, creditToMinor, currency, feeMinor }"
+ *         description: "{ minimumCredits, creditToMinor, currency, feePercent }"
  *       401:
  *         description: Missing or invalid token.
  *       403:
@@ -260,7 +260,7 @@ router.patch("/payout-settings", patchPayoutSettingsAdmin);
  *             properties:
  *               minimumCredits: { type: integer, minimum: 0 }
  *               creditToMinor: { type: integer, minimum: 0 }
- *               feeMinor: { type: integer, minimum: 0 }
+ *               feePercent: { type: number, minimum: 0, maximum: 100, description: "Percent of each withdrawal's value, up to two decimals" }
  *     responses:
  *       200:
  *         description: The updated policy.

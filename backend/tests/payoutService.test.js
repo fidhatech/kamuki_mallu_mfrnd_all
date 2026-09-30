@@ -21,7 +21,7 @@ afterAll(async () => closeTestReplSet());
 async function seed() {
   const userId = new mongoose.Types.ObjectId();
   await Wallet.create({ userId, balance: 1000 });
-  await PayoutPolicy.create({ minimumCredits: 100, creditToMinor: 100, feeMinor: 0 });
+  await PayoutPolicy.create({ minimumCredits: 100, creditToMinor: 100, feePercent: 0 });
   await PayoutSetting.create({ provider: "manual" });
   const method = await PayoutMethod.create({
     userId,
@@ -72,6 +72,14 @@ describe("payoutService.createRequest", () => {
     expect(req.amountMinor).toBe(10000);
     const wallet = await Wallet.findOne({ userId });
     expect(wallet.balance).toBe(900);
+  });
+  it("takes the fee as a percent of the withdrawal's value", async () => {
+    const { userId, method } = await seed();
+    await PayoutPolicy.updateOne({}, { feePercent: 2.5 });
+    // 100 coins × ₹1 = ₹100, less 2.5% = ₹97.50. The coins debited are unchanged.
+    const req = await createRequest(userId, { credits: 100, payoutMethodId: method.id });
+    expect(req.amountMinor).toBe(9750);
+    expect((await Wallet.findOne({ userId })).balance).toBe(900);
   });
 });
 

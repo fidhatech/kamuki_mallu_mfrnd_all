@@ -131,7 +131,7 @@ class WithdrawalPolicy {
     this.minimumCredits = 0,
     this.creditToMinor = 0,
     this.currency = 'INR',
-    this.feeMinor = 0,
+    this.feePercent = 0,
     this.available = false,
   });
 
@@ -142,20 +142,25 @@ class WithdrawalPolicy {
   final int creditToMinor;
 
   final String currency;
-  final int feeMinor;
+
+  /// The platform's fee, as a percent of each withdrawal's value.
+  final double feePercent;
 
   /// False while the feature is switched off platform-wide.
   final bool available;
 
+  /// Fee in paise on a withdrawal of [credits] — mirrors the backend's rounding.
+  int feeMinorFor(int credits) => (credits * creditToMinor * feePercent / 100).round();
+
   int payoutMinorFor(int credits) =>
-      (credits * creditToMinor - feeMinor).clamp(0, 1 << 62);
+      (credits * creditToMinor - feeMinorFor(credits)).clamp(0, 1 << 62);
 
   factory WithdrawalPolicy.fromJson(Map<String, dynamic> json) =>
       WithdrawalPolicy(
         minimumCredits: (json['minimumCredits'] as num?)?.toInt() ?? 0,
         creditToMinor: (json['creditToMinor'] as num?)?.toInt() ?? 0,
         currency: (json['currency'] ?? 'INR').toString(),
-        feeMinor: (json['feeMinor'] as num?)?.toInt() ?? 0,
+        feePercent: (json['feePercent'] as num?)?.toDouble() ?? 0,
         available: json['available'] == true,
       );
 }

@@ -23,7 +23,7 @@ beforeEach(async () => {
   creator = await provisionUser({ phone: uniquePhone(), name: "Creator", role: "service_provider" });
   creatorToken = signToken({ id: creator._id, role: "service_provider" });
   await PayoutSetting.create({ provider: "manual" });
-  await PayoutPolicy.create({ minimumCredits: 100, creditToMinor: 100, feeMinor: 0 });
+  await PayoutPolicy.create({ minimumCredits: 100, creditToMinor: 100, feePercent: 0 });
 });
 
 afterEach(async () => clearTestReplSet());
@@ -35,7 +35,7 @@ describe("GET /api/provider/me/withdrawals/policy", () => {
   it("reflects the seeded policy", async () => {
     const res = await asCreator(request(app).get(`${BASE}/withdrawals/policy`));
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ minimumCredits: 100, creditToMinor: 100, currency: "INR", feeMinor: 0, available: true });
+    expect(res.body).toEqual({ minimumCredits: 100, creditToMinor: 100, currency: "INR", feePercent: 0, available: true });
   });
 
   it("401s without a token", async () => {

@@ -291,7 +291,7 @@ router.get("/me/subscribers", getMySubscribers);
  *     security: [{ bearerAuth: [] }]
  *     responses:
  *       200:
- *         description: "{ minimumCredits, creditToMinor, currency, feeMinor, available }"
+ *         description: "{ minimumCredits, creditToMinor, currency, feePercent, available }"
  *       401:
  *         description: Missing or invalid token.
  *       403:
