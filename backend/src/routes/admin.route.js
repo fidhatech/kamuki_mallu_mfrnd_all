@@ -26,6 +26,8 @@ import {
   getAnalyticsHandler,
   getInsightsHandler,
   patchCreatorPricing,
+  getPlatformPricingHandler,
+  patchPlatformPricing,
   patchCreatorAccess,
   patchCreatorAvailability,
   patchCreatorProfile,
@@ -199,7 +201,7 @@ router.delete("/bypass-numbers/:id", deleteBypassNumber);
  *         name: action
  *         schema:
  *           type: string
- *           enum: [bypass_login, bypass_created, bypass_updated, bypass_deleted, admin_login, admin_bootstrapped, admin_override_creator]
+ *           enum: [bypass_login, bypass_created, bypass_updated, bypass_deleted, admin_login, admin_bootstrapped, admin_override_creator, admin_update_platform_pricing]
  *       - in: query
  *         name: limit
  *         schema: { type: integer, default: 50, maximum: 200 }
@@ -457,12 +459,75 @@ router.get("/creators/:id/subscribers", getCreatorSubscribersHandler);
 
 /**
  * @swagger
+ * /api/admin/pricing:
+ *   get:
+ *     summary: Platform-wide prices and commission
+ *     description: >
+ *       What every creator follows unless their profile overrides that field. A null price
+ *       means the feature is not available anywhere it isn't overridden — never free.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200:
+ *         description: "{ pricing: { audioPerMinute, videoPerMinute, chatPerMinute, subscriptionWeekly }, commission: { audio, video, chat, subscription, content }, updatedAt }"
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ *   patch:
+ *     summary: Set platform-wide prices and/or commission
+ *     description: >
+ *       Applies at once to every creator who doesn't override the field. Prices are whole
+ *       credits (null clears the platform price, making the feature unavailable); commission
+ *       is a whole percent 0-100 of each charge, the platform's share rounded up. Calls and
+ *       chats already running keep the rate and commission they started with. Written to
+ *       AuthAuditLog as `admin_update_platform_pricing`.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               pricing:
+ *                 type: object
+ *                 properties:
+ *                   audioPerMinute: { type: integer, minimum: 0, nullable: true }
+ *                   videoPerMinute: { type: integer, minimum: 0, nullable: true }
+ *                   chatPerMinute: { type: integer, minimum: 0, nullable: true }
+ *                   subscriptionWeekly: { type: integer, minimum: 0, nullable: true }
+ *               commission:
+ *                 type: object
+ *                 properties:
+ *                   audio: { type: integer, minimum: 0, maximum: 100 }
+ *                   video: { type: integer, minimum: 0, maximum: 100 }
+ *                   chat: { type: integer, minimum: 0, maximum: 100 }
+ *                   subscription: { type: integer, minimum: 0, maximum: 100 }
+ *                   content: { type: integer, minimum: 0, maximum: 100 }
+ *     responses:
+ *       200:
+ *         description: The updated platform pricing.
+ *       400:
+ *         description: A price or percent was out of range or fractional, or the body was empty.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ */
+router.get("/pricing", getPlatformPricingHandler);
+router.patch("/pricing", patchPlatformPricing);
+
+/**
+ * @swagger
  * /api/admin/creators/{id}/pricing:
  *   patch:
- *     summary: Admin override of a creator's prices
+ *     summary: Override one creator's prices and/or commission
  *     description: >
- *       Same validation as the creator's own `PATCH /api/provider/me/pricing` — whole
- *       credits only. Written to AuthAuditLog as `admin_override_creator`.
+ *       Only admins set prices. Each field is a whole number (an override for this creator)
+ *       or null (drop the override and follow the platform again). Commission is a whole
+ *       percent under `commission`. Written to AuthAuditLog as `admin_override_creator`.
  *     tags: [Admin]
  *     security: [{ bearerAuth: [] }]
  *     parameters:
@@ -477,15 +542,23 @@ router.get("/creators/:id/subscribers", getCreatorSubscribersHandler);
  *           schema:
  *             type: object
  *             properties:
- *               audioPerMinute: { type: integer, minimum: 0 }
- *               videoPerMinute: { type: integer, minimum: 0 }
- *               chatPerMinute: { type: integer, minimum: 0 }
- *               subscriptionWeekly: { type: integer, minimum: 0 }
+ *               audioPerMinute: { type: integer, minimum: 0, nullable: true }
+ *               videoPerMinute: { type: integer, minimum: 0, nullable: true }
+ *               chatPerMinute: { type: integer, minimum: 0, nullable: true }
+ *               subscriptionWeekly: { type: integer, minimum: 0, nullable: true }
+ *               commission:
+ *                 type: object
+ *                 properties:
+ *                   audio: { type: integer, minimum: 0, maximum: 100, nullable: true }
+ *                   video: { type: integer, minimum: 0, maximum: 100, nullable: true }
+ *                   chat: { type: integer, minimum: 0, maximum: 100, nullable: true }
+ *                   subscription: { type: integer, minimum: 0, maximum: 100, nullable: true }
+ *                   content: { type: integer, minimum: 0, maximum: 100, nullable: true }
  *     responses:
  *       200:
- *         description: The creator's updated profile.
+ *         description: The creator's profile with effective pricing, pricingOverride, commission and commissionOverride.
  *       400:
- *         description: A price was negative or fractional, or the body was empty.
+ *         description: A value was out of range or fractional, or the body was empty.
  *       401:
  *         description: Missing or invalid token.
  *       403:

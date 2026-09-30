@@ -150,7 +150,7 @@ In every case the call is fully removed from the live registry and any pending r
 ## Rate snapshot (`ratePerMinuteSnapshot`)
 
 - Captured **once**, at the moment `call:initiate` succeeds, from the provider's `ServiceProviderProfile` at that instant — specifically the **rate matching the call's `callType`**: a `video` call snapshots `ratePerMinuteVideo`, an `audio` call snapshots `ratePerMinuteAudio`. The other call type's rate is irrelevant to this call.
-- It is stored on the `Call` document as a single `ratePerMinuteSnapshot` number and **never updated again for that call**, even if the provider changes their rates via `PATCH /api/provider/rate` while the call is still `ringing` or `ongoing`.
+- It is stored on the `Call` document as a single `ratePerMinuteSnapshot` number and **never updated again for that call**, even if an admin changes the creator's price while the call is still `ringing` or `ongoing`.
 - This is what a future "cost so far" UI (Phase 3 billing, not yet built) would multiply by elapsed minutes — but nothing today actually debits/credits the wallet during or after a call. See "What's NOT built yet."
 - The `insufficient_balance` check at initiate time compares the caller's wallet balance against that same call-type-specific rate **as read at that same moment** — i.e. the check and the snapshot are the same read, not two separate reads that could disagree.
 

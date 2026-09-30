@@ -12,7 +12,7 @@ import '../../core/utils/auth_errors.dart';
 import '../../core/widgets/app_snackbar.dart';
 import '../../core/widgets/gradient_button.dart';
 import '../home/home_shell.dart';
-import 'onboarding_pricing_view.dart';
+import 'onboarding_availability_view.dart';
 import 'widgets/auth_scaffold.dart';
 import 'widgets/onboarding_progress.dart' show onboardingStepCountForRole;
 import 'widgets/avatar_photo_picker.dart';
@@ -77,7 +77,7 @@ class _OnboardingPhotoViewState extends State<OnboardingPhotoView> {
     // already gotten to rather than stalling them here.
     if (_isCreator) {
       Get.to(
-        () => const OnboardingPricingView(),
+        () => const OnboardingAvailabilityView(),
         transition: Transition.rightToLeftWithFade,
         duration: const Duration(milliseconds: 420),
         curve: Curves.easeOutCubic,

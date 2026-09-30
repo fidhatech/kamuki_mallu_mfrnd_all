@@ -231,6 +231,7 @@ export const registerChatHandlers = (io, socket) => {
         payerId: accountId,
         payeeId: creatorId,
         ratePerMinute: verdict.rate,
+        commissionPct: session.commissionPctSnapshot ?? 0,
         tickMs: chatTickMs(),
         onTick: async ({ payerBalance }) => {
           const billed = await ChatSession.findByIdAndUpdate(

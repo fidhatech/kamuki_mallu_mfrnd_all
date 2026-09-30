@@ -110,6 +110,21 @@ describe("startBilling", () => {
     expect((await Wallet.findOne({ userId: payee._id })).balance).toBe(20);
   });
 
+  it("credits the payee net of the commission snapshot, platform share rounded up", async () => {
+    const payer = await makeUser("user", 100);
+    const payee = await makeUser("service_provider");
+
+    await billUntilTick(
+      "session-commission",
+      { sessionType: "call", payerId: payer._id, payeeId: payee._id, ratePerMinute: 5, commissionPct: 30 },
+      2
+    );
+
+    // 30% of 5 = 1.5 → platform keeps 2, creator gets 3 per minute. The payer pays in full.
+    expect((await Wallet.findOne({ userId: payer._id })).balance).toBe(90);
+    expect((await Wallet.findOne({ userId: payee._id })).balance).toBe(6);
+  });
+
   it("labels the ledger rows by session type", async () => {
     const payer = await makeUser("user", 100);
     const payee = await makeUser("service_provider");

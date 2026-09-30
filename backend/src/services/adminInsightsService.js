@@ -1,3 +1,4 @@
+import { serializeAdminPricing } from "./platformPricingService.js";
 import mongoose from "mongoose";
 import Wallet from "../models/Wallet.js";
 import WalletTransaction from "../models/WalletTransaction.js";
@@ -391,14 +392,16 @@ export const getCreatorEarnings = async (creatorId) => {
 
 export const getCreatorDetail = async (creatorId) => {
   const user = await requireCreatorUser(creatorId);
-  const [profile, earnings, liveStatus] = await Promise.all([
+  const [profile, rawProfile, earnings, liveStatus] = await Promise.all([
     getOwnProfile(creatorId),
+    ServiceProviderProfile.findOne({ userId: creatorId }),
     getCreatorEarnings(creatorId),
     getLiveStatus(creatorId),
   ]);
 
   return {
     ...profile,
+    ...serializeAdminPricing(rawProfile),
     phone: user.phone ?? null,
     live: profile.verification.state === "approved",
     earnings,

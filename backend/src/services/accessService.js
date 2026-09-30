@@ -3,14 +3,13 @@ import ServiceProviderProfile from "../models/ServiceProviderProfile.js";
 import Subscription from "../models/Subscription.js";
 import Block from "../models/Block.js";
 import Wallet from "../models/Wallet.js";
-import { resolveRate } from "./pricingScheduleService.js";
 import { AppError } from "../utils/AppError.js";
 import { acceptsAudioCalls, acceptsVideoCalls } from "../utils/availability.js";
 import { requireObjectId } from "../utils/objectId.js";
 
 // One service answers "can this user do this thing with this creator right now", and every
-// call site — REST and socket — asks it rather than re-deriving the rules. The creator sets
-// their own terms per feature, which without this would spray conditionals through every
+// call site — REST and socket — asks it rather than re-deriving the rules. Each creator has
+// their own terms per feature (admin-set prices, their own access and availability), which without this would spray conditionals through every
 // handler; adding a fourth billable feature later means adding a case here, not auditing the
 // codebase.
 
@@ -115,7 +114,13 @@ export const canAccess = async ({ userId, creatorId, feature }) => {
     return deny("creator_unavailable");
   }
 
-  const rate = config.rateField ? resolveRate(profile, config.rateField) : null;
+  // An unpriced feature (no platform price and no override) is unavailable, never free —
+  // free is an explicit 0 set by an admin.
+  const rate = config.rateField ? (profile.pricing?.[config.rateField] ?? null) : null;
+  if (config.rateField && rate === null) {
+    return deny("creator_unavailable");
+  }
+
   const subscription = await findActiveSubscription(userId, creatorId);
 
   // 4. The creator gated this feature behind a subscription.

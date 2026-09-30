@@ -1,3 +1,4 @@
+import { commissionFor } from "./platformPricingService.js";
 import ChatThread from "../models/ChatThread.js";
 import ChatMessage from "../models/ChatMessage.js";
 import ChatSession from "../models/ChatSession.js";
@@ -324,6 +325,7 @@ export const createSession = async ({ threadId, userId, creatorId, ratePerMinute
     userId,
     creatorId,
     ratePerMinuteSnapshot: ratePerMinute,
+    commissionPctSnapshot: await commissionFor(creatorId, "chat"),
     startedAt: new Date(),
     status: "active",
   });

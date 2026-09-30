@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import Wallet from "../models/Wallet.js";
 import { applyTransaction } from "./walletService.js";
+import { splitCharge } from "./platformPricingService.js";
 import { AppError } from "../utils/AppError.js";
 import appLogger from "../utils/appLogger.js";
 
@@ -21,14 +22,20 @@ const billOneMinute = async (sessionId) => {
   if (!entry || entry.settling) return;
   entry.settling = true;
 
-  const { sessionType, payerId, payeeId, ratePerMinute } = entry;
+  const { sessionType, payerId, payeeId, ratePerMinute, commissionPct } = entry;
+  // The payer pays the full rate; the creator is credited what's left after the platform's
+  // cut. The difference stays out of every wallet — it is the platform's revenue.
+  const { creator: payeeCredit } = splitCharge(ratePerMinute, commissionPct);
   const dbSession = await mongoose.startSession();
   let insufficientBalance = false;
 
   try {
     await dbSession.withTransaction(async () => {
       await applyTransaction(payerId, `${sessionType}_debit`, -ratePerMinute, sessionId, dbSession);
-      await applyTransaction(payeeId, `${sessionType}_credit`, ratePerMinute, sessionId, dbSession);
+      // A 100% commission leaves nothing to credit, and applyTransaction rejects a zero amount.
+      if (payeeCredit > 0) {
+        await applyTransaction(payeeId, `${sessionType}_credit`, payeeCredit, sessionId, dbSession);
+      }
     });
   } catch (err) {
     if (err instanceof AppError && err.status === 422) {
@@ -87,6 +94,7 @@ export const startBilling = ({
   payerId,
   payeeId,
   ratePerMinute,
+  commissionPct = 0,
   onTick,
   onInsufficientBalance,
   tickMs,
@@ -99,6 +107,7 @@ export const startBilling = ({
     payerId,
     payeeId,
     ratePerMinute,
+    commissionPct,
     onTick,
     onInsufficientBalance,
     settling: false,

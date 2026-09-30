@@ -163,36 +163,7 @@ Errors:
 
 ## Service provider rate
 
-`PATCH /api/provider/rate`
-
-Auth: required. Role required: `service_provider` only (`admin` and `user` get `403`).
-
-Rates are **split by call type**: a provider has a separate per-minute rate for audio calls and for video calls. Send whichever one(s) you want to change; the omitted field is left unchanged.
-
-Request body:
-
-| Field | Type | Required | Constraint |
-|---|---|---|---|
-| `ratePerMinuteAudio` | number | conditional | Must be a finite number `>= 0`. A rate of `0` is valid (free audio calls); negative or non-numeric is rejected. |
-| `ratePerMinuteVideo` | number | conditional | Must be a finite number `>= 0`. A rate of `0` is valid (free video calls); negative or non-numeric is rejected. |
-
-**At least one of `ratePerMinuteAudio` / `ratePerMinuteVideo` is required.** A body with neither is rejected `400`. Any field you omit keeps its current stored value; any field you send is validated and updated.
-
-Success — `200 OK` (always returns **both** current rates, whichever you changed):
-
-```json
-{ "ratePerMinuteAudio": 15, "ratePerMinuteVideo": 25 }
-```
-
-This is always the caller's **own** profile — scoped internally by `req.user.id` from the JWT, not by any ID in the body or URL. There is no way to pass another provider's ID and change their rate; the endpoint has no such parameter at all. Calling it before any rate has ever been set upserts a fresh `ServiceProviderProfile` (the field you didn't send defaults to `0`).
-
-Errors:
-
-| Status | When |
-|---|---|
-| 400 | Neither `ratePerMinuteAudio` nor `ratePerMinuteVideo` provided; or a provided value is not a number, `NaN`/`Infinity`, or negative |
-| 401 | Missing/invalid/expired token |
-| 403 | Authenticated but role is not `service_provider` |
+Removed. Creators no longer set prices: admins set them platform-wide and per creator (see `creator-profiles.md`). `PATCH /api/provider/rate` now returns `404`.
 
 ## Seed & topup endpoints (dev-only test tooling)
 
@@ -279,7 +250,7 @@ Errors:
 | 200 | Success — read or update (login, rate update, existing-user seed upsert, topup) |
 | 201 | Success — new resource created (register, first-time seed user) |
 | 400 | Request validation failed (bad/missing field, bad enum value, non-integer amount, negative rate, zero amount) |
-| 401 | No/invalid/expired JWT — applies to `requireAuth`-protected routes (e.g. `/api/provider/rate`, `GET /api/wallet`), and to login with wrong credentials |
+| 401 | No/invalid/expired JWT — applies to `requireAuth`-protected routes (e.g. `GET /api/provider/me`, `GET /api/wallet`), and to login with wrong credentials |
 | 403 | Authenticated, but the caller's role isn't allowed on this route (RBAC failure) |
 | 404 | Referenced resource not found — `/api/seed/topup` with an unknown email, or `GET /api/wallet` for an account with no wallet (an `admin`) |
 | 409 | Conflict — register with an email that's already taken (register never upserts; only seed does) |

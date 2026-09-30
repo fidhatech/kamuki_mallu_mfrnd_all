@@ -88,105 +88,23 @@ class AccessVerdict {
       );
 }
 
-/// One time-of-day override slot on a creator's schedule (`PATCH
-/// /api/provider/me/pricing-schedule`). Same window every day, in UTC minute-
-/// of-day — `startMinute` 0-1439, `endMinute` 1-1440 (exclusive at the top,
-/// so 1440 reaches through the last minute of the day). A slot only needs to
-/// carry the streams it overrides: anything it doesn't set falls back to the
-/// creator's flat `CreatorPricing`, which is why the three rates here are
-/// nullable rather than defaulting to zero — zero is a real, free price and
-/// must not be confused with "not overridden".
-class PricingTimeSlot {
-  const PricingTimeSlot({
-    required this.startMinute,
-    required this.endMinute,
+/// A creator's effective prices, set by the platform (admins only — a
+/// creator can't change them). `null` means the feature isn't priced, so it
+/// isn't offered at all; `0` is a real, free price.
+class CreatorPricing {
+  const CreatorPricing({
     this.audioPerMinute,
     this.videoPerMinute,
     this.chatPerMinute,
+    this.subscriptionWeekly,
   });
 
-  final int startMinute;
-  final int endMinute;
   final int? audioPerMinute;
   final int? videoPerMinute;
   final int? chatPerMinute;
+  final int? subscriptionWeekly;
 
-  bool overlaps(PricingTimeSlot other) =>
-      startMinute < other.endMinute && other.startMinute < endMinute;
-
-  PricingTimeSlot copyWith({
-    int? startMinute,
-    int? endMinute,
-    int? audioPerMinute,
-    bool clearAudio = false,
-    int? videoPerMinute,
-    bool clearVideo = false,
-    int? chatPerMinute,
-    bool clearChat = false,
-  }) =>
-      PricingTimeSlot(
-        startMinute: startMinute ?? this.startMinute,
-        endMinute: endMinute ?? this.endMinute,
-        audioPerMinute:
-            clearAudio ? null : (audioPerMinute ?? this.audioPerMinute),
-        videoPerMinute:
-            clearVideo ? null : (videoPerMinute ?? this.videoPerMinute),
-        chatPerMinute: clearChat ? null : (chatPerMinute ?? this.chatPerMinute),
-      );
-
-  static String formatMinute(int minute) {
-    final clamped = minute.clamp(0, 1440);
-    final hour = (clamped ~/ 60) % 24;
-    final minutePart = clamped % 60;
-    // 1440 is midnight at the end of the day, not the start — display it as
-    // 24:00 rather than wrapping to 00:00, which would read as a zero-length
-    // slot instead of one that runs to the end of the day.
-    final displayHour = clamped == 1440 ? 24 : hour;
-    return '${displayHour.toString().padLeft(2, '0')}:${minutePart.toString().padLeft(2, '0')}';
-  }
-
-  String get rangeLabel =>
-      '${formatMinute(startMinute)}–${formatMinute(endMinute)} UTC';
-
-  factory PricingTimeSlot.fromJson(Map<String, dynamic> json) =>
-      PricingTimeSlot(
-        startMinute: (json['startMinute'] as num?)?.toInt() ?? 0,
-        endMinute: (json['endMinute'] as num?)?.toInt() ?? 0,
-        audioPerMinute: (json['audioPerMinute'] as num?)?.toInt(),
-        videoPerMinute: (json['videoPerMinute'] as num?)?.toInt(),
-        chatPerMinute: (json['chatPerMinute'] as num?)?.toInt(),
-      );
-
-  Map<String, dynamic> toJson() => {
-        'startMinute': startMinute,
-        'endMinute': endMinute,
-        if (audioPerMinute != null) 'audioPerMinute': audioPerMinute,
-        if (videoPerMinute != null) 'videoPerMinute': videoPerMinute,
-        if (chatPerMinute != null) 'chatPerMinute': chatPerMinute,
-      };
-}
-
-/// The creator's four prices, in whole credits. `0` means free, not unset.
-class CreatorPricing {
-  const CreatorPricing({
-    this.audioPerMinute = 0,
-    this.videoPerMinute = 0,
-    this.chatPerMinute = 0,
-    this.subscriptionWeekly = 0,
-    this.timeSlots = const [],
-  });
-
-  final int audioPerMinute;
-  final int videoPerMinute;
-  final int chatPerMinute;
-  final int subscriptionWeekly;
-
-  /// Time-of-day overrides, normalized (sorted, non-overlapping) by the
-  /// server. Never sliced for `subscriptionWeekly` — that price is not
-  /// time-sensitive.
-  final List<PricingTimeSlot> timeSlots;
-
-  int rateFor(String feature) {
+  int? rateFor(String feature) {
     switch (feature) {
       case 'video':
         return videoPerMinute;
@@ -201,24 +119,12 @@ class CreatorPricing {
   factory CreatorPricing.fromJson(Map<String, dynamic>? json) {
     if (json == null) return const CreatorPricing();
     return CreatorPricing(
-      audioPerMinute: (json['audioPerMinute'] as num?)?.toInt() ?? 0,
-      videoPerMinute: (json['videoPerMinute'] as num?)?.toInt() ?? 0,
-      chatPerMinute: (json['chatPerMinute'] as num?)?.toInt() ?? 0,
-      subscriptionWeekly: (json['subscriptionWeekly'] as num?)?.toInt() ?? 0,
-      timeSlots: ((json['timeSlots'] as List?) ?? const [])
-          .whereType<Map>()
-          .map((e) => PricingTimeSlot.fromJson(
-              e.map((k, v) => MapEntry(k.toString(), v))))
-          .toList(),
+      audioPerMinute: (json['audioPerMinute'] as num?)?.toInt(),
+      videoPerMinute: (json['videoPerMinute'] as num?)?.toInt(),
+      chatPerMinute: (json['chatPerMinute'] as num?)?.toInt(),
+      subscriptionWeekly: (json['subscriptionWeekly'] as num?)?.toInt(),
     );
   }
-
-  Map<String, dynamic> toJson() => {
-        'audioPerMinute': audioPerMinute,
-        'videoPerMinute': videoPerMinute,
-        'chatPerMinute': chatPerMinute,
-        'subscriptionWeekly': subscriptionWeekly,
-      };
 }
 
 /// The creator's own switches. Deliberately separate from socket presence: a

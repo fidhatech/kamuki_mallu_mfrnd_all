@@ -84,11 +84,12 @@ describe("User", () => {
 });
 
 describe("ServiceProviderProfile", () => {
-  it("defaults audio and video rates to 0 and enforces one profile per user", async () => {
+  it("leaves prices unset (admin-set, never a default) and enforces one profile per user", async () => {
     const userId = new mongoose.Types.ObjectId();
     const profile = await ServiceProviderProfile.create({ userId });
-    expect(profile.pricing.audioPerMinute).toBe(0);
-    expect(profile.pricing.videoPerMinute).toBe(0);
+    expect(profile.pricing.audioPerMinute).toBeUndefined();
+    expect(profile.pricing.videoPerMinute).toBeUndefined();
+    expect(profile.commission.audio).toBe(0);
     await expect(ServiceProviderProfile.create({ userId })).rejects.toThrow();
   });
 });

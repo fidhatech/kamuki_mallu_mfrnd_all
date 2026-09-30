@@ -286,7 +286,7 @@ class _CreatorProfileViewState extends State<CreatorProfileView>
       creatorId: profile.id,
       name: profile.displayName,
       type: type,
-      rate: verdict.rate ?? profile.pricing.rateFor(type),
+      rate: verdict.rate ?? profile.pricing.rateFor(type) ?? 0,
     );
   }
 
@@ -301,7 +301,7 @@ class _CreatorProfileViewState extends State<CreatorProfileView>
           peerId: profile.id,
           peerName: profile.displayName,
           chatRatePerMinute:
-              profile.verdict('chat').rate ?? profile.pricing.chatPerMinute,
+              profile.verdict('chat').rate ?? profile.pricing.chatPerMinute ?? 0,
         ),
       );
     } catch (e) {
@@ -359,9 +359,11 @@ class _CreatorProfileViewState extends State<CreatorProfileView>
                           ? (sub!.inGracePeriod
                               ? 'Cancelled — access until it expires'
                               : 'Exclusive posts unlocked')
-                          : profile.pricing.subscriptionWeekly <= 0
-                              ? 'Free · weekly'
-                              : '${profile.pricing.subscriptionWeekly} coins / week',
+                          : switch (profile.pricing.subscriptionWeekly) {
+                              null => 'Not available yet',
+                              <= 0 => 'Free · weekly',
+                              final price => '$price coins / week',
+                            },
                       style: TextStyle(
                         color: active
                             ? AppColors.textSecondary
@@ -383,10 +385,13 @@ class _CreatorProfileViewState extends State<CreatorProfileView>
   }
 
   void _openSubscribeSheet(CreatorProfile profile) {
+    // No platform price yet: there is nothing to buy.
+    final weeklyPrice = profile.pricing.subscriptionWeekly;
+    if (weeklyPrice == null) return;
     SubscribeSheet.show(
       context,
       creatorName: profile.displayName,
-      weeklyPrice: profile.pricing.subscriptionWeekly,
+      weeklyPrice: weeklyPrice,
       balance: _wallet.balance.value,
       subscription: profile.subscription,
       onSubscribe: () async {
@@ -430,9 +435,11 @@ class _CreatorProfileViewState extends State<CreatorProfileView>
             _Stat(label: 'Posts', value: '${profile.stats.contentCount}'),
             _Stat(
               label: 'Chat',
-              value: profile.pricing.chatPerMinute <= 0
-                  ? 'Free'
-                  : '${profile.pricing.chatPerMinute}/min',
+              value: switch (profile.pricing.chatPerMinute) {
+                null => 'Off',
+                <= 0 => 'Free',
+                final rate => '$rate/min',
+              },
             ),
           ],
         ),

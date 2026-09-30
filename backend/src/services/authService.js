@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 import ServiceProviderProfile from "../models/ServiceProviderProfile.js";
+import { platformDefaultsForNewProfile } from "./platformPricingService.js";
 import Wallet from "../models/Wallet.js";
 import { AppError } from "../utils/AppError.js";
 import appLogger from "../utils/appLogger.js";
@@ -98,7 +99,8 @@ export const provisionUser = async ({ phone, name, role, email }) => {
   });
 
   if (role === "service_provider") {
-    await ServiceProviderProfile.create({ userId: user._id });
+    // Prices and commission come from the platform — creators never set their own.
+    await ServiceProviderProfile.create({ userId: user._id, ...(await platformDefaultsForNewProfile()) });
   }
   if (role === "user" || role === "service_provider") {
     await Wallet.create({ userId: user._id });

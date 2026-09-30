@@ -12,6 +12,9 @@ const callSchema = new mongoose.Schema(
       default: "ringing",
     },
     ratePerMinuteSnapshot: { type: Number, required: true, min: 0 },
+    // The platform's cut at the moment the session began; a later commission change never
+    // reprices a session already running.
+    commissionPctSnapshot: { type: Number, default: 0, min: 0, max: 100 },
     minutesBilled: { type: Number, default: 0 },
     endReason: {
       type: String,

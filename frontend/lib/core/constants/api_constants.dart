@@ -51,9 +51,6 @@ class ApiConstants {
 
   // ── The creator's own console ───────────────────────────────────────
   static const String providerMe = '/api/provider/me';
-  static const String providerPricing = '/api/provider/me/pricing';
-  static const String providerPricingSchedule =
-      '/api/provider/me/pricing-schedule';
   static const String providerAccess = '/api/provider/me/access';
   static const String providerAvailability = '/api/provider/me/availability';
   static const String providerCompleteOnboarding =

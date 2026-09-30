@@ -2,7 +2,6 @@ import '../../core/config/app_config.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
-import '../models/creator_model.dart';
 import '../models/earnings_model.dart';
 import '../models/paginated.dart';
 import '../models/provider_profile_model.dart';
@@ -44,37 +43,6 @@ class ProviderRepository {
       if (profilePhotoId != null) 'profilePhotoId': profilePhotoId,
       if (coverPhotoId != null) 'coverPhotoId': coverPhotoId,
     });
-    return ProviderProfile.fromJson(json);
-  }
-
-  /// **Whole credits only.** A creator typing `2.5` gets a `400` — and the
-  /// reason matters: a fractional rate would not fail at save time, it would
-  /// fail at every billing tick, silently. `0` is legitimate and means free.
-  ///
-  /// A price change does not affect anything already running: calls and chat
-  /// sessions snapshot the rate when they start, and subscriptions and
-  /// unlocks snapshot the price when bought.
-  Future<ProviderProfile> updatePricing(CreatorPricing pricing) async {
-    final json = await _api.patch(
-      ApiConstants.providerPricing,
-      body: pricing.toJson(),
-    );
-    return ProviderProfile.fromJson(json);
-  }
-
-  /// `PATCH /api/provider/me/pricing-schedule` — the full schedule, replaced
-  /// wholesale each save (not a diff against the previous one, unlike the
-  /// other four `PATCH` endpoints). An empty list clears it back to flat
-  /// pricing only. The server re-sorts and validates non-overlap; the
-  /// returned profile's `pricing.timeSlots` is the normalized copy to adopt,
-  /// not necessarily byte-identical to what was sent.
-  Future<ProviderProfile> updatePricingSchedule(
-    List<PricingTimeSlot> slots,
-  ) async {
-    final json = await _api.patch(
-      ApiConstants.providerPricingSchedule,
-      body: {'timeSlots': slots.map((s) => s.toJson()).toList()},
-    );
     return ProviderProfile.fromJson(json);
   }
 

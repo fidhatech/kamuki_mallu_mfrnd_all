@@ -1,6 +1,9 @@
 import { requireCreatorUser } from "./adminInsightsService.js";
+import User from "../models/User.js";
+import { setCreatorPricing, serializeAdminPricing } from "./platformPricingService.js";
 import {
-  updatePricing,
+  getOrCreateProfile,
+  serializeOwnProfile,
   updateAccess,
   updateAvailability,
   updateProfile,
@@ -8,7 +11,9 @@ import {
 
 export const overrideCreatorPricing = async (creatorId, body) => {
   await requireCreatorUser(creatorId);
-  return updatePricing(creatorId, body);
+  await getOrCreateProfile(creatorId);
+  const profile = await setCreatorPricing(creatorId, body);
+  return { ...serializeOwnProfile(profile, await User.findById(creatorId)), ...serializeAdminPricing(profile) };
 };
 
 export const overrideCreatorAccess = async (creatorId, body) => {

@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { syncCreatorsToPlatform } from "../services/platformPricingService.js";
 import appLogger from "../utils/appLogger.js";
 
 /**
@@ -78,4 +79,21 @@ export const migrateCallAvailability = async () => {
     appLogger.info(`Split call availability into audio/video on ${result.modifiedCount} creator profile(s)`, "DB");
   }
   return result.modifiedCount;
+};
+
+/**
+ * Prices and commission moved from the creator to the admin: the platform sets them, and a
+ * per-creator `pricingOverride` / `commissionOverride` is the only exception. On the first
+ * boot no overrides exist, so this re-points every creator at the platform values — which is
+ * the intended reset of the prices creators had set themselves — and drops the retired
+ * time-of-day schedule. On every later boot it only repairs drift from an interrupted
+ * platform change. Idempotent.
+ */
+export const migrateAdminPricing = async () => {
+  const collection = mongoose.connection.collection("serviceproviderprofiles");
+  await collection.updateMany(
+    { "pricing.timeSlots": { $exists: true } },
+    { $unset: { "pricing.timeSlots": "" } }
+  );
+  await syncCreatorsToPlatform();
 };

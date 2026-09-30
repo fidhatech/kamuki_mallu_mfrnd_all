@@ -212,8 +212,10 @@ class _CallRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final audio = creator.availability.acceptingAudioCalls;
-    final video = creator.availability.acceptingVideoCalls;
+    // An unpriced call type isn't offered at all — the platform hasn't set a
+    // price for it — so it gets no button, same as one switched off.
+    final audio = creator.availability.acceptingAudioCalls && creator.pricing.audioPerMinute != null;
+    final video = creator.availability.acceptingVideoCalls && creator.pricing.videoPerMinute != null;
 
     if (!audio && !video) {
       return Row(
@@ -237,7 +239,7 @@ class _CallRow extends StatelessWidget {
           Expanded(
             child: _CallPill(
               icon: Icons.call_rounded,
-              credits: creator.pricing.audioPerMinute,
+              credits: creator.pricing.audioPerMinute!,
               locked: creator.requiresSubscriptionFor('audio'),
               busy: preparing == 'audio',
               primary: false,
@@ -249,7 +251,7 @@ class _CallRow extends StatelessWidget {
           Expanded(
             child: _CallPill(
               icon: Icons.videocam_rounded,
-              credits: creator.pricing.videoPerMinute,
+              credits: creator.pricing.videoPerMinute!,
               locked: creator.requiresSubscriptionFor('video'),
               busy: preparing == 'video',
               primary: true,

@@ -34,7 +34,6 @@ const makeCreator = async ({
   access = {},
   availability = {},
   pricing = {},
-  timeSlots = [],
 } = {}) => {
   const user = await provisionUser({
     phone: uniquePhone(),
@@ -56,11 +55,10 @@ const makeCreator = async ({
         (availability.acceptingAudioCalls ?? availability.acceptingCalls ?? true) ||
         (availability.acceptingVideoCalls ?? availability.acceptingCalls ?? true),
       "availability.acceptingChats": availability.acceptingChats ?? true,
-      "pricing.audioPerMinute": pricing.audioPerMinute ?? RATE,
-      "pricing.videoPerMinute": pricing.videoPerMinute ?? RATE,
-      "pricing.chatPerMinute": pricing.chatPerMinute ?? RATE,
-      "pricing.subscriptionWeekly": pricing.subscriptionWeekly ?? 100,
-      "pricing.timeSlots": timeSlots,
+      "pricing.audioPerMinute": pricing.audioPerMinute === undefined ? RATE : pricing.audioPerMinute,
+      "pricing.videoPerMinute": pricing.videoPerMinute === undefined ? RATE : pricing.videoPerMinute,
+      "pricing.chatPerMinute": pricing.chatPerMinute === undefined ? RATE : pricing.chatPerMinute,
+      "pricing.subscriptionWeekly": pricing.subscriptionWeekly === undefined ? 100 : pricing.subscriptionWeekly,
     },
     { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
   );
@@ -581,40 +579,22 @@ describe("canAccess — input validation", () => {
   });
 });
 
-describe("canAccess — time-slot pricing", () => {
-  // Built off the real current time rather than a mocked clock — mongodb-memory-server's
-  // driver relies on real timers internally, and jest.useFakeTimers() hangs every DB call.
-  // A 2-minute window around "now" gives ample slack for a millisecond-scale DB round trip.
-  const currentMinuteOfDay = () => {
-    const now = new Date();
-    return now.getUTCHours() * 60 + now.getUTCMinutes();
-  };
-
-  it("uses the slot rate during a window that covers the current time", async () => {
-    const minuteOfDay = currentMinuteOfDay();
-    const creator = await makeCreator({
-      pricing: { videoPerMinute: 10 },
-      timeSlots: [
-        { startMinute: minuteOfDay, endMinute: Math.min(minuteOfDay + 2, 1440), videoPerMinute: 25 },
-      ],
-    });
-    const user = await makeUser({ balance: 100 });
+describe("canAccess — admin-set pricing", () => {
+  // No platform price and no override leaves a feature unpriced, and unpriced must read as
+  // unavailable — never as free, or a fresh deploy would give calls away.
+  it("denies an unpriced feature as creator_unavailable, even with money in the wallet", async () => {
+    const creator = await makeCreator({ pricing: { videoPerMinute: null } });
+    const user = await makeUser({ balance: 1000 });
 
     const verdict = await canAccess({ userId: user._id, creatorId: creator._id, feature: "video" });
-    expect(verdict.rate).toBe(25);
+    expect(verdict).toMatchObject({ allowed: false, reason: "creator_unavailable", rate: null });
   });
 
-  it("falls back to the base rate when no slot covers the current time", async () => {
-    const minuteOfDay = currentMinuteOfDay();
-    // Place the slot in whichever half of the day does NOT contain "now".
-    const [startMinute, endMinute] = minuteOfDay < 720 ? [720, 1440] : [0, 720];
-    const creator = await makeCreator({
-      pricing: { videoPerMinute: 10 },
-      timeSlots: [{ startMinute, endMinute, videoPerMinute: 25 }],
-    });
-    const user = await makeUser({ balance: 100 });
+  it("still allows an explicit 0 — free is a price an admin chose", async () => {
+    const creator = await makeCreator({ pricing: { videoPerMinute: 0 } });
+    const user = await makeUser();
 
     const verdict = await canAccess({ userId: user._id, creatorId: creator._id, feature: "video" });
-    expect(verdict.rate).toBe(10);
+    expect(verdict).toMatchObject({ allowed: true, rate: 0 });
   });
 });

@@ -7,6 +7,7 @@ import ChatSession from "../models/ChatSession.js";
 import ContentUnlock from "../models/ContentUnlock.js";
 import WalletTransaction from "../models/WalletTransaction.js";
 import { applyTransaction } from "./walletService.js";
+import { commissionFor, splitCharge } from "./platformPricingService.js";
 import { assertAccess, findActiveSubscription } from "./accessService.js";
 import { AppError } from "../utils/AppError.js";
 import { paginate, parseLimit } from "../utils/cursor.js";
@@ -89,8 +90,19 @@ const moveCredits = async ({ userId, creatorId, amount, reference, session }) =>
   // A free subscription moves no money at all: applyTransaction rejects a zero amount, and
   // writing two no-op ledger rows would be noise in the creator's earnings anyway.
   if (amount === 0) return;
+  // The subscriber pays the full price; the creator is credited net of the platform's cut.
+  const { creator } = splitCharge(amount, await commissionFor(creatorId, "subscription", session));
   await applyTransaction(userId, "subscription_debit", -amount, reference, session);
-  await applyTransaction(creatorId, "subscription_credit", amount, reference, session);
+  if (creator > 0) await applyTransaction(creatorId, "subscription_credit", creator, reference, session);
+};
+
+/** An unpriced subscription (no platform price, no override) cannot be bought. */
+const requirePrice = (profile) => {
+  const price = profile?.pricing?.subscriptionWeekly;
+  if (price === null || price === undefined) {
+    throw new AppError(409, "subscriptions to this creator are not available yet");
+  }
+  return price;
 };
 
 /** Translate the wallet's 422 into the 402 the API contract uses for "out of credits". */
@@ -118,7 +130,7 @@ export const subscribe = async (userId, { creatorId }) => {
   }
 
   const profile = await ServiceProviderProfile.findOne({ userId: creatorId });
-  const priceCredits = profile.pricing.subscriptionWeekly;
+  const priceCredits = requirePrice(profile);
 
   const now = new Date();
   const session = await mongoose.startSession();
@@ -244,7 +256,7 @@ export const renewSubscription = async (userId, subscriptionId) => {
 
   const profile = await ServiceProviderProfile.findOne({ userId: sub.creatorId });
   // A renewal is a fresh purchase at TODAY's price, and the row's snapshot moves with it.
-  const priceCredits = profile.pricing.subscriptionWeekly;
+  const priceCredits = requirePrice(profile);
 
   // Extend from the current expiry when still inside the period, so renewing early never
   // loses paid-for days; restart from now when it has already lapsed.

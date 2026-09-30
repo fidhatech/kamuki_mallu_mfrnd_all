@@ -191,23 +191,19 @@ The creator's full profile, including everything the public view hides: their da
 }
 ```
 
-### The four `PATCH` endpoints
+### The three `PATCH` endpoints
 
 All partial — send only what changed; omitted fields are untouched. All return the full profile.
 
 | Endpoint | Body | Notes |
 |---|---|---|
 | `PATCH /me` | `displayName` `bio` `gender` `dateOfBirth` `languages` `categories` `profilePhotoId` `coverPhotoId` | `bio` ≤ 500 chars. `dateOfBirth` must be 18+. Photo ids must be confirmed uploads the creator owns, and are public immediately |
-| `PATCH /me/pricing` | `audioPerMinute` `videoPerMinute` `chatPerMinute` `subscriptionWeekly` | **Whole credits only.** `0` means free |
 | `PATCH /me/access` | `audio` `video` `chat`, each `open` or `subscribers_only` | |
 | `PATCH /me/availability` | `acceptingCalls` `acceptingChats`, booleans | |
 
-Two things worth surfacing in the creator app's UI:
+**Creators don't set prices.** Admins set them platform-wide (`/api/admin/pricing`) and can override any one creator (`PATCH /api/admin/creators/{id}/pricing`), along with the platform's commission on each stream. `pricing.*` on every profile is the effective price, and a `null` price means the feature isn't offered: render no button for it rather than "Free". `0` is a real, admin-chosen free price. The creator app doesn't show prices.
 
-- **Prices are integers.** A creator typing `2.5` gets a `400`. Use a stepper or an integer keypad, not a decimal field. (The reason is that credits are whole units and a fractional rate would not fail at save time — it would fail at every billing tick, silently.)
-- **`0` is a legitimate price and means free.** A creator setting `chatPerMinute: 0` gets chat with no billed session at all. Make that explicit in the UI ("Free") rather than showing "0/min", which reads like a bug.
-
-A price change **does not affect anything already running**: calls and chat sessions snapshot the rate when they start, and subscriptions and content unlocks snapshot the price when bought. Say so in the editor — creators reasonably worry about it.
+A price change **does not affect anything already running**: calls and chat sessions snapshot the rate and commission when they start, and subscriptions and content unlocks snapshot the price when bought.
 
 Availability is separate from being online. A creator can be connected but not accepting calls; that produces `creator_unavailable`, not `offline`. Give it its own toggle, not a status derived from the socket.
 
@@ -265,10 +261,6 @@ Cursor-paginated. Includes subscribers who have **cancelled but whose paid perio
   "nextCursor": null
 }
 ```
-
-### `PATCH /api/provider/rate` (legacy)
-
-Still works, writes through to `pricing.audioPerMinute` / `pricing.videoPerMinute`. Deprecated — it cannot set the chat or subscription price. New clients should use `/me/pricing`.
 
 ---
 

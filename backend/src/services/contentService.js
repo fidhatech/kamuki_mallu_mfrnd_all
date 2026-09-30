@@ -4,6 +4,7 @@ import ContentUnlock from "../models/ContentUnlock.js";
 import Subscription from "../models/Subscription.js";
 import ServiceProviderProfile from "../models/ServiceProviderProfile.js";
 import { applyTransaction } from "./walletService.js";
+import { commissionFor, splitCharge } from "./platformPricingService.js";
 import { canAccess, assertAccess, findActiveSubscription } from "./accessService.js";
 import { getViewUrl, requireUsableMedia } from "./storageService.js";
 import { AppError } from "../utils/AppError.js";
@@ -314,17 +315,18 @@ export const unlockContent = async (userId, contentId) => {
         content._id.toString(),
         session
       );
-      await applyTransaction(
-        content.creatorId,
-        "content_credit",
+      // The buyer pays the post's price; the creator is credited net of the platform's cut.
+      const { creator } = splitCharge(
         content.priceCredits,
-        content._id.toString(),
-        session
+        await commissionFor(content.creatorId, "content", session)
       );
+      if (creator > 0) {
+        await applyTransaction(content.creatorId, "content_credit", creator, content._id.toString(), session);
+      }
 
       await Content.updateOne(
         { _id: content._id },
-        { $inc: { "stats.unlockCount": 1, "stats.earnedCredits": content.priceCredits } },
+        { $inc: { "stats.unlockCount": 1, "stats.earnedCredits": creator } },
         { session }
       );
     });

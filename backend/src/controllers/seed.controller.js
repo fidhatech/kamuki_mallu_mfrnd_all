@@ -1,8 +1,9 @@
 import User from "../models/User.js";
-import ServiceProviderProfile from "../models/ServiceProviderProfile.js";
 import Wallet from "../models/Wallet.js";
 import { hashPassword } from "../services/authService.js";
 import { applyTransaction } from "../services/walletService.js";
+import { setCreatorPricing } from "../services/platformPricingService.js";
+import { getOrCreateProfile } from "../services/providerProfileService.js";
 import { normalizePhone } from "../utils/phone.js";
 import { AppError } from "../utils/AppError.js";
 
@@ -64,15 +65,13 @@ export const seedUser = async (req, res) => {
   }
 
   if (role === "service_provider") {
-    // Legacy `ratePerMinute` sets both; the specific fields override it.
-    await ServiceProviderProfile.findOneAndUpdate(
-      { userId: user._id },
-      {
-        "pricing.audioPerMinute": ratePerMinuteAudio ?? ratePerMinute ?? 0,
-        "pricing.videoPerMinute": ratePerMinuteVideo ?? ratePerMinute ?? 0,
-      },
-      { upsert: true, setDefaultsOnInsert: true }
-    );
+    // Legacy `ratePerMinute` sets both; the specific fields override it. Written as admin
+    // overrides so a platform price change doesn't overwrite a seeded creator's rates.
+    await getOrCreateProfile(user._id);
+    await setCreatorPricing(user._id, {
+      audioPerMinute: ratePerMinuteAudio ?? ratePerMinute ?? 0,
+      videoPerMinute: ratePerMinuteVideo ?? ratePerMinute ?? 0,
+    });
   }
 
   let wallet = null;

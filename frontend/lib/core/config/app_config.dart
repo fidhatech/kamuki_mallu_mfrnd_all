@@ -16,13 +16,6 @@ class AppConfig {
   /// [AddPayoutMethodView] are wired against them.
   static const bool withdrawalsEnabled = true;
 
-  /// Gap 2 — who owns the rate card. Today a creator sets their own prices
-  /// (`PATCH /api/provider/me/pricing`). The product wants admin-set rates.
-  /// When the admin becomes the owner, flip this to `false`: the pricing
-  /// screen turns read-only and explains who sets the numbers, instead of
-  /// letting a creator type a value the server will start ignoring.
-  static const bool creatorCanEditPricing = true;
-
   /// Gap 3 — voice chat rooms. No endpoints, no socket namespace.
   static const bool voiceRoomsEnabled = false;
 

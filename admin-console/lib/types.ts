@@ -13,11 +13,28 @@ export type Cursor = string | null;
 export type AccessMode = "open" | "subscribers_only";
 export type VerificationState = "unverified" | "pending" | "approved" | "rejected";
 
+/** Admin-set prices in whole coins. null = not priced, so the feature isn't offered (never free). */
 export interface Pricing {
-  audioPerMinute: number;
-  videoPerMinute: number;
-  chatPerMinute: number;
-  subscriptionWeekly: number;
+  audioPerMinute: number | null;
+  videoPerMinute: number | null;
+  chatPerMinute: number | null;
+  subscriptionWeekly: number | null;
+}
+
+/** The platform's cut of each stream, as a whole percent. */
+export interface Commission {
+  audio: number;
+  video: number;
+  chat: number;
+  subscription: number;
+  content: number;
+}
+
+/** `GET /api/admin/pricing` — what every creator follows unless overridden. */
+export interface PlatformPricing {
+  pricing: Pricing;
+  commission: Commission;
+  updatedAt: string | null;
 }
 
 export interface AccessRules {
@@ -137,6 +154,10 @@ export interface CreatorProfile {
 /** `GET /api/admin/creators/:id` (`getCreatorDetail`) adds phone, live status and earnings
  * on top of `CreatorProfile`. */
 export interface CreatorDetail extends CreatorProfile {
+  /** Per-creator exceptions; null means the field follows the platform. */
+  pricingOverride: Pricing;
+  commission: Commission;
+  commissionOverride: Record<keyof Commission, number | null>;
   phone: string | null;
   live: boolean;
   earnings: { balance: number; totals: EarningsTotals };

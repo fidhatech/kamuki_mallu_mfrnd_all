@@ -2,11 +2,9 @@ import 'dart:io';
 
 import 'package:get/get.dart';
 
-import '../core/config/app_config.dart';
 import '../core/notifications/push_service.dart';
 import '../core/media/upload_service.dart';
 import '../core/network/api_exception.dart';
-import '../data/models/creator_model.dart';
 import '../data/models/earnings_model.dart';
 import '../data/models/media_model.dart';
 import '../data/models/provider_profile_model.dart';
@@ -21,10 +19,8 @@ import 'call_controller.dart';
 /// Two product facts shape this screen. A creator is **live from signup** —
 /// `verification.state` defaults to `approved` and the only transition that
 /// happens in practice is an admin suspension — so the home state is the
-/// working console, not a waiting room. And whether the creator may set their
-/// own prices is a product decision, not a technical one: today they can, and
-/// [AppConfig.creatorCanEditPricing] is what flips the whole screen read-only
-/// when the admin becomes the owner of the rate card.
+/// working console, not a waiting room. Prices are set by the platform's
+/// admins, never by the creator, so there is no rate card here.
 class ProviderConsoleController extends GetxController {
   ProviderConsoleController({
     required ProviderRepository repository,
@@ -71,8 +67,6 @@ class ProviderConsoleController extends GetxController {
   String? _earningsCursor;
   String? _subscribersCursor;
   bool _subscribersExhausted = false;
-
-  bool get canEditPricing => AppConfig.creatorCanEditPricing;
 
   /// A suspended creator is hidden from discovery with calls and chat closed,
   /// and only an admin can lift it — re-uploading anything will not.
@@ -201,44 +195,6 @@ class ProviderConsoleController extends GetxController {
       error.value = e.message;
     } finally {
       loadingSubscribers.value = false;
-    }
-  }
-
-  // ── Rate card ─────────────────────────────────────────────────────
-
-  /// Saves the four prices. **Whole credits only** — a fractional rate is
-  /// rejected at save time, and the reason is worth surfacing: it would not
-  /// fail loudly later, it would fail at every billing tick, silently.
-  Future<String?> savePricing(CreatorPricing pricing) async {
-    if (!canEditPricing) {
-      return 'Rates are set by the admin team and cannot be changed here.';
-    }
-    saving.value = true;
-    try {
-      _adopt(await _repo.updatePricing(pricing));
-      return null;
-    } on ApiException catch (e) {
-      return e.message;
-    } finally {
-      saving.value = false;
-    }
-  }
-
-  /// Replaces the whole time-of-day schedule in one call — the endpoint
-  /// itself is whole-schedule-replace, not a diff, so there is nothing
-  /// partial to send. `[]` clears it back to flat pricing only.
-  Future<String?> savePricingSchedule(List<PricingTimeSlot> slots) async {
-    if (!canEditPricing) {
-      return 'Rates are set by the admin team and cannot be changed here.';
-    }
-    saving.value = true;
-    try {
-      _adopt(await _repo.updatePricingSchedule(slots));
-      return null;
-    } on ApiException catch (e) {
-      return e.message;
-    } finally {
-      saving.value = false;
     }
   }
 

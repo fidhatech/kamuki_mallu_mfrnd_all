@@ -77,12 +77,12 @@ describe("GET /api/provider/me", () => {
     expect(res.status).toBe(200);
     expect(res.body.userId).toBe(creator._id.toString());
     expect(res.body.name).toBe("Creator One");
+    // No platform price set yet, so nothing is priced — unpriced, not free.
     expect(res.body.pricing).toEqual({
-      audioPerMinute: 0,
-      videoPerMinute: 0,
-      chatPerMinute: 0,
-      subscriptionWeekly: 0,
-      timeSlots: [],
+      audioPerMinute: null,
+      videoPerMinute: null,
+      chatPerMinute: null,
+      subscriptionWeekly: null,
     });
     expect(res.body.access).toEqual({ audio: "open", video: "open", chat: "open" });
     expect(res.body.availability).toEqual({
@@ -200,138 +200,15 @@ describe("PATCH /api/provider/me", () => {
   });
 });
 
-describe("PATCH /api/provider/me/pricing", () => {
-  it("sets the four prices", async () => {
-    const res = await asCreator(request(app).patch("/api/provider/me/pricing")).send({
-      audioPerMinute: 10,
-      videoPerMinute: 20,
-      chatPerMinute: 5,
-      subscriptionWeekly: 100,
-    });
-
-    expect(res.status).toBe(200);
-    expect(res.body.pricing).toEqual({
-      audioPerMinute: 10,
-      videoPerMinute: 20,
-      chatPerMinute: 5,
-      subscriptionWeekly: 100,
-      timeSlots: [],
-    });
-
-    const profile = await ServiceProviderProfile.findOne({ userId: creator._id });
-    expect(profile.pricing.chatPerMinute).toBe(5);
-  });
-
-  it("leaves omitted prices untouched", async () => {
-    await asCreator(request(app).patch("/api/provider/me/pricing")).send({ audioPerMinute: 10 });
-    const res = await asCreator(request(app).patch("/api/provider/me/pricing")).send({
-      chatPerMinute: 3,
-    });
-
-    expect(res.body.pricing.audioPerMinute).toBe(10);
-    expect(res.body.pricing.chatPerMinute).toBe(3);
-  });
-
-  it("accepts 0, which means the feature is free", async () => {
-    const res = await asCreator(request(app).patch("/api/provider/me/pricing")).send({
-      chatPerMinute: 0,
-    });
-    expect(res.status).toBe(200);
-    expect(res.body.pricing.chatPerMinute).toBe(0);
-  });
-
-  it("rejects negative and non-integer prices", async () => {
-    for (const bad of [-1, 2.5, "10", null]) {
-      const res = await asCreator(request(app).patch("/api/provider/me/pricing")).send({
-        audioPerMinute: bad,
-      });
-      expect(res.status).toBe(400);
+describe("creator pricing endpoints are gone", () => {
+  // Only admins set prices (platform-wide, or per creator from the admin console).
+  it.each(["/api/provider/me/pricing", "/api/provider/me/pricing-schedule", "/api/provider/rate"])(
+    "%s no longer exists",
+    async (path) => {
+      const res = await asCreator(request(app).patch(path)).send({ audioPerMinute: 10 });
+      expect(res.status).toBe(404);
     }
-  });
-
-  it("rejects an empty body", async () => {
-    const res = await asCreator(request(app).patch("/api/provider/me/pricing")).send({});
-    expect(res.status).toBe(400);
-  });
-});
-
-describe("PATCH /api/provider/me/pricing-schedule", () => {
-  it("persists slots and round-trips them via GET /me", async () => {
-    const res = await asCreator(request(app).patch("/api/provider/me/pricing-schedule")).send({
-      timeSlots: [{ startMinute: 600, endMinute: 720, videoPerMinute: 25 }],
-    });
-
-    expect(res.status).toBe(200);
-    expect(res.body.pricing.timeSlots).toEqual([
-      { startMinute: 600, endMinute: 720, videoPerMinute: 25 },
-    ]);
-
-    const me = await asCreator(request(app).get("/api/provider/me"));
-    expect(me.body.pricing.timeSlots).toEqual([
-      { startMinute: 600, endMinute: 720, videoPerMinute: 25 },
-    ]);
-  });
-
-  it("sorts slots by startMinute and only includes overridden fields", async () => {
-    const res = await asCreator(request(app).patch("/api/provider/me/pricing-schedule")).send({
-      timeSlots: [
-        { startMinute: 600, endMinute: 720, videoPerMinute: 25 },
-        { startMinute: 0, endMinute: 600, audioPerMinute: 5 },
-      ],
-    });
-
-    expect(res.body.pricing.timeSlots).toEqual([
-      { startMinute: 0, endMinute: 600, audioPerMinute: 5 },
-      { startMinute: 600, endMinute: 720, videoPerMinute: 25 },
-    ]);
-  });
-
-  it("clears the schedule with an empty array", async () => {
-    await asCreator(request(app).patch("/api/provider/me/pricing-schedule")).send({
-      timeSlots: [{ startMinute: 0, endMinute: 100, audioPerMinute: 5 }],
-    });
-    const res = await asCreator(request(app).patch("/api/provider/me/pricing-schedule")).send({
-      timeSlots: [],
-    });
-    expect(res.body.pricing.timeSlots).toEqual([]);
-  });
-
-  it("400s an invalid schedule and requires the timeSlots field", async () => {
-    expect(
-      (await asCreator(request(app).patch("/api/provider/me/pricing-schedule")).send({})).status
-    ).toBe(400);
-    expect(
-      (
-        await asCreator(request(app).patch("/api/provider/me/pricing-schedule")).send({
-          timeSlots: [{ startMinute: 700, endMinute: 700 }],
-        })
-      ).status
-    ).toBe(400);
-    expect(
-      (
-        await asCreator(request(app).patch("/api/provider/me/pricing-schedule")).send({
-          timeSlots: [
-            { startMinute: 0, endMinute: 700 },
-            { startMinute: 600, endMinute: 1000 },
-          ],
-        })
-      ).status
-    ).toBe(400);
-  });
-
-  it("403s a non-provider and 401s an anonymous caller", async () => {
-    expect(
-      (
-        await asUser(request(app).patch("/api/provider/me/pricing-schedule")).send({
-          timeSlots: [],
-        })
-      ).status
-    ).toBe(403);
-    expect(
-      (await request(app).patch("/api/provider/me/pricing-schedule").send({ timeSlots: [] }))
-        .status
-    ).toBe(401);
-  });
+  );
 });
 
 describe("PATCH /api/provider/me/access", () => {
@@ -511,23 +388,3 @@ describe("GET /api/provider/me/earnings", () => {
   });
 });
 
-describe("PATCH /api/provider/rate (legacy alias)", () => {
-  it("still works and writes through to pricing", async () => {
-    const res = await asCreator(request(app).patch("/api/provider/rate")).send({
-      ratePerMinuteAudio: 8,
-      ratePerMinuteVideo: 20,
-    });
-
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ ratePerMinuteAudio: 8, ratePerMinuteVideo: 20 });
-
-    const profile = await ServiceProviderProfile.findOne({ userId: creator._id });
-    expect(profile.pricing.audioPerMinute).toBe(8);
-    expect(profile.pricing.videoPerMinute).toBe(20);
-  });
-
-  it("still rejects a body with neither rate", async () => {
-    const res = await asCreator(request(app).patch("/api/provider/rate")).send({});
-    expect(res.status).toBe(400);
-  });
-});

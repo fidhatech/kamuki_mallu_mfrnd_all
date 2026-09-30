@@ -1,12 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { toast } from "sonner";
 import { ResolvedMedia } from "../../../components/ContentThumb";
 import { CreatorAvatar } from "../../../components/CreatorAvatar";
 import { CreatorContentPanel } from "../../../components/CreatorContentPanel";
 import { CreatorSubscribersPanel } from "../../../components/CreatorSubscribersPanel";
+import { PricingEditor, type PricingChanges } from "../../../components/PricingEditor";
+import { Skeleton } from "../../../components/ui/skeleton";
 import { Badge } from "../../../components/ui/badge";
 import { BorderBeam } from "../../../components/ui/border-beam";
 import { Button } from "../../../components/ui/button";
@@ -24,16 +27,13 @@ import {
   FieldDescription,
   FieldGroup,
   FieldLabel,
-  FieldLegend,
-  FieldSeparator,
-  FieldSet,
 } from "../../../components/ui/field";
 import { Input } from "../../../components/ui/input";
 import { Switch } from "../../../components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../../components/ui/tabs";
 import { Textarea } from "../../../components/ui/textarea";
 import { api } from "../../../lib/api";
-import type { AccessRules, Availability, CreatorDetail, LiveStatus, Pricing } from "../../../lib/types";
+import type { AccessRules, Availability, CreatorDetail, LiveStatus, PlatformPricing } from "../../../lib/types";
 
 // Same four-stream color mapping the Dashboard chart and the Subscribers tab's breakdown
 // bar already use (calls -> chart-1, chat -> chart-2, content -> chart-3, subscriptions ->
@@ -45,111 +45,43 @@ const EARNINGS_SEGMENTS: { key: "calls" | "chat" | "content" | "subscriptions"; 
   { key: "subscriptions", label: "subs", color: "var(--chart-4)" },
 ];
 
-const CALL_PRICE_FIELDS = [
-  { key: "audioPerMinute", label: "Audio", description: "Charged per minute of an audio call." },
-  { key: "videoPerMinute", label: "Video", description: "Charged per minute of a video call." },
-] as const satisfies { key: keyof Pricing; label: string; description: string }[];
-
-const OTHER_PRICE_FIELDS = [
-  { key: "chatPerMinute", label: "Chat", description: "Charged per minute of a timed chat session." },
-  {
-    key: "subscriptionWeekly",
-    label: "Subscription",
-    description: "Charged once per week — also what gates subscriber-only calls and chat.",
-  },
-] as const satisfies { key: keyof Pricing; label: string; description: string }[];
-
-function PriceField({
-  field,
-  value,
-  onChange,
-}: {
-  field: { key: keyof Pricing; label: string; description: string };
-  value: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <Field>
-      <FieldLabel htmlFor={`price-${field.key}`}>{field.label}</FieldLabel>
-      <FieldDescription>{field.description}</FieldDescription>
-      <div className="relative">
-        <Input
-          id={`price-${field.key}`}
-          type="number"
-          min={0}
-          step={1}
-          value={value}
-          onChange={(e) => onChange(e.target.value === "" ? 0 : Number(e.target.value))}
-          className="pr-16 font-mono tabular-nums"
-        />
-        <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">
-          coins
-        </span>
-      </div>
-    </Field>
-  );
-}
-
 function PricingForm({ detail, onSaved }: { detail: CreatorDetail; onSaved: () => void }) {
-  const [draft, setDraft] = useState<Pricing>(detail.pricing);
-  const [saving, setSaving] = useState(false);
+  const [platform, setPlatform] = useState<PlatformPricing | null>(null);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDraft(detail.pricing);
-  }, [detail]);
+    api.getPlatformPricing().then((res) => {
+      if (res.ok && res.data) setPlatform(res.data);
+      else toast(res.error ?? "Couldn't load platform pricing");
+    });
+  }, []);
 
-  const ALL_PRICE_FIELDS = [...CALL_PRICE_FIELDS, ...OTHER_PRICE_FIELDS];
-  const dirty = ALL_PRICE_FIELDS.some((f) => draft[f.key] !== detail.pricing[f.key]);
+  const values = useMemo(
+    () => ({ pricing: detail.pricingOverride, commission: detail.commissionOverride }),
+    [detail],
+  );
 
-  const save = async () => {
-    const body: Partial<Pricing> = {};
-    for (const f of ALL_PRICE_FIELDS) {
-      if (draft[f.key] !== detail.pricing[f.key]) body[f.key] = draft[f.key];
-    }
-    setSaving(true);
-    const res = await api.overrideCreatorPricing(detail.userId, body);
-    setSaving(false);
+  if (!platform) return <Skeleton className="h-96 rounded-xl" />;
+
+  const save = async (changes: PricingChanges) => {
+    const res = await api.overrideCreatorPricing(detail.userId, {
+      ...changes.pricing,
+      ...(Object.keys(changes.commission).length ? { commission: changes.commission } : {}),
+    });
     toast(res.ok ? "Pricing updated" : (res.error ?? "Failed to update pricing"));
     if (res.ok) onSaved();
+    return res.ok;
   };
 
   return (
-    <Card>
-      <CardContent className="pt-6">
-        <FieldGroup>
-          <FieldSet>
-            <FieldLegend variant="label">Calls</FieldLegend>
-            <div className="grid gap-4 sm:grid-cols-2">
-              {CALL_PRICE_FIELDS.map((f) => (
-                <PriceField
-                  key={f.key}
-                  field={f}
-                  value={draft[f.key]}
-                  onChange={(v) => setDraft({ ...draft, [f.key]: v })}
-                />
-              ))}
-            </div>
-          </FieldSet>
-          <FieldSeparator />
-          <FieldSet>
-            <FieldLegend variant="label">Chat &amp; subscription</FieldLegend>
-            <div className="grid gap-4 sm:grid-cols-2">
-              {OTHER_PRICE_FIELDS.map((f) => (
-                <PriceField
-                  key={f.key}
-                  field={f}
-                  value={draft[f.key]}
-                  onChange={(v) => setDraft({ ...draft, [f.key]: v })}
-                />
-              ))}
-            </div>
-          </FieldSet>
-          <Button className="self-start" disabled={!dirty || saving} onClick={save}>
-            {saving ? "Saving…" : "Save pricing"}
-          </Button>
-        </FieldGroup>
-      </CardContent>
-    </Card>
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">
+        Empty fields follow{" "}
+        <Link href="/pricing" className="text-primary underline-offset-4 hover:underline">
+          platform pricing
+        </Link>
+        . Type a value to set a custom one for this creator.
+      </p>
+      <PricingEditor mode="creator" platform={platform} values={values} onSave={save} />
+    </div>
   );
 }
 

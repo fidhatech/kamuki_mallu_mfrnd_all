@@ -11,6 +11,7 @@ import {
   findCallByUser,
 } from "./callRegistry.js";
 import { canAccess } from "../services/accessService.js";
+import { commissionFor } from "../services/platformPricingService.js";
 import { startBilling, stopBilling } from "../services/sessionBillingService.js";
 import { canWake, notifyIncomingCall, notifyCallEnded } from "../services/pushService.js";
 
@@ -110,6 +111,7 @@ export const registerCallHandlers = (io, socket) => {
     }
 
     const ratePerMinuteSnapshot = verdict.rate;
+    const commissionPctSnapshot = await commissionFor(providerId, callType);
 
     const caller = await User.findById(userId);
 
@@ -118,6 +120,7 @@ export const registerCallHandlers = (io, socket) => {
       providerId,
       callType,
       ratePerMinuteSnapshot,
+      commissionPctSnapshot,
     });
     const callId = call._id.toString();
 
@@ -166,6 +169,7 @@ export const registerCallHandlers = (io, socket) => {
       payerId: entry.callerId,
       payeeId: entry.providerId,
       ratePerMinute: call.ratePerMinuteSnapshot,
+      commissionPct: call.commissionPctSnapshot ?? 0,
       onTick: async ({ payerBalance }) => {
         const billed = await Call.findByIdAndUpdate(
           callId,

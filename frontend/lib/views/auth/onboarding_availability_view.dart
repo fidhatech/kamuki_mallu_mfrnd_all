@@ -60,7 +60,7 @@ class _OnboardingAvailabilityViewState
       showBack: true,
       title: 'Ready to go live?',
       subtitle: 'Choose what you\'re open to. Change it anytime.',
-      step: const (5, 5),
+      step: const (4, 4),
       footer: GradientButton(
         label: 'Go live',
         trailingIcon: Icons.rocket_launch_rounded,

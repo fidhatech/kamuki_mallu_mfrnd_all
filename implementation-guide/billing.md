@@ -82,7 +82,7 @@ Both happen together or neither does (server-side Mongo transaction) — there i
 
 ## `ratePerMinuteSnapshot` — locked at call start
 
-As `calling.md` already states, the rate is captured **once** when `call:initiate` succeeds and is **never changed for that call**, even if the provider updates their rates via `PATCH /api/provider/rate` mid-call. The captured value is the provider's **rate for this call's `callType`** — a video call locks in `ratePerMinuteVideo`, an audio call locks in `ratePerMinuteAudio` — and that single snapshot is exactly what's debited from the caller (and credited to the provider) each completed minute. Consequences for the billing UI:
+As `calling.md` already states, the rate is captured **once** when `call:initiate` succeeds and is **never changed for that call**, even if an admin changes the creator's price mid-call. The captured value is the provider's **rate for this call's `callType`** — a video call locks in `ratePerMinuteVideo`, an audio call locks in `ratePerMinuteAudio` — and that single snapshot is exactly what's debited from the caller (and credited to the provider) each completed minute. Consequences for the billing UI:
 
 - Every minute of a given call is billed at the **same** rate — the one in effect when the call started.
 - **Total charged = `minutesBilled × (the rate shown at call start)`.** You can rely on this arithmetic; a mid-call rate change does not retroactively (or prospectively) affect the ongoing call.

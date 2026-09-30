@@ -106,13 +106,13 @@ function PricingCell({ pricing }: { pricing: Pricing }) {
               <div className="flex items-center gap-1 text-muted-foreground">
                 <f.icon className="size-3.5" />
                 <span className="font-mono text-xs tabular-nums text-foreground">
-                  {pricing[f.value]}
+                  {pricing[f.value] ?? "–"}
                 </span>
               </div>
             }
           />
           <TooltipContent>
-            {f.label}: {pricing[f.value]} coins{f.suffix}
+            {f.label}: {pricing[f.value] === null ? "not offered" : `${pricing[f.value]} coins${f.suffix}`}
           </TooltipContent>
         </Tooltip>
       ))}

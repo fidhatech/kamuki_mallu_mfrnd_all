@@ -1,8 +1,8 @@
 import mongoose from "mongoose";
 
-// The creator's whole public identity and rulebook. The organising principle of Phase 5 is
-// that the creator sets their own terms, so pricing, access and availability all live here
-// and accessService reads them rather than each call site re-deriving the rules.
+// The creator's whole public identity and rulebook: pricing, commission, access and
+// availability all live here and accessService reads them rather than each call site
+// re-deriving the rules. Prices and commission are admin-set; the rest is the creator's.
 const serviceProviderProfileSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, unique: true },
@@ -22,30 +22,39 @@ const serviceProviderProfileSchema = new mongoose.Schema(
     languages: { type: [String], default: [] },
     categories: { type: [String], default: [] },
 
-    // Credits are integers, and walletService rejects a non-integer amount — so a fractional
-    // rate would not fail at save time, it would fail every billing tick. Hence min 0 here
-    // and an integer check at the API boundary.
+    // The EFFECTIVE prices — what billing, discovery and every serializer read. Only admins
+    // set prices: each field is `pricingOverride.<field>` when that is set, else the platform
+    // price (models/PlatformPricing.js), kept in sync by platformPricingService. Denormalised
+    // so discovery can still sort and filter on price with an index. Unset means the feature
+    // is not available (never "free" — free is an explicit 0).
     pricing: {
-      audioPerMinute: { type: Number, default: 0, min: 0 },
-      videoPerMinute: { type: Number, default: 0, min: 0 },
-      chatPerMinute: { type: Number, default: 0, min: 0 },
-      subscriptionWeekly: { type: Number, default: 0, min: 0 },
-      // Same schedule every day, UTC minute-of-day. Business-rule validation (no overlap,
-      // integer rates) lives in pricingScheduleService.validateTimeSlots — schema-level
-      // constraints alone can't express "no two slots overlap".
-      timeSlots: {
-        type: [
-          {
-            _id: false,
-            startMinute: { type: Number, required: true, min: 0, max: 1439 },
-            endMinute: { type: Number, required: true, min: 1, max: 1440 },
-            audioPerMinute: { type: Number, min: 0 },
-            videoPerMinute: { type: Number, min: 0 },
-            chatPerMinute: { type: Number, min: 0 },
-          },
-        ],
-        default: [],
-      },
+      audioPerMinute: { type: Number, min: 0 },
+      videoPerMinute: { type: Number, min: 0 },
+      chatPerMinute: { type: Number, min: 0 },
+      subscriptionWeekly: { type: Number, min: 0 },
+    },
+    // Admin's per-creator exceptions to the platform price. Unset = follow the platform.
+    pricingOverride: {
+      audioPerMinute: { type: Number, min: 0 },
+      videoPerMinute: { type: Number, min: 0 },
+      chatPerMinute: { type: Number, min: 0 },
+      subscriptionWeekly: { type: Number, min: 0 },
+    },
+    // The platform's cut of each stream, as a whole percent — effective value, same sync
+    // rule as `pricing`. Snapshotted onto a call or chat session when it starts.
+    commission: {
+      audio: { type: Number, min: 0, max: 100, default: 0 },
+      video: { type: Number, min: 0, max: 100, default: 0 },
+      chat: { type: Number, min: 0, max: 100, default: 0 },
+      subscription: { type: Number, min: 0, max: 100, default: 0 },
+      content: { type: Number, min: 0, max: 100, default: 0 },
+    },
+    commissionOverride: {
+      audio: { type: Number, min: 0, max: 100 },
+      video: { type: Number, min: 0, max: 100 },
+      chat: { type: Number, min: 0, max: 100 },
+      subscription: { type: Number, min: 0, max: 100 },
+      content: { type: Number, min: 0, max: 100 },
     },
 
     access: {
@@ -91,10 +100,9 @@ const serviceProviderProfileSchema = new mongoose.Schema(
     },
 
     // Set once, by `POST /api/provider/me/complete-onboarding`, when the signup wizard's
-    // pricing + availability steps are done. `pricing` defaults to all-zero and `availability`
-    // defaults to accepting everything, so neither on its own tells you whether a creator ever
-    // deliberately visited those steps or is just sitting on defaults — this flag is the only
-    // source of truth for that, and `authService`'s `profileComplete` check reads it directly.
+    // steps are done. `availability` defaults to accepting everything, so it cannot tell you
+    // whether a creator ever deliberately visited that step — this flag is the only source of
+    // truth for that, and `authService`'s `profileComplete` check reads it directly.
     onboarded: { type: Boolean, default: false },
   },
   { timestamps: { createdAt: false, updatedAt: true } }

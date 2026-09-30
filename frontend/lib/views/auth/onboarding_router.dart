@@ -8,7 +8,6 @@ import '../home/home_shell.dart';
 import 'onboarding_availability_view.dart';
 import 'onboarding_dob_view.dart';
 import 'onboarding_photo_view.dart';
-import 'onboarding_pricing_view.dart';
 
 /// Decides where a signed-in account belongs: the home shell if the wizard
 /// is done, or the first step it hasn't finished if not.
@@ -33,7 +32,7 @@ class OnboardingRouter {
 
     // A creator's date of birth, photo and onboarded flag all live on
     // ServiceProviderProfile, not on the account — fetch it to find out
-    // which of the three remaining steps is first-missing.
+    // which of the remaining steps is first-missing.
     final console = Get.find<ProviderConsoleController>();
     await console.load();
     final profile = console.profile.value;
@@ -44,12 +43,8 @@ class OnboardingRouter {
     if (profile.profilePhotoId == null) {
       return const OnboardingPhotoView(role: AuthConstants.roleServiceProvider);
     }
-    if (!profile.onboarded) {
-      return const OnboardingPricingView();
-    }
-    // profile.onboarded but user.profileComplete was false: the two must
-    // have been read a moment apart (e.g. `onboarded` just flipped from
-    // another device). Availability is the last step either way.
+    // Prices are set by the platform, so availability is the creator's last
+    // step — whether `onboarded` is still false or just flipped elsewhere.
     return const OnboardingAvailabilityView();
   }
 }

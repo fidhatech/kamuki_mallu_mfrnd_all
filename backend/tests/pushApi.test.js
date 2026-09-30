@@ -50,7 +50,16 @@ const makeAccount = async (role, profile = {}) => {
   if (role === "service_provider") {
     await ServiceProviderProfile.findOneAndUpdate(
       { userId: account._id },
-      { "verification.state": "approved", displayName: "Aria", ...profile },
+      {
+        "verification.state": "approved",
+        displayName: "Aria",
+        // Free unless a test prices it: an unpriced feature is unavailable.
+        "pricing.audioPerMinute": 0,
+        "pricing.videoPerMinute": 0,
+        "pricing.chatPerMinute": 0,
+        "pricing.subscriptionWeekly": 0,
+        ...profile,
+      },
       { upsert: true }
     );
   }

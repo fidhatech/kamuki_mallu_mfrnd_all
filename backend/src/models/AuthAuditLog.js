@@ -12,6 +12,7 @@ const authAuditLogSchema = new mongoose.Schema(
         "admin_login",
         "admin_bootstrapped",
         "admin_override_creator",
+        "admin_update_platform_pricing",
         "admin_bulk_suspend_creator",
         "admin_bulk_restore_creator",
         "admin_bulk_takedown_content",

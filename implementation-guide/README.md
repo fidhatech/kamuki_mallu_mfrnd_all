@@ -78,7 +78,7 @@ Always cross-check `/api-docs` — it is generated from the route code and wins 
 | GET | `/api/creators/{id}` | any | Public profile **plus an access verdict per feature** |
 | GET | `/api/creators/{id}/content` | any | That creator's posts, each with your entitlement |
 | GET/PATCH | `/api/provider/me` | creator | Own profile |
-| PATCH | `/api/provider/me/pricing` · `/access` · `/availability` | creator | The creator's own terms |
+| PATCH | `/api/provider/me/access` · `/availability` | creator | The creator's own terms (prices are admin-set) |
 | POST | `/api/provider/me/verification` | creator | Submit a voice sample for review |
 | GET | `/api/provider/me/earnings` · `/subscribers` | creator | Earnings summary and subscriber list |
 | POST | `/api/media/upload-url` · `/{id}/confirm` · GET `/{id}/view-url` | any | The upload pipeline |
@@ -90,9 +90,9 @@ Always cross-check `/api-docs` — it is generated from the route code and wins 
 | GET/POST | `/api/wallet/topup/packages` · `/order` · `/orders` | user | Credit packs (**no real gateway yet**) |
 | GET | `/api/turn-credentials` | any | Ephemeral TURN/STUN config for WebRTC |
 | GET | `/api/providers` | any | Legacy directory, superseded by `/api/creators` |
-| PATCH | `/api/provider/rate` | creator | Legacy rate setter, superseded by `/me/pricing` |
 | GET/POST/PATCH/DELETE | `/api/admin/bypass-numbers` | admin | Manage bypass numbers |
 | GET/POST | `/api/admin/creators` · `/{id}/suspend` · `/restore` | admin | List creators, suspend or restore one |
+| GET/PATCH | `/api/admin/pricing` · PATCH `/api/admin/creators/{id}/pricing` | admin | Platform prices and commission, and per-creator overrides |
 | GET/POST | `/api/admin/content` · `/{id}/takedown` · `/restore` | admin | List posts, take one down or restore it |
 | GET | `/api/admin/stats` · `/api/admin/audit-logs` | admin | Platform totals, audit trail |
 | POST | `/api/seed/user` · `/api/seed/topup` | — | **Dev only** — not mounted when `NODE_ENV=production` |

@@ -4,7 +4,7 @@ import User from "../models/User.js";
 import Wallet from "../models/Wallet.js";
 import WalletTransaction from "../models/WalletTransaction.js";
 import { requireUsableMedia } from "./storageService.js";
-import { validateTimeSlots } from "./pricingScheduleService.js";
+import { platformDefaultsForNewProfile } from "./platformPricingService.js";
 import { AppError } from "../utils/AppError.js";
 import { acceptsAudioCalls, acceptsVideoCalls, serializeAvailability } from "../utils/availability.js";
 import { paginate, parseLimit } from "../utils/cursor.js";
@@ -44,7 +44,7 @@ export const getOrCreateProfile = async (userId) => {
   if (existing) return existing;
   return ServiceProviderProfile.findOneAndUpdate(
     { userId },
-    { $setOnInsert: { userId } },
+    { $setOnInsert: { userId, ...(await platformDefaultsForNewProfile()) } },
     { returnDocument: "after", upsert: true, setDefaultsOnInsert: true }
   );
 };
@@ -63,19 +63,10 @@ export const serializeOwnProfile = (profile, user) => ({
   languages: profile.languages ?? [],
   categories: profile.categories ?? [],
   pricing: {
-    audioPerMinute: profile.pricing.audioPerMinute,
-    videoPerMinute: profile.pricing.videoPerMinute,
-    chatPerMinute: profile.pricing.chatPerMinute,
-    subscriptionWeekly: profile.pricing.subscriptionWeekly,
-    // Explicit per-field spreading, not {...s.toObject()} — a stray Mongoose subdocument
-    // _id or internal key must never leak into the API response.
-    timeSlots: (profile.pricing.timeSlots ?? []).map((s) => ({
-      startMinute: s.startMinute,
-      endMinute: s.endMinute,
-      ...(s.audioPerMinute !== undefined ? { audioPerMinute: s.audioPerMinute } : {}),
-      ...(s.videoPerMinute !== undefined ? { videoPerMinute: s.videoPerMinute } : {}),
-      ...(s.chatPerMinute !== undefined ? { chatPerMinute: s.chatPerMinute } : {}),
-    })),
+    audioPerMinute: profile.pricing.audioPerMinute ?? null,
+    videoPerMinute: profile.pricing.videoPerMinute ?? null,
+    chatPerMinute: profile.pricing.chatPerMinute ?? null,
+    subscriptionWeekly: profile.pricing.subscriptionWeekly ?? null,
   },
   access: {
     audio: profile.access.audio,
@@ -179,50 +170,6 @@ export const updateProfile = async (userId, body) => {
     returnDocument: "after",
     runValidators: true,
   });
-
-  return serializeOwnProfile(profile, await User.findById(userId));
-};
-
-const PRICE_FIELDS = ["audioPerMinute", "videoPerMinute", "chatPerMinute", "subscriptionWeekly"];
-
-export const updatePricing = async (userId, body) => {
-  const update = {};
-
-  for (const field of PRICE_FIELDS) {
-    if (body[field] === undefined) continue;
-    // Integers only: credits are whole units, and walletService rejects a fractional
-    // amount — so a 2.5/minute rate would not fail here, it would fail every billing tick.
-    if (!Number.isInteger(body[field]) || body[field] < 0) {
-      throw new AppError(400, `${field} must be a non-negative integer number of credits`);
-    }
-    update[`pricing.${field}`] = body[field];
-  }
-
-  if (Object.keys(update).length === 0) {
-    throw new AppError(400, `provide at least one of: ${PRICE_FIELDS.join(", ")}`);
-  }
-
-  await getOrCreateProfile(userId);
-  const profile = await ServiceProviderProfile.findOneAndUpdate({ userId }, update, {
-    returnDocument: "after",
-    runValidators: true,
-  });
-
-  return serializeOwnProfile(profile, await User.findById(userId));
-};
-
-export const updatePricingSchedule = async (userId, body) => {
-  if (body.timeSlots === undefined) {
-    throw new AppError(400, "provide timeSlots (an array — [] clears the schedule)");
-  }
-  const normalized = validateTimeSlots(body.timeSlots);
-
-  await getOrCreateProfile(userId);
-  const profile = await ServiceProviderProfile.findOneAndUpdate(
-    { userId },
-    { "pricing.timeSlots": normalized },
-    { returnDocument: "after", runValidators: true }
-  );
 
   return serializeOwnProfile(profile, await User.findById(userId));
 };
@@ -363,23 +310,5 @@ export const getEarnings = async (userId, { cursor, limit } = {}) => {
       createdAt: t.createdAt,
     })),
     nextCursor: page.nextCursor,
-  };
-};
-
-/** Legacy `PATCH /api/provider/rate`, kept so the test-frontend keeps working. */
-export const setLegacyRates = async (userId, { ratePerMinuteAudio, ratePerMinuteVideo }) => {
-  const body = {};
-  if (ratePerMinuteAudio !== undefined) body.audioPerMinute = ratePerMinuteAudio;
-  if (ratePerMinuteVideo !== undefined) body.videoPerMinute = ratePerMinuteVideo;
-
-  if (Object.keys(body).length === 0) {
-    throw new AppError(400, "provide ratePerMinuteAudio and/or ratePerMinuteVideo");
-  }
-
-  const profile = await updatePricing(userId, body);
-
-  return {
-    ratePerMinuteAudio: profile.pricing.audioPerMinute,
-    ratePerMinuteVideo: profile.pricing.videoPerMinute,
   };
 };

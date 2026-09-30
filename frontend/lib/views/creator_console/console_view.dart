@@ -15,7 +15,6 @@ import '../../core/widgets/state_views.dart';
 import '../../data/models/provider_profile_model.dart';
 import '../home/home_tab.dart';
 import 'edit_profile_view.dart';
-import 'pricing_view.dart';
 import 'subscribers_view.dart';
 import 'verification_view.dart';
 import 'withdraw_view.dart';
@@ -86,7 +85,6 @@ class _ConsoleViewState extends State<ConsoleView> {
             );
           }
 
-          final pricing = profile.pricing;
           final availability = profile.availability;
           final live = !profile.verification.isSuspended &&
               (availability.acceptingAudioCalls || availability.acceptingVideoCalls || availability.acceptingChats);
@@ -141,14 +139,6 @@ class _ConsoleViewState extends State<ConsoleView> {
                       value: profileTodo.startsWith('Add') ? profileTodo : 'All set',
                       attention: profileTodo.startsWith('Add'),
                       onTap: () => Get.to(() => const EditProfileView()),
-                    ),
-                    _Action(
-                      icon: Icons.sell_outlined,
-                      title: 'Rates',
-                      value: _console.canEditPricing
-                          ? '${pricing.audioPerMinute} / ${pricing.videoPerMinute} / ${pricing.chatPerMinute} a min'
-                          : 'Set by admin',
-                      onTap: () => Get.to(() => const PricingView()),
                     ),
                     _Action(
                       icon: Icons.photo_library_outlined,
@@ -457,15 +447,11 @@ class _AvailabilityCard extends StatelessWidget {
   final ProviderConsoleController console;
   final ProviderProfile profile;
 
-  String _rate(int perMinute) => perMinute <= 0 ? 'Free' : '$perMinute / min';
-
   @override
   Widget build(BuildContext context) {
     final availability = profile.availability;
     final suspended = profile.verification.isSuspended;
     final noCalls = !availability.acceptingAudioCalls && !availability.acceptingVideoCalls;
-    final pricing = profile.pricing;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -477,7 +463,7 @@ class _AvailabilityCard extends StatelessWidget {
               child: _Toggle(
                 icon: Icons.call_rounded,
                 label: 'Audio',
-                detail: _rate(pricing.audioPerMinute),
+                detail: availability.acceptingAudioCalls ? 'On' : 'Off',
                 on: availability.acceptingAudioCalls,
                 onChanged: suspended ? null : (v) => _set(context, audio: v),
               ),
@@ -487,7 +473,7 @@ class _AvailabilityCard extends StatelessWidget {
               child: _Toggle(
                 icon: Icons.videocam_rounded,
                 label: 'Video',
-                detail: _rate(pricing.videoPerMinute),
+                detail: availability.acceptingVideoCalls ? 'On' : 'Off',
                 on: availability.acceptingVideoCalls,
                 onChanged: suspended ? null : (v) => _set(context, video: v),
               ),
@@ -497,7 +483,7 @@ class _AvailabilityCard extends StatelessWidget {
               child: _Toggle(
                 icon: Icons.chat_bubble_rounded,
                 label: 'Chat',
-                detail: _rate(pricing.chatPerMinute),
+                detail: availability.acceptingChats ? 'On' : 'Off',
                 on: availability.acceptingChats,
                 onChanged: suspended ? null : (v) => _set(context, chats: v),
               ),

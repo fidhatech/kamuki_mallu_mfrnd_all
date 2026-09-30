@@ -21,6 +21,8 @@ import type {
   PayoutProvider,
   PayoutSettings,
   PlatformStats,
+  Commission,
+  PlatformPricing,
   Pricing,
   PushDevice,
   PushLogEntry,
@@ -195,11 +197,20 @@ export const api = {
       body: JSON.stringify({ ids }),
     }),
 
+  getPlatformPricing: () => request<PlatformPricing>(`/api/admin/pricing`),
+
+  updatePlatformPricing: (body: { pricing?: Partial<Pricing>; commission?: Partial<Commission> }) =>
+    request<PlatformPricing>(`/api/admin/pricing`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+
+  /** Each field: a number overrides the platform for this creator, null follows it again. */
   overrideCreatorPricing: (
     id: string,
-    body: Partial<Record<"audioPerMinute" | "videoPerMinute" | "chatPerMinute" | "subscriptionWeekly", number>>,
+    body: Partial<Pricing> & { commission?: Partial<Record<keyof Commission, number | null>> },
   ) =>
-    request<CreatorProfile>(`/api/admin/creators/${id}/pricing`, {
+    request<CreatorDetail>(`/api/admin/creators/${id}/pricing`, {
       method: "PATCH",
       body: JSON.stringify(body),
     }),

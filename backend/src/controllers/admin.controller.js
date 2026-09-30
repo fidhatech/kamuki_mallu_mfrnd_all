@@ -32,6 +32,11 @@ import {
   overrideCreatorProfile,
 } from "../services/adminOverrideService.js";
 import { createContent } from "../services/contentService.js";
+import {
+  getPlatformPricing,
+  serializePlatformPricing,
+  updatePlatformPricing,
+} from "../services/platformPricingService.js";
 import { createUploadUrl, confirmUpload } from "../services/storageService.js";
 import { requireObjectId } from "../utils/objectId.js";
 import {
@@ -375,6 +380,21 @@ const auditOverride = (req, section) =>
     meta: { creatorId: req.params.id, section, fields: Object.keys(req.body), values: req.body },
     ip: clientIp(req),
   });
+
+export const getPlatformPricingHandler = async (req, res) => {
+  res.status(200).json(serializePlatformPricing(await getPlatformPricing()));
+};
+
+export const patchPlatformPricing = async (req, res) => {
+  const pricing = await updatePlatformPricing(req.body, req.user.id);
+  await audit({
+    action: "admin_update_platform_pricing",
+    actorId: req.user.id,
+    meta: { values: req.body },
+    ip: clientIp(req),
+  });
+  res.status(200).json(pricing);
+};
 
 export const patchCreatorPricing = async (req, res) => {
   const profile = await overrideCreatorPricing(req.params.id, req.body);

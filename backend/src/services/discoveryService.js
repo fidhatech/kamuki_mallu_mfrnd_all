@@ -52,10 +52,10 @@ const serializeCard = async (profile, user, viewerId) => ({
   online: isOnline(profile.userId),
   profilePhotoUrl: await photoUrl(profile.profilePhotoId, viewerId),
   pricing: {
-    audioPerMinute: profile.pricing.audioPerMinute,
-    videoPerMinute: profile.pricing.videoPerMinute,
-    chatPerMinute: profile.pricing.chatPerMinute,
-    subscriptionWeekly: profile.pricing.subscriptionWeekly,
+    audioPerMinute: profile.pricing.audioPerMinute ?? null,
+    videoPerMinute: profile.pricing.videoPerMinute ?? null,
+    chatPerMinute: profile.pricing.chatPerMinute ?? null,
+    subscriptionWeekly: profile.pricing.subscriptionWeekly ?? null,
   },
   access: {
     audio: profile.access.audio,
@@ -113,6 +113,12 @@ export const listCreators = async (viewerId, query = {}) => {
       throw new AppError(400, "maxAudioRate must be a non-negative number");
     }
     filter["pricing.audioPerMinute"] = { $lte: max };
+  }
+
+  // An unpriced audio rate has no place in a price-ordered list, and a null sort key would
+  // break keyset pagination.
+  if (sortKey === "price") {
+    filter["pricing.audioPerMinute"] = { ...filter["pricing.audioPerMinute"], $ne: null };
   }
 
   if (query.hasContent === "true") filter["stats.contentCount"] = { $gt: 0 };

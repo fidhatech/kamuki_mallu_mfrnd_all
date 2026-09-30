@@ -3,15 +3,12 @@ import { requireAuth, requireRole } from "../middlewares/auth.js";
 import {
   getMe,
   patchMe,
-  patchPricing,
-  patchPricingSchedule,
   patchAccess,
   patchAvailability,
   postCompleteOnboarding,
   postVerification,
   getMyEarnings,
   getMySubscribers,
-  setRate,
   getWithdrawalPolicy,
   getPayoutMethods,
   postPayoutMethod,
@@ -84,87 +81,6 @@ router.get("/me", getMe);
  *         description: Caller is not a service provider, or does not own the referenced media.
  */
 router.patch("/me", patchMe);
-
-/**
- * @swagger
- * /api/provider/me/pricing:
- *   patch:
- *     summary: Set the creator's four prices
- *     description: >
- *       All prices are whole credits per minute (or per week for the subscription). `0`
- *       means the feature is free — a free chat runs with no billed session at all.
- *       Fractional prices are rejected: credits are integers and a fractional rate would
- *       fail at billing time, not at save time.
- *     tags: [Creator profile]
- *     security: [{ bearerAuth: [] }]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             description: Provide at least one; omitted prices are left unchanged.
- *             properties:
- *               audioPerMinute: { type: integer, minimum: 0 }
- *               videoPerMinute: { type: integer, minimum: 0 }
- *               chatPerMinute: { type: integer, minimum: 0 }
- *               subscriptionWeekly: { type: integer, minimum: 0 }
- *     responses:
- *       200:
- *         description: The updated profile.
- *       400:
- *         description: A price was negative, fractional, or the body was empty.
- *       401:
- *         description: Missing or invalid token.
- *       403:
- *         description: Caller is not a service provider.
- */
-router.patch("/me/pricing", patchPricing);
-
-/**
- * @swagger
- * /api/provider/me/pricing-schedule:
- *   patch:
- *     summary: Set time-of-day pricing slots
- *     description: >
- *       Same schedule every day (UTC minute-of-day, 0-1439 start / 1-1440 end). A slot only
- *       needs to set the streams it overrides — anything a slot doesn't set, or any minute not
- *       covered by any slot, uses the creator's flat pricing from `PATCH /me/pricing` as the
- *       base rate. Slots must not overlap (adjacency is fine). `timeSlots: []` clears the
- *       schedule back to flat pricing only. This does not affect `subscriptionWeekly`, which is
- *       never time-sliced.
- *     tags: [Creator profile]
- *     security: [{ bearerAuth: [] }]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [timeSlots]
- *             properties:
- *               timeSlots:
- *                 type: array
- *                 items:
- *                   type: object
- *                   required: [startMinute, endMinute]
- *                   properties:
- *                     startMinute: { type: integer, minimum: 0, maximum: 1439 }
- *                     endMinute: { type: integer, minimum: 1, maximum: 1440 }
- *                     audioPerMinute: { type: integer, minimum: 0 }
- *                     videoPerMinute: { type: integer, minimum: 0 }
- *                     chatPerMinute: { type: integer, minimum: 0 }
- *     responses:
- *       200:
- *         description: The updated profile, including the normalized (sorted) timeSlots.
- *       400:
- *         description: Missing timeSlots, an invalid slot, or an overlapping schedule.
- *       401:
- *         description: Missing or invalid token.
- *       403:
- *         description: Caller is not a service provider.
- */
-router.patch("/me/pricing-schedule", patchPricingSchedule);
 
 /**
  * @swagger
@@ -361,40 +277,6 @@ router.get("/me/earnings", getMyEarnings);
  *         description: Caller is not a service provider.
  */
 router.get("/me/subscribers", getMySubscribers);
-
-/**
- * @swagger
- * /api/provider/rate:
- *   patch:
- *     summary: "Legacy: set the per-minute audio and/or video rate"
- *     deprecated: true
- *     description: >
- *       Superseded by `PATCH /api/provider/me/pricing`, which also carries the chat and
- *       subscription prices. Kept as a thin alias that writes through to `pricing.*` so
- *       existing clients keep working. Prices must be whole credits.
- *     tags: [Creator profile]
- *     security: [{ bearerAuth: [] }]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             description: Provide at least one of the two rates; omitted fields are left unchanged.
- *             properties:
- *               ratePerMinuteAudio: { type: integer, minimum: 0 }
- *               ratePerMinuteVideo: { type: integer, minimum: 0 }
- *     responses:
- *       200:
- *         description: Updated rates (both audio and video).
- *       400:
- *         description: Validation error.
- *       401:
- *         description: Missing or invalid token.
- *       403:
- *         description: Caller is not a service provider.
- */
-router.patch("/rate", setRate);
 
 /**
  * @swagger
