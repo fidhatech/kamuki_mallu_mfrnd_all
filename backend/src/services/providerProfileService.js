@@ -4,7 +4,7 @@ import User from "../models/User.js";
 import Wallet from "../models/Wallet.js";
 import WalletTransaction from "../models/WalletTransaction.js";
 import { requireUsableMedia } from "./storageService.js";
-import { platformDefaultsForNewProfile } from "./platformPricingService.js";
+import { blocksOf, creatorShare, platformDefaultsForNewProfile } from "./platformPricingService.js";
 import { AppError } from "../utils/AppError.js";
 import { acceptsAudioCalls, acceptsVideoCalls, serializeAvailability } from "../utils/availability.js";
 import { paginate, parseLimit } from "../utils/cursor.js";
@@ -62,12 +62,16 @@ export const serializeOwnProfile = (profile, user) => ({
   age: ageFrom(profile.dateOfBirth),
   languages: profile.languages ?? [],
   categories: profile.categories ?? [],
-  pricing: {
-    audioPerMinute: profile.pricing.audioPerMinute ?? null,
-    videoPerMinute: profile.pricing.videoPerMinute ?? null,
-    chatPerMinute: profile.pricing.chatPerMinute ?? null,
-    subscriptionWeekly: profile.pricing.subscriptionWeekly ?? null,
+  // What the creator EARNS per block (or per subscriber week) after the platform's cut —
+  // never the price the user pays, which creators are not shown anywhere. null = the
+  // feature isn't priced, so it isn't offered.
+  earningRates: {
+    audio: creatorShare(profile.pricing?.audioPerMinute, profile.commission?.audio ?? 0),
+    video: creatorShare(profile.pricing?.videoPerMinute, profile.commission?.video ?? 0),
+    chat: creatorShare(profile.pricing?.chatPerMinute, profile.commission?.chat ?? 0),
+    subscriptionWeekly: creatorShare(profile.pricing?.subscriptionWeekly, profile.commission?.subscription ?? 0),
   },
+  billingBlockSeconds: blocksOf(profile),
   access: {
     audio: profile.access.audio,
     video: profile.access.video,

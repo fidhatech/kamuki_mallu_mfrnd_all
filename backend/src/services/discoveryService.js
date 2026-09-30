@@ -7,6 +7,7 @@ import { canAccess } from "./accessService.js";
 import { listCreatorContent } from "./contentService.js";
 import { getViewUrl } from "./storageService.js";
 import { ageFrom } from "./providerProfileService.js";
+import { blocksOf } from "./platformPricingService.js";
 import { AppError } from "../utils/AppError.js";
 import { paginate, parseLimit } from "../utils/cursor.js";
 import { serializeAvailability } from "../utils/availability.js";
@@ -40,6 +41,19 @@ const photoUrl = async (mediaId, viewerId) => {
   }
 };
 
+/** Creators never see what users pay — not even another creator's price, which is the
+ * platform's price for most of them. They get the card without prices. */
+const forViewer = (card, viewerRole) => {
+  if (viewerRole !== "service_provider") return card;
+  const { pricing: _pricing, ...rest } = card;
+  if (rest.access && typeof rest.access.audio === "object") {
+    rest.access = Object.fromEntries(
+      Object.entries(rest.access).map(([k, v]) => [k, { ...v, rate: null }])
+    );
+  }
+  return rest;
+};
+
 const serializeCard = async (profile, user, viewerId) => ({
   id: profile.userId.toString(),
   name: user?.name ?? null,
@@ -57,6 +71,8 @@ const serializeCard = async (profile, user, viewerId) => ({
     chatPerMinute: profile.pricing.chatPerMinute ?? null,
     subscriptionWeekly: profile.pricing.subscriptionWeekly ?? null,
   },
+  // Seconds each timed price buys ("5 coins / 10 sec"); a minute unless an admin set otherwise.
+  billingBlockSeconds: blocksOf(profile),
   access: {
     audio: profile.access.audio,
     video: profile.access.video,
@@ -79,9 +95,13 @@ const blockedIds = async (viewerId) => {
   );
 };
 
-export const listCreators = async (viewerId, query = {}) => {
+export const listCreators = async (viewerId, query = {}, viewerRole = "user") => {
   const limit = parseLimit(query.limit);
   const sortKey = query.sort ?? "popular";
+  // Sorting or filtering by price would let a creator work out what users pay.
+  if (viewerRole === "service_provider" && (sortKey === "price" || query.maxAudioRate !== undefined)) {
+    throw new AppError(400, "price sort and filters are not available to creators");
+  }
   const sort = SORTS[sortKey];
   if (!sort) {
     throw new AppError(400, `sort must be one of: ${Object.keys(SORTS).join(", ")}`);
@@ -139,7 +159,7 @@ export const listCreators = async (viewerId, query = {}) => {
     )
   );
 
-  return { creators, nextCursor: page.nextCursor };
+  return { creators: creators.map((c) => forViewer(c, viewerRole)), nextCursor: page.nextCursor };
 };
 
 /**
@@ -147,7 +167,7 @@ export const listCreators = async (viewerId, query = {}) => {
  * the app can render "Call · 10/min", "Subscribe to chat" or "Top up" without a second
  * round trip per button.
  */
-export const getCreatorProfile = async (creatorId, viewerId) => {
+export const getCreatorProfile = async (creatorId, viewerId, viewerRole = "user") => {
   requireObjectId(creatorId, "creator id");
 
   const [creator, profile] = await Promise.all([
@@ -177,11 +197,14 @@ export const getCreatorProfile = async (creatorId, viewerId) => {
     limit: PREVIEW_CONTENT_LIMIT,
   });
 
-  return {
-    ...card,
-    coverPhotoUrl: await photoUrl(profile.coverPhotoId, viewerId),
-    subscription: access.content.subscription,
-    access,
-    content,
-  };
+  return forViewer(
+    {
+      ...card,
+      coverPhotoUrl: await photoUrl(profile.coverPhotoId, viewerId),
+      subscription: access.content.subscription,
+      access,
+      content,
+    },
+    viewerRole
+  );
 };

@@ -20,6 +20,7 @@ const authAuditLogSchema = new mongoose.Schema(
         "admin_create_content_for_creator",
         "admin_razorpay_mode_change",
         "admin_topup_refund",
+        "admin_coin_settings_change",
         "admin_payout_send",
         "admin_payout_reject",
         "admin_payout_reconcile",

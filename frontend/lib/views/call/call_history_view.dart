@@ -9,6 +9,7 @@ import '../../core/utils/after_build.dart';
 import '../../core/widgets/remote_image.dart';
 import '../../core/widgets/state_views.dart';
 import '../../data/models/call_history_model.dart';
+import '../../core/utils/billing_units.dart';
 
 /// The call log — everyone's own history, either side: a user sees calls
 /// they placed, a creator sees calls they received. Reads like a native
@@ -206,8 +207,8 @@ class _CallRow extends StatelessWidget {
     switch (entry.outcome) {
       case CallOutcome.ended:
         final duration = entry.minutesBilled > 0
-            ? '${entry.minutesBilled} min'
-            : 'Under a minute';
+            ? billedTime(entry.minutesBilled * entry.blockSeconds)
+            : 'Not billed';
         return '${entry.isVideo ? 'Video' : 'Audio'} · $duration';
       case CallOutcome.missed:
         return 'Missed $kind';

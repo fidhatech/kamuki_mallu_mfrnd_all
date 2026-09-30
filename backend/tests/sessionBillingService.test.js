@@ -100,7 +100,7 @@ describe("startBilling", () => {
         sessionType: "chat",
         payerId: payer._id,
         payeeId: payee._id,
-        ratePerMinute: 10,
+        rate: 10,
       },
       2
     );
@@ -116,7 +116,7 @@ describe("startBilling", () => {
 
     await billUntilTick(
       "session-commission",
-      { sessionType: "call", payerId: payer._id, payeeId: payee._id, ratePerMinute: 5, commissionPct: 30 },
+      { sessionType: "call", payerId: payer._id, payeeId: payee._id, rate: 5, commissionPct: 30 },
       2
     );
 
@@ -125,13 +125,57 @@ describe("startBilling", () => {
     expect((await Wallet.findOne({ userId: payee._id })).balance).toBe(6);
   });
 
+  it("prepays the first block the moment billing starts, before any tick", async () => {
+    const payer = await makeUser("user", 100);
+    const payee = await makeUser("service_provider");
+
+    // An hour-long tick: anything charged within the test came from the prepaid first block.
+    startBilling({
+      sessionId: "session-prepaid",
+      sessionType: "call",
+      payerId: payer._id,
+      payeeId: payee._id,
+      rate: 7,
+      blockSeconds: 3600,
+      tickMs: 3_600_000,
+    });
+
+    await waitUntil(
+      async () => (await Wallet.findOne({ userId: payer._id })).balance === 93,
+      "the first block to be charged up front"
+    );
+    expect((await Wallet.findOne({ userId: payee._id })).balance).toBe(7);
+  });
+
+  it("ends a session straight away when the wallet can't cover the first block", async () => {
+    const payer = await makeUser("user", 3);
+    const payee = await makeUser("service_provider");
+    let ended = false;
+
+    startBilling({
+      sessionId: "session-broke",
+      sessionType: "chat",
+      payerId: payer._id,
+      payeeId: payee._id,
+      rate: 5,
+      tickMs: 3_600_000,
+      onInsufficientBalance: () => {
+        ended = true;
+      },
+    });
+
+    await waitUntil(async () => ended, "onInsufficientBalance for the first block");
+    expect(isBilling("session-broke")).toBe(false);
+    expect((await Wallet.findOne({ userId: payer._id })).balance).toBe(3);
+  });
+
   it("labels the ledger rows by session type", async () => {
     const payer = await makeUser("user", 100);
     const payee = await makeUser("service_provider");
 
     await billUntilTick(
       "session-chat",
-      { sessionType: "chat", payerId: payer._id, payeeId: payee._id, ratePerMinute: 5 },
+      { sessionType: "chat", payerId: payer._id, payeeId: payee._id, rate: 5 },
       1
     );
 
@@ -148,7 +192,7 @@ describe("startBilling", () => {
 
     await billUntilTick(
       "session-call",
-      { sessionType: "call", payerId: payer._id, payeeId: payee._id, ratePerMinute: 5 },
+      { sessionType: "call", payerId: payer._id, payeeId: payee._id, rate: 5 },
       1
     );
 
@@ -164,7 +208,7 @@ describe("startBilling", () => {
 
     const ticks = await billUntilTick(
       "session-2",
-      { sessionType: "call", payerId: payer._id, payeeId: payee._id, ratePerMinute: 10 },
+      { sessionType: "call", payerId: payer._id, payeeId: payee._id, rate: 10 },
       1
     );
 
@@ -181,7 +225,7 @@ describe("startBilling", () => {
       sessionType: "chat",
       payerId: payer._id,
       payeeId: payee._id,
-      ratePerMinute: 0,
+      rate: 0,
       tickMs: TICK_MS,
       onTick: (payload) => ticks.push(payload),
     });
@@ -210,7 +254,7 @@ describe("insufficient balance", () => {
       sessionType: "chat",
       payerId: payer._id,
       payeeId: payee._id,
-      ratePerMinute: 10,
+      rate: 10,
       tickMs: TICK_MS,
       onTick: (payload) => ticks.push(payload),
       onInsufficientBalance: () => {
@@ -236,7 +280,7 @@ describe("insufficient balance", () => {
       sessionType: "call",
       payerId: payer._id,
       payeeId: payee._id,
-      ratePerMinute: 10,
+      rate: 10,
       tickMs: TICK_MS,
       onTick: () => {},
       onInsufficientBalance: () => {},
@@ -262,7 +306,7 @@ describe("insufficient balance", () => {
       sessionType: "chat",
       payerId: payer._id,
       payeeId: payee._id,
-      ratePerMinute: 10,
+      rate: 10,
       tickMs: TICK_MS,
       onTick: () => {},
       onInsufficientBalance: () => {
@@ -284,7 +328,7 @@ describe("stopBilling", () => {
 
     const ticks = await billUntilTick(
       "session-6",
-      { sessionType: "call", payerId: payer._id, payeeId: payee._id, ratePerMinute: 1 },
+      { sessionType: "call", payerId: payer._id, payeeId: payee._id, rate: 1 },
       1
     );
 
@@ -308,7 +352,7 @@ describe("stopBilling", () => {
       sessionType: "call",
       payerId: payer._id,
       payeeId: payee._id,
-      ratePerMinute: 1,
+      rate: 1,
       tickMs: TICK_MS,
       onTick: () => {},
     });
@@ -335,7 +379,7 @@ describe("resilience", () => {
       sessionType: "call",
       payerId: payer._id,
       payeeId: payee._id,
-      ratePerMinute: 10,
+      rate: 10,
       tickMs: TICK_MS,
       onTick: () => {},
       onInsufficientBalance: () => {
@@ -363,7 +407,7 @@ describe("resilience", () => {
       sessionType: "call",
       payerId: payerA._id,
       payeeId: payee._id,
-      ratePerMinute: 10,
+      rate: 10,
       tickMs: TICK_MS,
       onTick: (p) => ticksA.push(p),
     });
@@ -372,7 +416,7 @@ describe("resilience", () => {
       sessionType: "chat",
       payerId: payerB._id,
       payeeId: payee._id,
-      ratePerMinute: 10,
+      rate: 10,
       tickMs: TICK_MS,
       onTick: (p) => ticksB.push(p),
     });

@@ -198,6 +198,7 @@ describe("canAccess — verdict shape", () => {
       reason: "creator_unavailable",
       requires: null,
       rate: null,
+      blockSeconds: null,
       subscription: null,
     });
   });

@@ -7,8 +7,9 @@ import { BorderBeam } from "./ui/border-beam";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { cn } from "../lib/utils";
-import type { Commission, PlatformPricing, Pricing } from "../lib/types";
+import type { BillingBlocks, Commission, PlatformPricing, Pricing } from "../lib/types";
 
 // One editor for both places prices are set: the platform-wide Pricing page, and a single
 // creator's Pricing tab, where an empty field means "follow the platform". Each row shows
@@ -18,6 +19,18 @@ import type { Commission, PlatformPricing, Pricing } from "../lib/types";
 
 type PriceKey = keyof Pricing;
 type Stream = keyof Commission;
+type BlockStream = keyof BillingBlocks;
+const BLOCK_STREAMS: BlockStream[] = ["audio", "video", "chat"];
+const isTimed = (s: Stream): s is BlockStream => (BLOCK_STREAMS as string[]).includes(s);
+
+/** Billing units an admin can pick. A timed price buys one block, charged as it starts. */
+const BLOCK_PRESETS = [1, 10, 15, 30, 60, 300, 600, 900, 1800, 3600];
+
+/** 1 → "second", 10 → "10 seconds", 60 → "minute", 300 → "5 minutes", 3600 → "hour". */
+export const blockLabel = (s: number) => {
+  const [n, unit] = s % 3600 === 0 ? [s / 3600, "hour"] : s % 60 === 0 ? [s / 60, "minute"] : [s, "second"];
+  return n === 1 ? unit : `${n} ${unit}s`;
+};
 
 const ROWS: { stream: Stream; priceKey: PriceKey | null; label: string; unit: string; icon: LucideIcon }[] = [
   { stream: "audio", priceKey: "audioPerMinute", label: "Audio calls", unit: "per minute", icon: Phone },
@@ -38,16 +51,26 @@ export const splitCharge = (amount: number, percent: number) => {
 export interface PricingValues {
   pricing: Record<PriceKey, number | null>;
   commission: Record<Stream, number | null>;
+  billingBlockSeconds: Record<BlockStream, number | null>;
 }
 
 export interface PricingChanges {
   pricing: Partial<Record<PriceKey, number | null>>;
   commission: Partial<Record<Stream, number | null>>;
+  billingBlockSeconds: Partial<Record<BlockStream, number | null>>;
 }
 
-type Draft = { pricing: Record<PriceKey, string>; commission: Record<Stream, string> };
+type Draft = {
+  pricing: Record<PriceKey, string>;
+  commission: Record<Stream, string>;
+  /** "" = follow the platform (creator mode only). */
+  blocks: Record<BlockStream, string>;
+};
 
 const toDraft = (v: PricingValues): Draft => ({
+  blocks: Object.fromEntries(
+    BLOCK_STREAMS.map((s) => [s, v.billingBlockSeconds[s] === null ? "" : String(v.billingBlockSeconds[s])]),
+  ) as Draft["blocks"],
   pricing: Object.fromEntries(
     Object.entries(v.pricing).map(([k, n]) => [k, n === null ? "" : String(n)]),
   ) as Draft["pricing"],
@@ -136,6 +159,52 @@ function NumberCell({
   );
 }
 
+/** "per minute ▾": how much time one price buys. In creator mode, "" follows the platform. */
+function BlockPicker({
+  id,
+  label,
+  value,
+  platformSeconds,
+  creatorMode,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  platformSeconds: number;
+  creatorMode: boolean;
+  onChange: (v: string) => void;
+}) {
+  const current = value === "" ? null : Number(value);
+  const options = [...new Set([...BLOCK_PRESETS, ...(current ? [current] : []), platformSeconds])].sort((a, b) => a - b);
+  const PLATFORM = "platform";
+  return (
+    <Select value={value === "" ? PLATFORM : value} onValueChange={(v) => onChange(v === PLATFORM ? "" : String(v))}>
+      <SelectTrigger
+        id={id}
+        aria-label={label}
+        size="sm"
+        className={cn(
+          "mt-1 h-7 w-auto gap-1 border-dashed px-2 text-xs text-muted-foreground",
+          creatorMode && value !== "" && "border-primary/60 text-primary",
+        )}
+      >
+        <SelectValue>
+          {(v: string) => (v === PLATFORM ? `per ${blockLabel(platformSeconds)}` : `per ${blockLabel(Number(v))}`)}
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {creatorMode && <SelectItem value={PLATFORM}>Platform, per {blockLabel(platformSeconds)}</SelectItem>}
+        {options.map((s) => (
+          <SelectItem key={s} value={String(s)}>
+            per {blockLabel(s)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
 /** Where one charge goes: the creator's share in ink, the platform's in rose. */
 function SplitBar({ amount, percent, sample }: { amount: number | null; percent: number; sample: boolean }) {
   if (amount === null) {
@@ -206,8 +275,11 @@ export function PricingEditor({
 
   const isCreator = mode === "creator";
 
-  const changes: PricingChanges = { pricing: {}, commission: {} };
+  const changes: PricingChanges = { pricing: {}, commission: {}, billingBlockSeconds: {} };
   let errors = 0;
+  for (const s of BLOCK_STREAMS) {
+    if (draft.blocks[s] !== initial.blocks[s]) changes.billingBlockSeconds[s] = parse(draft.blocks[s]);
+  }
   for (const row of ROWS) {
     if (row.priceKey) {
       if (priceError(draft.pricing[row.priceKey])) errors += 1;
@@ -220,7 +292,10 @@ export function PricingEditor({
       changes.commission[row.stream] = parse(draft.commission[row.stream]);
     }
   }
-  const changeCount = Object.keys(changes.pricing).length + Object.keys(changes.commission).length;
+  const changeCount =
+    Object.keys(changes.pricing).length +
+    Object.keys(changes.commission).length +
+    Object.keys(changes.billingBlockSeconds).length;
   // An invalid field counts too, so the bar (and its disabled Save) stays up while it's fixed.
   const dirty = changeCount > 0 || errors > 0;
 
@@ -233,6 +308,7 @@ export function PricingEditor({
   const setPrice = (k: PriceKey, v: string) => setDraft((d) => ({ ...d, pricing: { ...d.pricing, [k]: v } }));
   const setPercent = (k: Stream, v: string) =>
     setDraft((d) => ({ ...d, commission: { ...d.commission, [k]: v } }));
+  const setBlock = (k: BlockStream, v: string) => setDraft((d) => ({ ...d, blocks: { ...d.blocks, [k]: v } }));
 
   const platformPrice = (k: PriceKey) => platform.pricing[k];
   const shownPlatformPrice = (k: PriceKey) => (platformPrice(k) === null ? "not offered" : `${platformPrice(k)} coins`);
@@ -256,7 +332,8 @@ export function PricingEditor({
             const percentDraft = draft.commission[row.stream];
             const priceOverridden = isCreator && row.priceKey !== null && priceDraft.trim() !== "";
             const percentOverridden = isCreator && percentDraft.trim() !== "";
-            const custom = priceOverridden || percentOverridden;
+            const blockOverridden = isCreator && isTimed(row.stream) && draft.blocks[row.stream] !== "";
+            const custom = priceOverridden || percentOverridden || blockOverridden;
 
             const effectivePrice = row.priceKey
               ? priceError(priceDraft)
@@ -295,7 +372,18 @@ export function PricingEditor({
                         </Badge>
                       )}
                     </p>
-                    <p className="text-xs text-muted-foreground">{row.unit}</p>
+                    {isTimed(row.stream) ? (
+                      <BlockPicker
+                        id={`block-${row.stream}`}
+                        label={`${row.label} billing unit`}
+                        value={draft.blocks[row.stream]}
+                        platformSeconds={platform.billingBlockSeconds[row.stream]}
+                        creatorMode={isCreator}
+                        onChange={(v) => setBlock(row.stream as BlockStream, v)}
+                      />
+                    ) : (
+                      <p className="text-xs text-muted-foreground">{row.unit}</p>
+                    )}
                   </div>
                 </div>
 

@@ -23,6 +23,8 @@ import type {
   PlatformStats,
   Commission,
   PlatformPricing,
+  BillingBlocks,
+  CoinSettings,
   Pricing,
   PushDevice,
   PushLogEntry,
@@ -199,7 +201,20 @@ export const api = {
 
   getPlatformPricing: () => request<PlatformPricing>(`/api/admin/pricing`),
 
-  updatePlatformPricing: (body: { pricing?: Partial<Pricing>; commission?: Partial<Commission> }) =>
+  getCoinSettings: () => request<CoinSettings>(`/api/admin/coins`),
+
+  /** Coin value in paise (what users pay AND what withdrawals pay per coin), and/or pack sizes. */
+  updateCoinSettings: (body: { coinValueMinor?: number; packages?: { id?: string; credits: number }[] }) =>
+    request<CoinSettings>(`/api/admin/coins`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+
+  updatePlatformPricing: (body: {
+    pricing?: Partial<Pricing>;
+    commission?: Partial<Commission>;
+    billingBlockSeconds?: Partial<BillingBlocks>;
+  }) =>
     request<PlatformPricing>(`/api/admin/pricing`, {
       method: "PATCH",
       body: JSON.stringify(body),
@@ -208,7 +223,10 @@ export const api = {
   /** Each field: a number overrides the platform for this creator, null follows it again. */
   overrideCreatorPricing: (
     id: string,
-    body: Partial<Pricing> & { commission?: Partial<Record<keyof Commission, number | null>> },
+    body: Partial<Pricing> & {
+      commission?: Partial<Record<keyof Commission, number | null>>;
+      billingBlockSeconds?: Partial<Record<keyof BillingBlocks, number | null>>;
+    },
   ) =>
     request<CreatorDetail>(`/api/admin/creators/${id}/pricing`, {
       method: "PATCH",

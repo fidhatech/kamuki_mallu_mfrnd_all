@@ -1,4 +1,4 @@
-import { commissionFor } from "./platformPricingService.js";
+import { commissionFor, creatorShare } from "./platformPricingService.js";
 import ChatThread from "../models/ChatThread.js";
 import ChatMessage from "../models/ChatMessage.js";
 import ChatSession from "../models/ChatSession.js";
@@ -59,14 +59,18 @@ export const serializeMessage = async (message, viewerId) => {
   };
 };
 
-export const serializeSession = (session) => ({
+export const serializeSession = (session, viewerId = null) => ({
   id: session._id.toString(),
   threadId: session.threadId.toString(),
   userId: session.userId.toString(),
   creatorId: session.creatorId.toString(),
   status: session.status,
-  ratePerMinute: session.ratePerMinuteSnapshot,
+  // The creator sees what they earn per block; only the user sees the price.
+  ...(viewerId !== null && session.creatorId.toString() === String(viewerId)
+    ? { earnPerBlock: creatorShare(session.ratePerMinuteSnapshot, session.commissionPctSnapshot ?? 0) }
+    : { ratePerMinute: session.ratePerMinuteSnapshot }),
   minutesBilled: session.minutesBilled,
+  blockSeconds: session.billingBlockSecondsSnapshot ?? 60,
   startedAt: session.startedAt,
   endedAt: session.endedAt ?? null,
   endReason: session.endReason ?? null,
@@ -222,7 +226,7 @@ export const getSession = async (accountId, sessionId) => {
   ) {
     throw new AppError(404, "session not found");
   }
-  return serializeSession(session);
+  return serializeSession(session, accountId);
 };
 
 /**
@@ -319,12 +323,13 @@ export const prepareSession = async (userId, creatorId) => {
   return { verdict, thread };
 };
 
-export const createSession = async ({ threadId, userId, creatorId, ratePerMinute }) =>
+export const createSession = async ({ threadId, userId, creatorId, ratePerMinute, blockSeconds = 60 }) =>
   ChatSession.create({
     threadId,
     userId,
     creatorId,
     ratePerMinuteSnapshot: ratePerMinute,
+    billingBlockSecondsSnapshot: blockSeconds,
     commissionPctSnapshot: await commissionFor(creatorId, "chat"),
     startedAt: new Date(),
     status: "active",

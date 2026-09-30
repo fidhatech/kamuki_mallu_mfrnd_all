@@ -3,6 +3,7 @@ import ServiceProviderProfile from "../models/ServiceProviderProfile.js";
 import Subscription from "../models/Subscription.js";
 import Block from "../models/Block.js";
 import Wallet from "../models/Wallet.js";
+import { DEFAULT_BLOCK_SECONDS } from "./platformPricingService.js";
 import { AppError } from "../utils/AppError.js";
 import { acceptsAudioCalls, acceptsVideoCalls } from "../utils/availability.js";
 import { requireObjectId } from "../utils/objectId.js";
@@ -25,11 +26,14 @@ const FEATURE_CONFIG = {
   content: { rateField: null, accepts: null },
 };
 
-const deny = (reason, { requires = null, rate = null } = {}) => ({
+// `blockSeconds` is how many seconds one `rate` buys for a timed feature (null for content),
+// so a client can say "5 coins / 10 sec" rather than assuming a minute.
+const deny = (reason, { requires = null, rate = null, blockSeconds = null } = {}) => ({
   allowed: false,
   reason,
   requires,
   rate,
+  blockSeconds,
   subscription: null,
 });
 
@@ -117,6 +121,7 @@ export const canAccess = async ({ userId, creatorId, feature }) => {
   // An unpriced feature (no platform price and no override) is unavailable, never free —
   // free is an explicit 0 set by an admin.
   const rate = config.rateField ? (profile.pricing?.[config.rateField] ?? null) : null;
+  const blockSeconds = config.rateField ? (profile.billingBlockSeconds?.[feature] ?? DEFAULT_BLOCK_SECONDS) : null;
   if (config.rateField && rate === null) {
     return deny("creator_unavailable");
   }
@@ -125,15 +130,15 @@ export const canAccess = async ({ userId, creatorId, feature }) => {
 
   // 4. The creator gated this feature behind a subscription.
   if (feature !== "content" && profile.access[feature] === "subscribers_only" && !subscription) {
-    return deny("subscription_required", { requires: "subscription", rate });
+    return deny("subscription_required", { requires: "subscription", rate, blockSeconds });
   }
 
-  // 5. The wallet cannot cover a single minute at the current rate. A free feature (rate 0)
+  // 5. The wallet cannot cover a single block at the current rate. A free feature (rate 0)
   //    passes with an empty wallet, and with no wallet row at all.
   if (rate > 0) {
     const wallet = await Wallet.findOne({ userId });
     if (!wallet || wallet.balance < rate) {
-      return deny("insufficient_balance", { requires: "credits", rate });
+      return deny("insufficient_balance", { requires: "credits", rate, blockSeconds });
     }
   }
 
@@ -142,6 +147,7 @@ export const canAccess = async ({ userId, creatorId, feature }) => {
     reason: null,
     requires: null,
     rate,
+    blockSeconds,
     subscription: serializeSubscription(subscription),
   };
 };

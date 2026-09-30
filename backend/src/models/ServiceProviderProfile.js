@@ -40,6 +40,19 @@ const serviceProviderProfileSchema = new mongoose.Schema(
       chatPerMinute: { type: Number, min: 0 },
       subscriptionWeekly: { type: Number, min: 0 },
     },
+    // How many seconds one `pricing.*PerMinute` charge buys for a timed stream (the field
+    // names predate billing blocks: the price is per block, and a block defaults to a
+    // minute). Effective value, same sync rule as `pricing`; snapshotted per session.
+    billingBlockSeconds: {
+      audio: { type: Number, min: 1, max: 86_400, default: 60 },
+      video: { type: Number, min: 1, max: 86_400, default: 60 },
+      chat: { type: Number, min: 1, max: 86_400, default: 60 },
+    },
+    billingBlockSecondsOverride: {
+      audio: { type: Number, min: 1, max: 86_400 },
+      video: { type: Number, min: 1, max: 86_400 },
+      chat: { type: Number, min: 1, max: 86_400 },
+    },
     // The platform's cut of each stream, as a whole percent — effective value, same sync
     // rule as `pricing`. Snapshotted onto a call or chat session when it starts.
     commission: {

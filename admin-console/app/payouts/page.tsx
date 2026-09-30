@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { MotionConfig } from "motion/react";
 import { Banknote, Check, Hand, RotateCw, ShieldAlert, Undo2, Send, RefreshCw, TriangleAlert, Zap } from "lucide-react";
@@ -225,14 +226,12 @@ function PolicyField({
 
 function PolicyCard({ policy, onSave }: { policy: PayoutPolicy | null; onSave: (next: Partial<PayoutPolicy>) => Promise<void> }) {
   const [minimumCredits, setMinimumCredits] = useState("");
-  const [creditToMinor, setCreditToMinor] = useState("");
   const [feeMinor, setFeeMinor] = useState("");
   const [saving, setSaving] = useState(false);
 
   const reset = useCallback(() => {
     if (!policy) return;
     setMinimumCredits(String(policy.minimumCredits));
-    setCreditToMinor(String(policy.creditToMinor));
     setFeeMinor(String(policy.feeMinor));
   }, [policy]);
 
@@ -256,13 +255,11 @@ function PolicyCard({ policy, onSave }: { policy: PayoutPolicy | null; onSave: (
   }
 
   const min = parseCount(minimumCredits);
-  const rate = parseCount(creditToMinor);
+  // The coin value is set on the Pricing page (it also prices the coin packs), so it's read-only here.
+  const rate = policy.creditToMinor;
   const fee = parseCount(feeMinor);
-  const valid = min !== null && rate !== null && fee !== null;
-  const dirty =
-    minimumCredits !== String(policy.minimumCredits) ||
-    creditToMinor !== String(policy.creditToMinor) ||
-    feeMinor !== String(policy.feeMinor);
+  const valid = min !== null && fee !== null;
+  const dirty = minimumCredits !== String(policy.minimumCredits) || feeMinor !== String(policy.feeMinor);
 
   // The slip previews the draft as it's typed; while a field is invalid it holds the saved value.
   const shown = valid
@@ -275,7 +272,7 @@ function PolicyCard({ policy, onSave }: { policy: PayoutPolicy | null; onSave: (
   const save = async () => {
     if (!valid) return;
     setSaving(true);
-    await onSave({ minimumCredits: min, creditToMinor: rate, feeMinor: fee });
+    await onSave({ minimumCredits: min, feeMinor: fee });
     setSaving(false);
   };
 
@@ -292,14 +289,15 @@ function PolicyCard({ policy, onSave }: { policy: PayoutPolicy | null; onSave: (
           value={minimumCredits}
           onChange={setMinimumCredits}
         />
-        <PolicyField
-          id="creditToMinor"
-          label="Value of one coin"
-          unit="paise"
-          value={creditToMinor}
-          onChange={setCreditToMinor}
-          hint={rate !== null ? `${formatMinor(rate, policy.currency)} per coin` : "Whole paise only"}
-        />
+        <div className="flex items-baseline justify-between gap-3 text-sm">
+          <span className="text-muted-foreground">Value of one coin</span>
+          <span>
+            <span className="font-mono tabular-nums">{formatMinor(rate, policy.currency)}</span>{" "}
+            <Link href="/pricing" className="text-xs text-primary underline-offset-4 hover:underline">
+              Change on Pricing
+            </Link>
+          </span>
+        </div>
         <PolicyField
           id="feeMinor"
           label="Fee per withdrawal"

@@ -21,6 +21,7 @@ const ACTION_LABELS: Record<string, string> = {
   admin_update_platform_pricing: "Platform pricing changed",
   admin_razorpay_mode_change: "Payment mode switched",
   admin_topup_refund: "Top-up refunded",
+  admin_coin_settings_change: "Coin value or packs changed",
   admin_payout_send: "Payout sent",
   admin_payout_reject: "Payout rejected",
   admin_payout_reconcile: "Payout reconciled",

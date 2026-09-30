@@ -107,11 +107,12 @@ class ProviderConsoleController extends GetxController {
   void _adopt(ProviderProfile fresh) {
     profile.value = fresh;
     perCallTypeAvailabilityStored.value = fresh.availability.hasPerTypeFlags;
-    // An incoming ring carries no rate — the snapshot lives on the server's
-    // Call document — so the creator's own rate card is what labels their
-    // earnings from the first second, rather than a dash until the first
-    // billing tick a minute later.
-    _call.providerRateResolver = (callType) => fresh.pricing.rateFor(callType);
+    // An incoming ring carries no money, so the creator's own earning rate
+    // labels the call from the first second. Never the caller's price.
+    _call.providerRateResolver = (callType) {
+      final earn = fresh.earnings.forFeature(callType);
+      return earn == null ? null : (earn: earn, blockSeconds: fresh.earnings.blockFor(callType));
+    };
     // And which call types she is actually taking, so a video call she has
     // switched off is declined rather than rung.
     _call.providerAcceptsCallType = fresh.availability.acceptsCallType;

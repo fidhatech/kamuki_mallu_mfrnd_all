@@ -10,6 +10,10 @@ import { AppError } from "../utils/AppError.js";
 
 export const PRICE_FIELDS = ["audioPerMinute", "videoPerMinute", "chatPerMinute", "subscriptionWeekly"];
 export const COMMISSION_STREAMS = ["audio", "video", "chat", "subscription", "content"];
+/** Timed streams, whose price buys a block of `billingBlockSeconds` (default a minute). */
+export const BLOCK_STREAMS = ["audio", "video", "chat"];
+export const DEFAULT_BLOCK_SECONDS = 60;
+const MAX_BLOCK_SECONDS = 86_400;
 
 /**
  * Split one charge between the platform and the creator. The platform's share rounds UP, so
@@ -20,6 +24,12 @@ export const splitCharge = (amount, percent = 0) => {
   const platform = Math.min(amount, Math.floor((amount * percent + 99) / 100));
   return { platform, creator: amount - platform };
 };
+
+/**
+ * What the creator earns from one charge. Creators are only ever shown this — never the price
+ * the user pays — on every surface they can reach (sockets, history, their profile).
+ */
+export const creatorShare = (amount, percent = 0) => (amount === null || amount === undefined ? null : splitCharge(amount, percent).creator);
 
 export const getPlatformPricing = async () =>
   (await PlatformPricing.findOne({ singleton: "singleton" })) ??
@@ -32,6 +42,9 @@ export const getPlatformPricing = async () =>
 export const serializePlatformPricing = (doc) => ({
   pricing: Object.fromEntries(PRICE_FIELDS.map((f) => [f, doc.pricing?.[f] ?? null])),
   commission: Object.fromEntries(COMMISSION_STREAMS.map((s) => [s, doc.commission?.[s] ?? 0])),
+  billingBlockSeconds: Object.fromEntries(
+    BLOCK_STREAMS.map((s) => [s, doc.billingBlockSeconds?.[s] ?? DEFAULT_BLOCK_SECONDS])
+  ),
   updatedAt: doc.updatedAt ?? null,
 });
 
@@ -46,6 +59,12 @@ const assertPrice = (value, label) => {
 const assertPercent = (value, label) => {
   if (!Number.isInteger(value) || value < 0 || value > 100) {
     throw new AppError(400, `${label} must be a whole percent from 0 to 100`);
+  }
+};
+
+const assertBlock = (value, label) => {
+  if (!Number.isInteger(value) || value < 1 || value > MAX_BLOCK_SECONDS) {
+    throw new AppError(400, `${label} must be a whole number of seconds from 1 to ${MAX_BLOCK_SECONDS}`);
   }
 };
 
@@ -71,6 +90,11 @@ export const syncCreatorsToPlatform = async (platform) => {
   const ops = [
     ...PRICE_FIELDS.map((f) => [`pricingOverride.${f}`, `pricing.${f}`, doc.pricing?.[f] ?? null]),
     ...COMMISSION_STREAMS.map((s) => [`commissionOverride.${s}`, `commission.${s}`, doc.commission?.[s] ?? 0]),
+    ...BLOCK_STREAMS.map((s) => [
+      `billingBlockSecondsOverride.${s}`,
+      `billingBlockSeconds.${s}`,
+      doc.billingBlockSeconds?.[s] ?? DEFAULT_BLOCK_SECONDS,
+    ]),
   ].map(([overridePath, path, value]) => ({
     updateMany: {
       filter: { [overridePath]: null },
@@ -84,8 +108,15 @@ export const syncCreatorsToPlatform = async (platform) => {
 export const updatePlatformPricing = async (body = {}, adminId) => {
   assertObject(body.pricing, "pricing");
   assertObject(body.commission, "commission");
+  assertObject(body.billingBlockSeconds, "billingBlockSeconds");
   const update = { $set: {}, $unset: {} };
 
+  for (const s of BLOCK_STREAMS) {
+    const value = body.billingBlockSeconds?.[s];
+    if (value === undefined) continue;
+    assertBlock(value, `billingBlockSeconds.${s}`);
+    update.$set[`billingBlockSeconds.${s}`] = value;
+  }
   for (const f of PRICE_FIELDS) {
     const value = body.pricing?.[f];
     if (value === undefined) continue;
@@ -100,7 +131,7 @@ export const updatePlatformPricing = async (body = {}, adminId) => {
   }
 
   if (!Object.keys(update.$set).length && !Object.keys(update.$unset).length) {
-    throw new AppError(400, `provide pricing (${PRICE_FIELDS.join(", ")}) and/or commission (${COMMISSION_STREAMS.join(", ")})`);
+    throw new AppError(400, "provide at least one of: pricing, commission, billingBlockSeconds");
   }
   if (adminId) update.$set.updatedBy = adminId;
   if (!Object.keys(update.$unset).length) delete update.$unset;
@@ -122,7 +153,10 @@ export const platformDefaultsForNewProfile = async () => {
     if (doc.pricing?.[f] !== null && doc.pricing?.[f] !== undefined) pricing[f] = doc.pricing[f];
   }
   const commission = Object.fromEntries(COMMISSION_STREAMS.map((s) => [s, doc.commission?.[s] ?? 0]));
-  return { pricing, commission };
+  const billingBlockSeconds = Object.fromEntries(
+    BLOCK_STREAMS.map((s) => [s, doc.billingBlockSeconds?.[s] ?? DEFAULT_BLOCK_SECONDS])
+  );
+  return { pricing, commission, billingBlockSeconds };
 };
 
 /**
@@ -132,8 +166,18 @@ export const platformDefaultsForNewProfile = async () => {
  */
 export const setCreatorPricing = async (creatorId, body = {}) => {
   assertObject(body.commission, "commission");
+  assertObject(body.billingBlockSeconds, "billingBlockSeconds");
   const platform = await getPlatformPricing();
   const update = { $set: {}, $unset: {} };
+
+  for (const s of BLOCK_STREAMS) {
+    const value = body.billingBlockSeconds?.[s];
+    if (value === undefined) continue;
+    if (value !== null) assertBlock(value, `billingBlockSeconds.${s}`);
+    setOrUnset(update, `billingBlockSecondsOverride.${s}`, value);
+    update.$set[`billingBlockSeconds.${s}`] =
+      value ?? platform.billingBlockSeconds?.[s] ?? DEFAULT_BLOCK_SECONDS;
+  }
 
   for (const f of PRICE_FIELDS) {
     const value = body[f];
@@ -151,7 +195,7 @@ export const setCreatorPricing = async (creatorId, body = {}) => {
   }
 
   if (!Object.keys(update.$set).length && !Object.keys(update.$unset).length) {
-    throw new AppError(400, `provide at least one of: ${PRICE_FIELDS.join(", ")}, commission`);
+    throw new AppError(400, `provide at least one of: ${PRICE_FIELDS.join(", ")}, commission, billingBlockSeconds`);
   }
   if (!Object.keys(update.$unset).length) delete update.$unset;
 
@@ -163,12 +207,24 @@ export const setCreatorPricing = async (creatorId, body = {}) => {
 
 /** What the admin's creator page needs beyond the public profile: overrides and the cut. */
 export const serializeAdminPricing = (profile) => ({
+  // The user-facing prices. Admin-only: the creator's own profile carries earningRates instead.
+  pricing: Object.fromEntries(PRICE_FIELDS.map((f) => [f, profile.pricing?.[f] ?? null])),
   pricingOverride: Object.fromEntries(PRICE_FIELDS.map((f) => [f, profile.pricingOverride?.[f] ?? null])),
   commission: Object.fromEntries(COMMISSION_STREAMS.map((s) => [s, profile.commission?.[s] ?? 0])),
   commissionOverride: Object.fromEntries(
     COMMISSION_STREAMS.map((s) => [s, profile.commissionOverride?.[s] ?? null])
   ),
+  billingBlockSeconds: blocksOf(profile),
+  billingBlockSecondsOverride: Object.fromEntries(
+    BLOCK_STREAMS.map((s) => [s, profile.billingBlockSecondsOverride?.[s] ?? null])
+  ),
 });
+
+/** A profile's effective billing block per timed stream — public: clients show "5 / 10 sec". */
+export const blocksOf = (profile) =>
+  Object.fromEntries(
+    BLOCK_STREAMS.map((s) => [s, profile?.billingBlockSeconds?.[s] ?? DEFAULT_BLOCK_SECONDS])
+  );
 
 /** A creator's effective commission for one stream, read at the moment money moves. */
 export const commissionFor = async (creatorId, stream, session = null) => {

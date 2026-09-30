@@ -44,6 +44,8 @@ import {
   getAdminPaymentSettings,
   setAdminPaymentMode,
   refundOrder,
+  getCoinSettings,
+  setCoinSettings,
 } from "../services/topupService.js";
 
 const ROLES = ["user", "service_provider"];
@@ -440,6 +442,21 @@ export const patchPaymentSettings = async (req, res) => {
     action: "admin_razorpay_mode_change",
     actorId: req.user.id,
     meta: { provider: result.provider, mode: result.mode },
+    ip: clientIp(req),
+  });
+  res.status(200).json(result);
+};
+
+export const getCoinSettingsAdmin = async (req, res) => {
+  res.status(200).json(await getCoinSettings());
+};
+
+export const patchCoinSettingsAdmin = async (req, res) => {
+  const result = await setCoinSettings(req.body, req.user.id);
+  await audit({
+    action: "admin_coin_settings_change",
+    actorId: req.user.id,
+    meta: { coinValueMinor: result.coinValueMinor, packages: result.packages.map(({ id, credits }) => ({ id, credits })) },
     ip: clientIp(req),
   });
   res.status(200).json(result);

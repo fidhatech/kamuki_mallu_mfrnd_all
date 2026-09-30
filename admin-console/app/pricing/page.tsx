@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CircleAlert } from "lucide-react";
 import { toast } from "sonner";
+import { CoinSettingsCard } from "../../components/CoinSettingsCard";
 import { PricingEditor, type PricingChanges } from "../../components/PricingEditor";
 import { BlurFade } from "../../components/ui/blur-fade";
 import { Skeleton } from "../../components/ui/skeleton";
@@ -43,6 +44,9 @@ export default function PricingPage() {
     if (Object.keys(changes.commission).length) {
       body.commission = changes.commission as Record<string, number>;
     }
+    if (Object.keys(changes.billingBlockSeconds).length) {
+      body.billingBlockSeconds = changes.billingBlockSeconds as Record<string, number>;
+    }
     const res = await api.updatePlatformPricing(body);
     if (res.ok && res.data) {
       setPlatform(res.data);
@@ -63,7 +67,7 @@ export default function PricingPage() {
       <header>
         <h1 className="font-heading text-2xl font-semibold tracking-tight">Pricing</h1>
         <p className="mt-1 max-w-prose text-sm text-muted-foreground">
-          What every creator charges, and the platform&apos;s cut. To change one creator, open their page.
+          What users pay, the platform&apos;s cut, and what a coin is worth. To change one creator, open their page.
         </p>
       </header>
 
@@ -95,12 +99,20 @@ export default function PricingPage() {
             <PricingEditor
               mode="platform"
               platform={platform}
-              values={{ pricing: platform.pricing, commission: platform.commission }}
+              values={{
+                pricing: platform.pricing,
+                commission: platform.commission,
+                billingBlockSeconds: platform.billingBlockSeconds,
+              }}
               onSave={save}
             />
           </div>
         </BlurFade>
       )}
+
+      <BlurFade delay={0.12} inView={false}>
+        <CoinSettingsCard />
+      </BlurFade>
     </div>
   );
 }

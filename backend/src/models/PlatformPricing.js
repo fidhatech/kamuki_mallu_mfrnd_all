@@ -8,6 +8,8 @@ import mongoose from "mongoose";
 // to make something free. Commission defaults to 0% (the creator keeps everything).
 const price = { type: Number, min: 0, default: null };
 const percent = { type: Number, min: 0, max: 100, default: 0 };
+// A timed stream's price buys one block of this many seconds, charged as the block starts.
+const block = { type: Number, min: 1, max: 86_400, default: 60 };
 
 const platformPricingSchema = new mongoose.Schema(
   {
@@ -17,6 +19,11 @@ const platformPricingSchema = new mongoose.Schema(
       videoPerMinute: price,
       chatPerMinute: price,
       subscriptionWeekly: price,
+    },
+    billingBlockSeconds: {
+      audio: block,
+      video: block,
+      chat: block,
     },
     commission: {
       audio: percent,

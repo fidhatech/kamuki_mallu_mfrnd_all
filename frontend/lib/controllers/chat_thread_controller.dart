@@ -46,7 +46,9 @@ class ChatThreadController extends GetxController {
     required this.peerName,
     required this.myUserId,
     required this.chatRatePerMinute,
+    int chatBlockSeconds = 60,
   })  : _repo = repository,
+        blockSeconds = chatBlockSeconds.obs,
         _socket = socket,
         _wallet = wallet,
         _inbox = inbox;
@@ -84,6 +86,13 @@ class ChatThreadController extends GetxController {
   final RxnString sessionId = RxnString();
   final RxInt ratePerMinute = 0.obs;
   final RxInt minutesBilled = 0.obs;
+
+  /// Seconds one [ratePerMinute] buys; each block is charged as it starts.
+  final RxInt blockSeconds;
+
+  /// True on the creator's side: [ratePerMinute] is what they earn, and there
+  /// is no payer balance to show.
+  final RxBool earning = false.obs;
   final RxnInt payerBalance = RxnInt();
   final Rxn<ChatEndReason> lastEndReason = Rxn<ChatEndReason>();
 
@@ -288,6 +297,8 @@ class ChatThreadController extends GetxController {
     sessionId.value = info.id;
     ratePerMinute.value = info.ratePerMinute;
     minutesBilled.value = info.minutesBilled;
+    blockSeconds.value = info.blockSeconds;
+    earning.value = info.earning;
     lastEndReason.value = null;
     needsTopUp.value = false;
 
@@ -307,6 +318,8 @@ class ChatThreadController extends GetxController {
     }
     minutesBilled.value =
         (map['minutesBilled'] as num?)?.toInt() ?? minutesBilled.value;
+    final block = (map['blockSeconds'] as num?)?.toInt();
+    if (block != null && block > 0) blockSeconds.value = block;
     final balance = (map['payerBalance'] as num?)?.toInt();
     if (balance != null) {
       payerBalance.value = balance;

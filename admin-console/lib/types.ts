@@ -30,10 +30,27 @@ export interface Commission {
   content: number;
 }
 
+/** Seconds one timed price buys, charged as each block starts (60 = per minute). */
+export interface BillingBlocks {
+  audio: number;
+  video: number;
+  chat: number;
+}
+
 /** `GET /api/admin/pricing` — what every creator follows unless overridden. */
 export interface PlatformPricing {
   pricing: Pricing;
   commission: Commission;
+  billingBlockSeconds: BillingBlocks;
+  updatedAt: string | null;
+}
+
+/** `GET /api/admin/coins` — one coin value prices every pack and every withdrawal. */
+export interface CoinSettings {
+  /** Paise per coin. */
+  coinValueMinor: number;
+  currency: string;
+  packages: { id: string; credits: number; amountMinor: number; currency: string }[];
   updatedAt: string | null;
 }
 
@@ -158,6 +175,8 @@ export interface CreatorDetail extends CreatorProfile {
   pricingOverride: Pricing;
   commission: Commission;
   commissionOverride: Record<keyof Commission, number | null>;
+  billingBlockSeconds: BillingBlocks;
+  billingBlockSecondsOverride: Record<keyof BillingBlocks, number | null>;
   phone: string | null;
   live: boolean;
   earnings: { balance: number; totals: EarningsTotals };

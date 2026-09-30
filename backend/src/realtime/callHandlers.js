@@ -11,7 +11,7 @@ import {
   findCallByUser,
 } from "./callRegistry.js";
 import { canAccess } from "../services/accessService.js";
-import { commissionFor } from "../services/platformPricingService.js";
+import { commissionFor, creatorShare } from "../services/platformPricingService.js";
 import { startBilling, stopBilling } from "../services/sessionBillingService.js";
 import { canWake, notifyIncomingCall, notifyCallEnded } from "../services/pushService.js";
 
@@ -121,6 +121,7 @@ export const registerCallHandlers = (io, socket) => {
       callType,
       ratePerMinuteSnapshot,
       commissionPctSnapshot,
+      billingBlockSecondsSnapshot: verdict.blockSeconds,
     });
     const callId = call._id.toString();
 
@@ -142,7 +143,7 @@ export const registerCallHandlers = (io, socket) => {
     }, RING_TIMEOUT_MS);
     setTimeoutHandle(callId, timeoutHandle);
 
-    socket.emit("call:initiated", { callId });
+    socket.emit("call:initiated", { callId, rate: verdict.rate, blockSeconds: verdict.blockSeconds });
   });
 
   socket.on("call:accept", async ({ callId }) => {
@@ -160,15 +161,21 @@ export const registerCallHandlers = (io, socket) => {
       { returnDocument: "after" }
     );
 
-    io.to(getSocketId(entry.callerId)).emit("call:accepted", { callId });
-    io.to(getSocketId(entry.providerId)).emit("call:accepted", { callId });
+    // The first block is charged the moment billing starts (prepaid), so both sides learn
+    // the block length here, before the first tick lands.
+    // The creator sees only what they earn per block, never the price the caller pays.
+    const blockSeconds = call.billingBlockSecondsSnapshot ?? 60;
+    const earnPerBlock = creatorShare(call.ratePerMinuteSnapshot, call.commissionPctSnapshot ?? 0);
+    io.to(getSocketId(entry.callerId)).emit("call:accepted", { callId, rate: call.ratePerMinuteSnapshot, blockSeconds });
+    io.to(getSocketId(entry.providerId)).emit("call:accepted", { callId, earnPerBlock, blockSeconds });
 
     startBilling({
       sessionId: callId,
       sessionType: "call",
       payerId: entry.callerId,
       payeeId: entry.providerId,
-      ratePerMinute: call.ratePerMinuteSnapshot,
+      rate: call.ratePerMinuteSnapshot,
+      blockSeconds: call.billingBlockSecondsSnapshot ?? 60,
       commissionPct: call.commissionPctSnapshot ?? 0,
       onTick: async ({ payerBalance }) => {
         const billed = await Call.findByIdAndUpdate(
@@ -176,13 +183,13 @@ export const registerCallHandlers = (io, socket) => {
           { $inc: { minutesBilled: 1 } },
           { returnDocument: "after" }
         );
-        const payload = {
-          callId,
-          minutesBilled: billed.minutesBilled,
-          callerBalance: payerBalance,
-        };
-        io.to(getSocketId(entry.callerId)).emit("call:billing-tick", payload);
-        io.to(getSocketId(entry.providerId)).emit("call:billing-tick", payload);
+        const tick = { callId, minutesBilled: billed.minutesBilled, blockSeconds };
+        io.to(getSocketId(entry.callerId)).emit("call:billing-tick", { ...tick, callerBalance: payerBalance });
+        // No caller balance or price for the creator — only what they've earned so far.
+        io.to(getSocketId(entry.providerId)).emit("call:billing-tick", {
+          ...tick,
+          earnedSoFar: billed.minutesBilled * earnPerBlock,
+        });
       },
       onInsufficientBalance: () => endCall(io, callId, getCall(callId), "insufficient_balance"),
     });

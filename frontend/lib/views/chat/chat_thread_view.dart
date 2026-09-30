@@ -23,6 +23,7 @@ import '../wallet/topup_view.dart';
 import 'widgets/chat_composer.dart';
 import 'widgets/chat_session_bar.dart';
 import 'widgets/message_bubble.dart';
+import '../../core/utils/billing_units.dart';
 
 /// One conversation.
 ///
@@ -38,12 +39,16 @@ class ChatThreadView extends StatefulWidget {
     required this.peerId,
     required this.peerName,
     required this.chatRatePerMinute,
+    this.chatBlockSeconds = 60,
   });
 
   final String threadId;
   final String peerId;
   final String peerName;
   final int chatRatePerMinute;
+
+  /// Seconds [chatRatePerMinute] buys (admin-set; a minute by default).
+  final int chatBlockSeconds;
 
   @override
   State<ChatThreadView> createState() => _ChatThreadViewState();
@@ -71,6 +76,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
         peerName: widget.peerName,
         myUserId: Get.find<AuthController>().user.value?.id ?? '',
         chatRatePerMinute: widget.chatRatePerMinute,
+        chatBlockSeconds: widget.chatBlockSeconds,
       ),
       tag: widget.threadId,
     );
@@ -190,7 +196,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                               ? 'typing…'
                               : (widget.chatRatePerMinute <= 0
                                   ? 'Free chat'
-                                  : '${widget.chatRatePerMinute} coins / min'),
+                                  : '${widget.chatRatePerMinute} coins / ${perBlock(widget.chatBlockSeconds)}'),
                           style: AppTextStyles.caption,
                         )),
                   ],
@@ -224,8 +230,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                     title: 'Say hello',
                     message: widget.chatRatePerMinute <= 0
                         ? 'Messages here are free.'
-                        : 'You\'re billed by the minute only while a session '
-                            'is running.',
+                        : 'You\'re billed only while a session is running.',
                     compact: true,
                   ),
                 );

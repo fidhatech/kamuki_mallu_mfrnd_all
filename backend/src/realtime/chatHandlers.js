@@ -24,10 +24,24 @@ import { canAccess } from "../services/accessService.js";
 import { startBilling, stopBilling } from "../services/sessionBillingService.js";
 import { notifyChatMessage } from "../services/pushService.js";
 import { AppError } from "../utils/AppError.js";
+import { creatorShare } from "../services/platformPricingService.js";
 import appLogger from "../utils/appLogger.js";
 
+/** "3 minute(s) billed" — or blocks, when the admin prices chat per block of another length. */
+const billedText = (session) => {
+  const block = session.billingBlockSecondsSnapshot ?? 60;
+  const n = session.minutesBilled;
+  if (block === 60) return `${n} minute(s) billed`;
+  if (block % 3600 === 0) return `${n} × ${block / 3600} hour block(s) billed`;
+  if (block % 60 === 0) return `${n} × ${block / 60} minute block(s) billed`;
+  return `${n} × ${block} second block(s) billed`;
+};
+
 const idleTimeoutMs = () => Number(process.env.CHAT_IDLE_TIMEOUT_MS) || 180_000;
-const chatTickMs = () => Number(process.env.CHAT_BILLING_TICK_MS) || 60_000;
+// Test/dev override for the chat block length. Ignored in production, where the block the
+// admin set (billingBlockSeconds.chat) is the only source of truth.
+const chatTickMs = () =>
+  (process.env.NODE_ENV !== "production" && Number(process.env.CHAT_BILLING_TICK_MS)) || undefined;
 
 const emitError = (socket, code, message) => {
   socket.emit("chat:error", { code, message });
@@ -46,6 +60,12 @@ const emitToBoth = (io, entry, event, payload) => {
   io.to(getSocketId(entry.creatorId)).emit(event, payload);
 };
 
+/** Same event, per side: the creator's copy never carries the user's price or balance. */
+const emitSplit = (io, entry, event, userPayload, creatorPayload) => {
+  io.to(getSocketId(entry.userId)).emit(event, userPayload);
+  io.to(getSocketId(entry.creatorId)).emit(event, creatorPayload);
+};
+
 const endSession = async (io, sessionId, reason) => {
   const entry = getRegistrySession(sessionId);
   stopBilling(sessionId);
@@ -62,7 +82,7 @@ const endSession = async (io, sessionId, reason) => {
       threadId: session.threadId,
       senderId: session.creatorId,
       type: "system",
-      body: `Session ended — ${session.minutesBilled} minute(s) billed`,
+      body: `Session ended — ${billedText(session)}`,
       sessionId: session._id,
     });
     if (entry) {
@@ -77,6 +97,7 @@ const endSession = async (io, sessionId, reason) => {
       sessionId,
       reason,
       minutesBilled: session.minutesBilled,
+      blockSeconds: session.billingBlockSecondsSnapshot ?? 60,
     });
   }
 
@@ -192,6 +213,7 @@ export const registerChatHandlers = (io, socket) => {
           sessionId: null,
           threadId: thread._id.toString(),
           ratePerMinute: 0,
+          blockSeconds: verdict.blockSeconds,
           startedAt: new Date(),
           free: true,
         });
@@ -204,6 +226,7 @@ export const registerChatHandlers = (io, socket) => {
           sessionId: existingId,
           threadId: thread._id.toString(),
           ratePerMinute: existing.ratePerMinute,
+          blockSeconds: existing.blockSeconds,
           startedAt: new Date(),
           resumed: true,
         });
@@ -214,6 +237,7 @@ export const registerChatHandlers = (io, socket) => {
         userId: accountId,
         creatorId,
         ratePerMinute: verdict.rate,
+        blockSeconds: verdict.blockSeconds,
       });
       const sessionId = session._id.toString();
 
@@ -222,6 +246,8 @@ export const registerChatHandlers = (io, socket) => {
         userId: accountId,
         creatorId,
         ratePerMinute: verdict.rate,
+        blockSeconds: verdict.blockSeconds,
+        earnPerBlock: creatorShare(verdict.rate, session.commissionPctSnapshot ?? 0),
       });
       const entry = getRegistrySession(sessionId);
 
@@ -230,7 +256,8 @@ export const registerChatHandlers = (io, socket) => {
         sessionType: "chat",
         payerId: accountId,
         payeeId: creatorId,
-        ratePerMinute: verdict.rate,
+        rate: verdict.rate,
+        blockSeconds: verdict.blockSeconds,
         commissionPct: session.commissionPctSnapshot ?? 0,
         tickMs: chatTickMs(),
         onTick: async ({ payerBalance }) => {
@@ -239,23 +266,33 @@ export const registerChatHandlers = (io, socket) => {
             { $inc: { minutesBilled: 1 } },
             { returnDocument: "after" }
           );
-          emitToBoth(io, entry, "chat:session:billing-tick", {
-            sessionId,
-            minutesBilled: billed.minutesBilled,
-            payerBalance,
-          });
+          const tick = { sessionId, minutesBilled: billed.minutesBilled, blockSeconds: verdict.blockSeconds };
+          emitSplit(
+            io,
+            entry,
+            "chat:session:billing-tick",
+            { ...tick, payerBalance },
+            { ...tick, earnedSoFar: billed.minutesBilled * entry.earnPerBlock }
+          );
         },
         onInsufficientBalance: () => endSession(io, sessionId, "insufficient_balance"),
       });
 
       touchSession(io, sessionId);
 
-      emitToBoth(io, entry, "chat:session:started", {
+      const started = {
         sessionId,
         threadId: thread._id.toString(),
-        ratePerMinute: verdict.rate,
+        blockSeconds: verdict.blockSeconds,
         startedAt: session.startedAt,
-      });
+      };
+      emitSplit(
+        io,
+        entry,
+        "chat:session:started",
+        { ...started, ratePerMinute: verdict.rate },
+        { ...started, earnPerBlock: entry.earnPerBlock }
+      );
     } catch (err) {
       appLogger.error("chat:session:start failed", "CHAT", err);
       emitError(socket, err instanceof AppError ? "invalid_payload" : "server_error", err.message);

@@ -336,7 +336,7 @@ export const requireCreatorUser = async (creatorId) => {
  */
 export const getCreatorSubscribers = async (creatorId, { cursor, limit, sort } = {}) => {
   await requireCreatorUser(creatorId);
-  return listSubscribers(creatorId, { cursor, limit, sort });
+  return listSubscribers(creatorId, { cursor, limit, sort }, { asCreator: false });
 };
 
 export const getLiveStatus = async (creatorId) => {

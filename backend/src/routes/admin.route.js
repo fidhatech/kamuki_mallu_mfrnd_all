@@ -35,6 +35,8 @@ import {
   getPaymentSettings,
   patchPaymentSettings,
   postRefundTopupOrder,
+  getCoinSettingsAdmin,
+  patchCoinSettingsAdmin,
 } from "../controllers/admin.controller.js";
 import { requireAuth, requireRole } from "../middlewares/auth.js";
 
@@ -1282,5 +1284,61 @@ router.get("/topup/orders", getTopupOrdersAdmin);
  *         description: The refund request to the payment provider failed.
  */
 router.post("/topup/orders/:id/refund", postRefundTopupOrder);
+
+/**
+ * @swagger
+ * /api/admin/coins:
+ *   get:
+ *     summary: Coin value and the coin packs users can buy
+ *     description: >
+ *       `coinValueMinor` is paise per coin: what a user pays for a coin AND what a creator's
+ *       withdrawal pays out per coin (before the payout fee). Each pack costs
+ *       credits × coinValueMinor. Until an admin saves packs, the launch sizes apply.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200:
+ *         description: "{ coinValueMinor, currency, packages: [{ id, credits, amountMinor, currency }], updatedAt }"
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ *   patch:
+ *     summary: Set the coin value and/or replace the pack sizes
+ *     description: >
+ *       Either field may be sent alone. `packages` replaces the whole list (1 to 12, display
+ *       order); omit `id` for a new pack, keep it on an existing one. Rejected if any pack
+ *       would cost under ₹1. Orders and withdrawals already placed keep their amounts.
+ *       Written to AuthAuditLog as `admin_coin_settings_change`.
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               coinValueMinor: { type: integer, minimum: 1, example: 100 }
+ *               packages:
+ *                 type: array
+ *                 items:
+ *                   type: object
+ *                   required: [credits]
+ *                   properties:
+ *                     id: { type: string, example: starter }
+ *                     credits: { type: integer, minimum: 1 }
+ *     responses:
+ *       200:
+ *         description: The saved coin settings.
+ *       400:
+ *         description: A bad value, an empty or oversized list, a duplicate id, or a pack under ₹1.
+ *       401:
+ *         description: Missing or invalid token.
+ *       403:
+ *         description: Caller is not an admin.
+ */
+router.get("/coins", getCoinSettingsAdmin);
+router.patch("/coins", patchCoinSettingsAdmin);
 
 export default router;

@@ -18,6 +18,7 @@ import 'edit_profile_view.dart';
 import 'subscribers_view.dart';
 import 'verification_view.dart';
 import 'withdraw_view.dart';
+import '../../core/utils/billing_units.dart';
 
 /// The creator's home screen.
 ///
@@ -447,6 +448,14 @@ class _AvailabilityCard extends StatelessWidget {
   final ProviderConsoleController console;
   final ProviderProfile profile;
 
+  /// What she earns while taking this — her cut only, never the user's price.
+  String _earning(String feature, bool on) {
+    final earn = profile.earnings.forFeature(feature);
+    if (earn == null) return 'Not offered';
+    if (!on) return 'Off';
+    return earn == 0 ? 'Free' : 'Earn $earn/${perBlock(profile.earnings.blockFor(feature))}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final availability = profile.availability;
@@ -463,7 +472,7 @@ class _AvailabilityCard extends StatelessWidget {
               child: _Toggle(
                 icon: Icons.call_rounded,
                 label: 'Audio',
-                detail: availability.acceptingAudioCalls ? 'On' : 'Off',
+                detail: _earning('audio', availability.acceptingAudioCalls),
                 on: availability.acceptingAudioCalls,
                 onChanged: suspended ? null : (v) => _set(context, audio: v),
               ),
@@ -473,7 +482,7 @@ class _AvailabilityCard extends StatelessWidget {
               child: _Toggle(
                 icon: Icons.videocam_rounded,
                 label: 'Video',
-                detail: availability.acceptingVideoCalls ? 'On' : 'Off',
+                detail: _earning('video', availability.acceptingVideoCalls),
                 on: availability.acceptingVideoCalls,
                 onChanged: suspended ? null : (v) => _set(context, video: v),
               ),
@@ -483,7 +492,7 @@ class _AvailabilityCard extends StatelessWidget {
               child: _Toggle(
                 icon: Icons.chat_bubble_rounded,
                 label: 'Chat',
-                detail: availability.acceptingChats ? 'On' : 'Off',
+                detail: _earning('chat', availability.acceptingChats),
                 on: availability.acceptingChats,
                 onChanged: suspended ? null : (v) => _set(context, chats: v),
               ),

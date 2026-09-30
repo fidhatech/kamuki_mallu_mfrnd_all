@@ -1,12 +1,14 @@
 import Call from "../models/Call.js";
 import ServiceProviderProfile from "../models/ServiceProviderProfile.js";
 import User from "../models/User.js";
+import { creatorShare } from "./platformPricingService.js";
 import { AppError } from "../utils/AppError.js";
 import { paginate, parseLimit } from "../utils/cursor.js";
 import { requireObjectId } from "../utils/objectId.js";
 
-// A call has exactly two participants; which side you were on decides the label, not the
-// data shown — both sides see the same rate, minutes and outcome for a call they were in.
+// A call has exactly two participants; which side you were on decides the label and the
+// money: the caller sees the rate and what they spent, the creator only what they earned —
+// never the price the caller paid.
 const roleOf = (call, accountId) =>
   call.callerId.toString() === String(accountId) ? "caller" : "provider";
 
@@ -31,12 +33,22 @@ const serializeCall = (call, accountId, peer, peerProfile) => ({
     : null,
   callType: call.callType,
   status: call.status,
-  ratePerMinute: call.ratePerMinuteSnapshot,
+  ...(roleOf(call, accountId) === "provider"
+    ? {
+        earnPerBlock: creatorShare(call.ratePerMinuteSnapshot, call.commissionPctSnapshot ?? 0),
+        creditsEarned:
+          call.minutesBilled * creatorShare(call.ratePerMinuteSnapshot, call.commissionPctSnapshot ?? 0),
+      }
+    : {
+        ratePerMinute: call.ratePerMinuteSnapshot,
+        // Derived, not stored: sessionBillingService bills exactly ratePerMinuteSnapshot
+        // credits per block, so this is always minutesBilled * ratePerMinuteSnapshot.
+        creditsSpent: call.minutesBilled * call.ratePerMinuteSnapshot,
+      }),
   minutesBilled: call.minutesBilled,
-  // Derived, not stored: sessionBillingService bills exactly ratePerMinuteSnapshot credits
-  // per whole minute ticked, so this is always minutesBilled * ratePerMinuteSnapshot. Storing
-  // a second copy would just be one more place for the two numbers to drift apart.
-  creditsSpent: call.minutesBilled * call.ratePerMinuteSnapshot,
+  // `ratePerMinute` buys `blockSeconds` (a minute unless an admin set another block), and
+  // `minutesBilled` counts blocks.
+  blockSeconds: call.billingBlockSecondsSnapshot ?? 60,
   endReason: call.endReason ?? null,
   startedAt: call.startedAt ?? null,
   endedAt: call.endedAt ?? null,

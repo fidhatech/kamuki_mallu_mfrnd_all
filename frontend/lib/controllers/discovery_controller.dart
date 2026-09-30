@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import '../core/network/api_exception.dart';
 import '../data/models/creator_model.dart';
 import '../data/repositories/creator_repository.dart';
+import '../core/utils/billing_units.dart';
 
 /// The discovery screen: a cursor-paginated, filterable list of creators.
 ///
@@ -191,7 +192,7 @@ class DiscoveryController extends GetxController {
             name: profile.displayName,
             rate: verdict.rate,
             message: 'You need at least ${verdict.rate ?? 0} coins for one '
-                'minute.',
+                '${perBlock(profile.pricing.blockFor(callType))}.',
           );
         case AccessReason.blocked:
           // Never explained, and never sold anything — just gone.

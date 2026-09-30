@@ -132,8 +132,9 @@ describe("call billing", () => {
       waitFor(providerClient, "call:billing-tick"),
     ]);
 
-    expect(callerTick).toEqual({ callId, minutesBilled: 1, callerBalance: 990 });
-    expect(providerTick).toEqual({ callId, minutesBilled: 1, callerBalance: 990 });
+    expect(callerTick).toEqual({ callId, minutesBilled: 1, blockSeconds: 60, callerBalance: 990 });
+    // The creator's tick never carries the caller's balance or price — only their earnings.
+    expect(providerTick).toEqual({ callId, minutesBilled: 1, blockSeconds: 60, earnedSoFar: 10 });
 
     const callerWallet = await Wallet.findOne({ userId: caller.id });
     const providerWallet = await Wallet.findOne({ userId: provider.id });

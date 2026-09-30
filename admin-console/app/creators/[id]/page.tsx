@@ -55,7 +55,11 @@ function PricingForm({ detail, onSaved }: { detail: CreatorDetail; onSaved: () =
   }, []);
 
   const values = useMemo(
-    () => ({ pricing: detail.pricingOverride, commission: detail.commissionOverride }),
+    () => ({
+      pricing: detail.pricingOverride,
+      commission: detail.commissionOverride,
+      billingBlockSeconds: detail.billingBlockSecondsOverride,
+    }),
     [detail],
   );
 
@@ -65,6 +69,7 @@ function PricingForm({ detail, onSaved }: { detail: CreatorDetail; onSaved: () =
     const res = await api.overrideCreatorPricing(detail.userId, {
       ...changes.pricing,
       ...(Object.keys(changes.commission).length ? { commission: changes.commission } : {}),
+      ...(Object.keys(changes.billingBlockSeconds).length ? { billingBlockSeconds: changes.billingBlockSeconds } : {}),
     });
     toast(res.ok ? "Pricing updated" : (res.error ?? "Failed to update pricing"));
     if (res.ok) onSaved();

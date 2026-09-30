@@ -292,6 +292,12 @@ export const unlockContent = async (userId, contentId) => {
 
   try {
     await session.withTransaction(async () => {
+      // The buyer pays the post's price; the creator is credited net of the platform's cut.
+      const { creator } = splitCharge(
+        content.priceCredits,
+        await commissionFor(content.creatorId, "content", session)
+      );
+
       // A lapsed timed unlock is re-bought by UPDATING the row — the compound unique index
       // means a second receipt would be rejected anyway, and one row per pair keeps the
       // entitlement query a point lookup.
@@ -302,6 +308,7 @@ export const unlockContent = async (userId, contentId) => {
           contentId: content._id,
           creatorId: content.creatorId,
           pricePaid: content.priceCredits,
+          creatorCredits: creator,
           unlockedAt: new Date(),
           expiresAt,
         },
@@ -314,11 +321,6 @@ export const unlockContent = async (userId, contentId) => {
         -content.priceCredits,
         content._id.toString(),
         session
-      );
-      // The buyer pays the post's price; the creator is credited net of the platform's cut.
-      const { creator } = splitCharge(
-        content.priceCredits,
-        await commissionFor(content.creatorId, "content", session)
       );
       if (creator > 0) {
         await applyTransaction(content.creatorId, "content_credit", creator, content._id.toString(), session);

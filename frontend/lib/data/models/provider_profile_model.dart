@@ -81,7 +81,7 @@ class ProviderProfile {
     this.age,
     this.languages = const [],
     this.categories = const [],
-    this.pricing = const CreatorPricing(),
+    this.earnings = const EarningRates(),
     this.accessRules = const {},
     this.availability = const CreatorAvailability(),
     this.verification = const VerificationInfo(
@@ -102,7 +102,9 @@ class ProviderProfile {
   final int? age;
   final List<String> languages;
   final List<String> categories;
-  final CreatorPricing pricing;
+  /// What this creator EARNS per block (after the platform's cut). The API
+  /// never sends a creator the price users pay.
+  final EarningRates earnings;
 
   /// Per-feature rule: `open` or `subscribers_only`.
   final Map<String, String> accessRules;
@@ -120,7 +122,6 @@ class ProviderProfile {
       accessRules[feature] == 'subscribers_only';
 
   ProviderProfile copyWith({
-    CreatorPricing? pricing,
     Map<String, String>? accessRules,
     CreatorAvailability? availability,
   }) =>
@@ -136,7 +137,7 @@ class ProviderProfile {
         age: age,
         languages: languages,
         categories: categories,
-        pricing: pricing ?? this.pricing,
+        earnings: earnings,
         accessRules: accessRules ?? this.accessRules,
         availability: availability ?? this.availability,
         verification: verification,
@@ -163,7 +164,7 @@ class ProviderProfile {
       categories: ((json['categories'] as List?) ?? const [])
           .map((e) => e.toString())
           .toList(),
-      pricing: CreatorPricing.fromJson(sub('pricing')),
+      earnings: EarningRates.fromJson(sub('earningRates'), sub('billingBlockSeconds')),
       accessRules: json['access'] is Map
           ? (json['access'] as Map)
               .map((k, v) => MapEntry(k.toString(), v.toString()))
@@ -174,4 +175,44 @@ class ProviderProfile {
       onboarded: json['onboarded'] as bool? ?? false,
     );
   }
+}
+
+/// A creator's own earnings per block of each timed stream, and per subscriber
+/// week — net of the platform's cut. `null` = not offered (no price set).
+class EarningRates {
+  const EarningRates({
+    this.audio,
+    this.video,
+    this.chat,
+    this.subscriptionWeekly,
+    this.blockSeconds = const {},
+  });
+
+  final int? audio;
+  final int? video;
+  final int? chat;
+  final int? subscriptionWeekly;
+
+  /// Seconds one earning covers, per timed stream (60 when absent).
+  final Map<String, int> blockSeconds;
+
+  int? forFeature(String feature) => switch (feature) {
+        'video' => video,
+        'chat' => chat,
+        _ => audio,
+      };
+
+  int blockFor(String feature) => blockSeconds[feature] ?? 60;
+
+  factory EarningRates.fromJson(Map<String, dynamic>? json, Map<String, dynamic>? blocks) =>
+      EarningRates(
+        audio: (json?['audio'] as num?)?.toInt(),
+        video: (json?['video'] as num?)?.toInt(),
+        chat: (json?['chat'] as num?)?.toInt(),
+        subscriptionWeekly: (json?['subscriptionWeekly'] as num?)?.toInt(),
+        blockSeconds: {
+          for (final e in (blocks ?? const {}).entries)
+            if (e.value is num) e.key: (e.value as num).toInt(),
+        },
+      );
 }

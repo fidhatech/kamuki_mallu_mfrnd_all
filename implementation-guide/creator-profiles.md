@@ -201,6 +201,10 @@ All partial — send only what changed; omitted fields are untouched. All return
 | `PATCH /me/access` | `audio` `video` `chat`, each `open` or `subscribers_only` | |
 | `PATCH /me/availability` | `acceptingCalls` `acceptingChats`, booleans | |
 
+**Billing blocks.** Each timed price (`audioPerMinute`, `videoPerMinute`, `chatPerMinute`) buys one block of `billingBlockSeconds.<stream>` seconds — a minute unless an admin chose 10 seconds, an hour, etc. — and each block is charged as it starts. Cards, verdicts (`blockSeconds`) and socket events carry the block length; label prices "5 coins / 10 sec", never assume a minute.
+
+**Creators never see what users pay.** `GET /api/provider/me` has `earningRates` (their net per block / per subscriber week) instead of `pricing`; creator-side socket events carry `earnPerBlock` / `earnedSoFar` instead of rates and balances; call history gives the creator `creditsEarned`; their subscriber list gives `creatorCredits`; discovery omits prices for a creator viewer.
+
 **Creators don't set prices.** Admins set them platform-wide (`/api/admin/pricing`) and can override any one creator (`PATCH /api/admin/creators/{id}/pricing`), along with the platform's commission on each stream. `pricing.*` on every profile is the effective price, and a `null` price means the feature isn't offered: render no button for it rather than "Free". `0` is a real, admin-chosen free price. The creator app doesn't show prices.
 
 A price change **does not affect anything already running**: calls and chat sessions snapshot the rate and commission when they start, and subscriptions and content unlocks snapshot the price when bought.

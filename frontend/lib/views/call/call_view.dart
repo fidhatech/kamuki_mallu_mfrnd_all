@@ -9,6 +9,7 @@ import '../wallet/topup_view.dart';
 import 'widgets/call_avatar.dart';
 import 'widgets/call_controls.dart';
 import 'widgets/call_billing_chip.dart';
+import '../../core/utils/billing_units.dart';
 
 /// One screen for the whole call. It reacts to [CallController.phase] and shows
 /// the right UI: outgoing ring, incoming ring, connecting, ongoing, or ended.
@@ -105,7 +106,7 @@ class _RingingBody extends StatelessWidget {
             if (c.isCaller.value && c.ratePerMinute.value > 0) ...[
               const SizedBox(height: 8),
               Text(
-                '${c.ratePerMinute.value} coins / min',
+                '${c.ratePerMinute.value} coins / ${perBlock(c.blockSeconds.value)}',
                 style: TextStyle(
                     color: Colors.white.withOpacity(0.7), fontSize: 13),
               ),
@@ -339,11 +340,10 @@ class _EndedBody extends StatelessWidget {
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Text(
-                // Only completed minutes were charged; the trailing seconds
-                // were free, so this is the whole receipt.
+                // Every started block was charged, so this is the whole receipt.
                 c.isCaller.value
-                    ? 'Billed ${c.minutesBilled.value} min · ${c.costSoFar} coins'
-                    : 'Earned ${c.costSoFar} coins · ${c.minutesBilled.value} min',
+                    ? 'Billed ${billedTime(c.minutesBilled.value * c.blockSeconds.value)} · ${c.costSoFar} coins'
+                    : 'Earned ${c.costSoFar} coins · ${billedTime(c.minutesBilled.value * c.blockSeconds.value)}',
                 style: const TextStyle(
                     color: Colors.white, fontWeight: FontWeight.w600),
               ),

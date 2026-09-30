@@ -5,12 +5,17 @@
 const activeSessions = new Map(); // sessionId -> entry
 const sessionByThread = new Map(); // threadId -> sessionId
 
-export const registerSession = (sessionId, { threadId, userId, creatorId, ratePerMinute }) => {
+export const registerSession = (
+  sessionId,
+  { threadId, userId, creatorId, ratePerMinute, blockSeconds = 60, earnPerBlock = ratePerMinute }
+) => {
   activeSessions.set(sessionId, {
     threadId: threadId.toString(),
     userId: userId.toString(),
     creatorId: creatorId.toString(),
     ratePerMinute,
+    blockSeconds,
+    earnPerBlock,
     idleHandle: null,
   });
   sessionByThread.set(threadId.toString(), sessionId);

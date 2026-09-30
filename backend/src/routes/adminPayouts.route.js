@@ -245,7 +245,9 @@ router.patch("/payout-settings", patchPayoutSettingsAdmin);
  *         description: Caller is not an admin.
  *   patch:
  *     summary: Update the withdrawal policy
- *     description: Takes effect immediately, no redeploy. Audit logged as `admin_payout_policy_change`.
+ *     description: >
+ *       Takes effect immediately, no redeploy. Audit logged as `admin_payout_policy_change`.
+ *       `creditToMinor` (the coin value) is rejected here — set it with `PATCH /api/admin/coins`.
  *     tags: [Admin]
  *     security: [{ bearerAuth: [] }]
  *     requestBody:
@@ -256,7 +258,6 @@ router.patch("/payout-settings", patchPayoutSettingsAdmin);
  *             type: object
  *             properties:
  *               minimumCredits: { type: integer, minimum: 0 }
- *               creditToMinor: { type: integer, minimum: 0 }
  *               feeMinor: { type: integer, minimum: 0 }
  *     responses:
  *       200:

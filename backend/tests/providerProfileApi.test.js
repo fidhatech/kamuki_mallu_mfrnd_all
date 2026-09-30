@@ -77,13 +77,10 @@ describe("GET /api/provider/me", () => {
     expect(res.status).toBe(200);
     expect(res.body.userId).toBe(creator._id.toString());
     expect(res.body.name).toBe("Creator One");
-    // No platform price set yet, so nothing is priced — unpriced, not free.
-    expect(res.body.pricing).toEqual({
-      audioPerMinute: null,
-      videoPerMinute: null,
-      chatPerMinute: null,
-      subscriptionWeekly: null,
-    });
+    // No platform price set yet, so nothing is priced — unpriced, not free. And the creator
+    // is shown only what they'd earn, never the user's price.
+    expect(res.body.pricing).toBeUndefined();
+    expect(res.body.earningRates).toEqual({ audio: null, video: null, chat: null, subscriptionWeekly: null });
     expect(res.body.access).toEqual({ audio: "open", video: "open", chat: "open" });
     expect(res.body.availability).toEqual({
       acceptingCalls: true,

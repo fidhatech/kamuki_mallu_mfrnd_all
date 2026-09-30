@@ -3,11 +3,11 @@ import { listCreatorContent } from "../services/contentService.js";
 import { requireObjectId } from "../utils/objectId.js";
 
 export const getCreators = async (req, res) => {
-  res.status(200).json(await listCreators(req.user.id, req.query));
+  res.status(200).json(await listCreators(req.user.id, req.query, req.user.role));
 };
 
 export const getCreator = async (req, res) => {
-  res.status(200).json(await getCreatorProfile(req.params.id, req.user.id));
+  res.status(200).json(await getCreatorProfile(req.params.id, req.user.id, req.user.role));
 };
 
 export const getCreatorContent = async (req, res) => {

@@ -1,5 +1,7 @@
 import mongoose from "mongoose";
 import PaymentOrder from "../models/PaymentOrder.js";
+import TopupCatalog from "../models/TopupCatalog.js";
+import PayoutPolicy from "../models/PayoutPolicy.js";
 import Wallet from "../models/Wallet.js";
 import { applyTransaction } from "./walletService.js";
 import { getProvider } from "./topup/providers/index.js";
@@ -7,20 +9,120 @@ import { AppError } from "../utils/AppError.js";
 import { paginate, parseLimit } from "../utils/cursor.js";
 import appLogger from "../utils/appLogger.js";
 
-// Credits are abstract integers, not currency. The catalogue below is the only place that
-// maps money to credits; when a real gateway lands, the prices move to a Package collection
-// the admin panel can edit, and nothing else here changes.
-const PACKAGES = [
-  { id: "starter", credits: 100, amountMinor: 9900, currency: "INR" },
-  { id: "regular", credits: 500, amountMinor: 44900, currency: "INR" },
-  { id: "premium", credits: 1200, amountMinor: 99900, currency: "INR" },
-  { id: "mega", credits: 3000, amountMinor: 229900, currency: "INR" },
+// Credits are abstract integers, not currency. What a coin costs is ONE platform-wide value,
+// PayoutPolicy.creditToMinor (paise per coin) — the same rate a creator's withdrawal pays out
+// at — and every pack is priced as credits × that value. Admins set the value and the pack
+// sizes from the console (`/api/admin/coins`); until they save packs, these sizes apply.
+const CURRENCY = "INR";
+const DEFAULT_PACKAGES = [
+  { id: "starter", credits: 100 },
+  { id: "regular", credits: 500 },
+  { id: "premium", credits: 1200 },
+  { id: "mega", credits: 3000 },
 ];
+const MAX_PACKAGES = 12;
+const MAX_CREDITS = 1_000_000;
+// Razorpay's minimum charge is ₹1, so no pack may cost less.
+const MIN_AMOUNT_MINOR = 100;
+const MAX_COIN_VALUE_MINOR = 1_000_000; // ₹10,000 a coin — only catches a typo
+const PACK_ID = /^[a-z0-9-]{1,32}$/;
 
-export const listPackages = () => ({
-  packages: PACKAGES.map((p) => ({ ...p })),
+const coinValueMinor = async () =>
+  (
+    await PayoutPolicy.findOneAndUpdate(
+      { singleton: "singleton" },
+      {},
+      { upsert: true, setDefaultsOnInsert: true, returnDocument: "after" }
+    )
+  ).creditToMinor;
+
+const priced = (packs, value) =>
+  packs.map((p) => ({ id: p.id, credits: p.credits, amountMinor: p.credits * value, currency: CURRENCY }));
+
+const packSizes = async () => {
+  const catalog = await TopupCatalog.findOne({ singleton: "singleton" });
+  return catalog?.packages?.length ? catalog.packages : DEFAULT_PACKAGES;
+};
+
+const currentPackages = async () => priced(await packSizes(), await coinValueMinor());
+
+export const listPackages = async () => ({
+  packages: await currentPackages(),
   provider: process.env.TOPUP_PROVIDER || "dev",
 });
+
+export const getCoinSettings = async () => {
+  const [catalog, value] = await Promise.all([
+    TopupCatalog.findOne({ singleton: "singleton" }),
+    coinValueMinor(),
+  ]);
+  return {
+    coinValueMinor: value,
+    currency: CURRENCY,
+    packages: priced(catalog?.packages?.length ? catalog.packages : DEFAULT_PACKAGES, value),
+    updatedAt: catalog?.updatedAt ?? null,
+  };
+};
+
+const normalizePacks = (packages) => {
+  if (!Array.isArray(packages) || packages.length < 1 || packages.length > MAX_PACKAGES) {
+    throw new AppError(400, `packages must be a list of 1 to ${MAX_PACKAGES} packs`);
+  }
+  const seen = new Set();
+  return packages.map((p, i) => {
+    const credits = p?.credits;
+    if (!Number.isInteger(credits) || credits < 1 || credits > MAX_CREDITS) {
+      throw new AppError(400, `packages[${i}].credits must be a whole number from 1 to ${MAX_CREDITS}`);
+    }
+    let id = p.id;
+    if (id !== undefined && (typeof id !== "string" || !PACK_ID.test(id))) {
+      throw new AppError(400, `packages[${i}].id must be lowercase letters, digits or dashes`);
+    }
+    // A pack keeps its id (an app mid-purchase still resolves it); a new one gets one from its size.
+    if (!id) {
+      id = `pack-${credits}`;
+      for (let n = 2; seen.has(id); n += 1) id = `pack-${credits}-${n}`;
+    }
+    if (seen.has(id)) throw new AppError(400, `duplicate package id "${id}"`);
+    seen.add(id);
+    return { id, credits };
+  });
+};
+
+/**
+ * Set the coin value (paise per coin — what users pay AND what withdrawals pay out) and/or
+ * replace the pack sizes. Either may be sent alone. Rejected if any pack would cost under ₹1.
+ */
+export const setCoinSettings = async ({ coinValueMinor: value, packages } = {}, adminId) => {
+  if (value === undefined && packages === undefined) {
+    throw new AppError(400, "provide coinValueMinor and/or packages");
+  }
+  if (value !== undefined && (!Number.isInteger(value) || value < 1 || value > MAX_COIN_VALUE_MINOR)) {
+    throw new AppError(400, `coinValueMinor must be whole paise from 1 to ${MAX_COIN_VALUE_MINOR}`);
+  }
+  const packs = packages === undefined ? await packSizes() : normalizePacks(packages);
+  const nextValue = value ?? (await coinValueMinor());
+  const smallest = Math.min(...packs.map((p) => p.credits));
+  if (smallest * nextValue < MIN_AMOUNT_MINOR) {
+    throw new AppError(400, `the ${smallest}-coin pack would cost under ₹1 — raise the coin value or the pack size`);
+  }
+
+  if (packages !== undefined) {
+    await TopupCatalog.findOneAndUpdate(
+      { singleton: "singleton" },
+      { packages: packs, ...(adminId ? { updatedBy: adminId } : {}) },
+      { upsert: true, runValidators: true, setDefaultsOnInsert: true }
+    );
+  }
+  if (value !== undefined) {
+    await PayoutPolicy.findOneAndUpdate(
+      { singleton: "singleton" },
+      { creditToMinor: value, updatedBy: adminId ?? null },
+      { upsert: true, setDefaultsOnInsert: true }
+    );
+  }
+  return getCoinSettings();
+};
 
 const requireProvider = () => {
   const provider = getProvider();
@@ -33,9 +135,10 @@ const requireProvider = () => {
 export const createOrder = async (userId, { packageId }) => {
   if (!packageId) throw new AppError(400, "packageId is required");
 
-  const pack = PACKAGES.find((p) => p.id === packageId);
+  const packages = await currentPackages();
+  const pack = packages.find((p) => p.id === packageId);
   if (!pack) {
-    throw new AppError(400, `packageId must be one of: ${PACKAGES.map((p) => p.id).join(", ")}`);
+    throw new AppError(400, `packageId must be one of: ${packages.map((p) => p.id).join(", ")}`);
   }
 
   const provider = requireProvider();

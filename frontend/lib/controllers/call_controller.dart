@@ -57,25 +57,30 @@ class CallController extends GetxController {
   final RxBool camEnabled = true.obs;
   final RxBool remoteConnected = false.obs;
 
-  /// Billing (paid calls only). `minutesBilled` and `callerBalance` come
-  /// straight off `call:billing-tick` — the authoritative in-call source.
+  /// Billing (paid calls only). `minutesBilled` (blocks billed — the name
+  /// predates admin-set billing blocks) and `callerBalance` come straight off
+  /// `call:billing-tick`, the authoritative in-call source.
   ///
-  /// The first tick is a whole minute away, so [callerBalance] is **seeded**
-  /// from the wallet the moment a call starts and refreshed when the other
-  /// side accepts. Nothing has been charged before the first completed minute,
-  /// so the wallet figure is not an estimate — it is the balance. Without the
-  /// seed the caller stares at a dash for sixty seconds and the low-balance
-  /// warning cannot fire at all.
+  /// Each block is charged as it STARTS, so the first tick lands the moment
+  /// the call connects. [callerBalance] is still seeded from the wallet at
+  /// call start so the caller never stares at a dash while ringing.
   final RxInt minutesBilled = 0.obs;
   final RxnInt callerBalance = RxnInt();
+
+  /// Coins per block as THIS side sees them: the price for the caller, and
+  /// only what the creator earns for the creator — a creator is never sent
+  /// the price the caller pays.
   final RxInt ratePerMinute = 0.obs;
+
+  /// Seconds one [ratePerMinute] buys. 60 unless an admin set another block.
+  final RxInt blockSeconds = 60.obs;
 
   /// True once a `call:billing-tick` has set [callerBalance]. After that the
   /// socket is authoritative and a slower `GET /api/wallet` must never
   /// overwrite it with a staler number.
   bool _balanceFromTick = false;
 
-  /// Local elapsed-time display only (NOT billing — completed minutes bill).
+  /// Local elapsed-time display only (NOT billing — the server bills blocks).
   final RxInt elapsedSeconds = 0.obs;
 
   final Rx<CallEndReason> endReason = CallEndReason.none.obs;
@@ -92,39 +97,18 @@ class CallController extends GetxController {
 
   bool get isVideo => callType.value == 'video';
 
-  /// What the caller has actually been charged. Only completed minutes bill,
-  /// so this moves in whole steps on each `call:billing-tick`.
+  /// What the caller has been charged (or, for the creator, earned). Blocks
+  /// are prepaid, so this already covers the block in progress and moves in
+  /// whole steps on each `call:billing-tick`.
   int get costSoFar => minutesBilled.value * ratePerMinute.value;
 
-  /// Seconds elapsed inside the minute currently in progress.
-  int get secondsIntoMinute => elapsedSeconds.value % 60;
-
-  /// Seconds until the next charge lands. The server owns the 60s interval;
+  /// Seconds until the next block is charged. The server owns the interval;
   /// this is a display countdown, never a billing timer.
-  int get secondsToNextCharge => 60 - secondsIntoMinute;
+  int get secondsToNextCharge =>
+      blockSeconds.value - (elapsedSeconds.value % blockSeconds.value);
 
-  /// A smooth, per-second read of what the call is running up to — the number
-  /// users expect to watch tick.
-  ///
-  /// It is deliberately kept **separate** from [costSoFar]: the backend bills
-  /// whole completed minutes and the trailing partial minute is free, so this
-  /// is a projection of the minute in progress, not a charge. The UI labels it
-  /// as such. A call that hangs up at 2:34 bills 2 minutes, not 2.57.
-  double get projectedSpend =>
-      costSoFar + (ratePerMinute.value * secondsIntoMinute / 60);
-
-  /// The caller's balance as it would stand if the minute in progress
-  /// completed. Never used to decide anything — the server force-ends the
-  /// call itself when the next minute is unaffordable.
-  int get projectedBalance {
-    final balance = callerBalance.value;
-    if (balance == null) return 0;
-    return (balance - ratePerMinute.value).clamp(0, 1 << 62);
-  }
-
-  /// True once the caller can afford roughly one more minute or less. Both
-  /// sides see it: the provider is warned their caller is running low so the
-  /// force-end is not a surprise.
+  /// True once the caller can afford roughly one more block or less. Only
+  /// the caller sees it — the creator is never sent the caller's balance.
   bool get lowBalance {
     final balance = callerBalance.value;
     final rate = ratePerMinute.value;
@@ -171,8 +155,8 @@ class CallController extends GetxController {
   bool get listenersBound => _listenersBound;
 
   /// Supplied by the creator console so an incoming call can show what the
-  /// creator earns per minute. Returns the rate for a `callType`, or null.
-  int? Function(String callType)? providerRateResolver;
+  /// creator EARNS per block (never the caller's price) and the block length.
+  ({int earn, int blockSeconds})? Function(String callType)? providerRateResolver;
 
   /// Also supplied by the creator console: whether this creator is accepting
   /// that call type at all.
@@ -195,14 +179,16 @@ class CallController extends GetxController {
     required String name,
     required String type,
     required int rate,
+    int blockSeconds = 60,
   }) =>
-      _begin(id: creatorId, name: name, type: type, rate: rate);
+      _begin(id: creatorId, name: name, type: type, rate: rate, block: blockSeconds);
 
   Future<void> _begin({
     required String id,
     required String name,
     required String type,
     required int rate,
+    required int block,
   }) async {
     if (phase.value != CallPhase.idle) return;
 
@@ -225,8 +211,8 @@ class CallController extends GetxController {
     callType.value = type;
     peerName.value = name;
     ratePerMinute.value = rate;
-    // Show the money side of the call from the first frame rather than from
-    // the first billing tick a minute later.
+    blockSeconds.value = block;
+    // Show the money side of the call from the first frame.
     callerBalance.value = _wallet.balance.value;
     _refreshCallerBalance();
     phase.value = CallPhase.outgoing;
@@ -297,11 +283,12 @@ class CallController extends GetxController {
     isCaller.value = false;
     callType.value = ringType;
     peerName.value = (map['callerName'] ?? 'Unknown').toString();
-    // The ring payload carries no rate — the snapshot lives on the server's
-    // Call document. The creator's own rate card is the same number in
-    // practice, so it is used to show earnings; if it has drifted, the
-    // authoritative figure still arrives on every billing tick.
-    ratePerMinute.value = providerRateResolver?.call(callType.value) ?? 0;
+    // The ring payload carries no money. The creator's own earning rate is
+    // the same figure in practice; the authoritative one arrives on
+    // `call:accepted` as `earnPerBlock`.
+    final earning = providerRateResolver?.call(callType.value);
+    ratePerMinute.value = earning?.earn ?? 0;
+    blockSeconds.value = earning?.blockSeconds ?? 60;
     phase.value = CallPhase.incoming;
 
     // Answered from the notification before this ring arrived: skip the
@@ -350,6 +337,12 @@ class CallController extends GetxController {
 
   Future<void> _onAccepted(dynamic data) async {
     if (_callId == null) return;
+    // The caller is sent the price, the creator only what they earn.
+    final accepted = _asMap(data);
+    final rate = (accepted[isCaller.value ? 'rate' : 'earnPerBlock'] as num?)?.toInt();
+    if (rate != null) ratePerMinute.value = rate;
+    final block = (accepted['blockSeconds'] as num?)?.toInt();
+    if (block != null && block > 0) blockSeconds.value = block;
     phase.value = CallPhase.connecting;
     // The moment the other side picks up is exactly when the caller looks at
     // their balance, and it may have moved since the profile screen.
@@ -466,6 +459,8 @@ class CallController extends GetxController {
     final map = _asMap(data);
     minutesBilled.value =
         (map['minutesBilled'] as num?)?.toInt() ?? minutesBilled.value;
+    final block = (map['blockSeconds'] as num?)?.toInt();
+    if (block != null && block > 0) blockSeconds.value = block;
     final balance = (map['callerBalance'] as num?)?.toInt();
     if (balance != null) {
       _balanceFromTick = true;
@@ -574,6 +569,7 @@ class CallController extends GetxController {
     minutesBilled.value = 0;
     callerBalance.value = null;
     ratePerMinute.value = 0;
+    blockSeconds.value = 60;
     elapsedSeconds.value = 0;
     _balanceFromTick = false;
     remoteConnected.value = false;

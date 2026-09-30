@@ -15,6 +15,9 @@ const callSchema = new mongoose.Schema(
     // The platform's cut at the moment the session began; a later commission change never
     // reprices a session already running.
     commissionPctSnapshot: { type: Number, default: 0, min: 0, max: 100 },
+    // How many seconds one `ratePerMinuteSnapshot` charge bought (the field name predates
+    // billing blocks); `minutesBilled` counts blocks. 60 for every session before blocks.
+    billingBlockSecondsSnapshot: { type: Number, default: 60, min: 1 },
     minutesBilled: { type: Number, default: 0 },
     endReason: {
       type: String,

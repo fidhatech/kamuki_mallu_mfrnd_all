@@ -4,6 +4,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/remote_image.dart';
 import '../../../data/models/creator_model.dart';
+import '../../../core/utils/billing_units.dart';
 
 /// One creator in the discovery grid, with the two call buttons on it.
 ///
@@ -240,6 +241,7 @@ class _CallRow extends StatelessWidget {
             child: _CallPill(
               icon: Icons.call_rounded,
               credits: creator.pricing.audioPerMinute!,
+              block: creator.pricing.blockFor('audio'),
               locked: creator.requiresSubscriptionFor('audio'),
               busy: preparing == 'audio',
               primary: false,
@@ -252,6 +254,7 @@ class _CallRow extends StatelessWidget {
             child: _CallPill(
               icon: Icons.videocam_rounded,
               credits: creator.pricing.videoPerMinute!,
+              block: creator.pricing.blockFor('video'),
               locked: creator.requiresSubscriptionFor('video'),
               busy: preparing == 'video',
               primary: true,
@@ -267,6 +270,7 @@ class _CallPill extends StatelessWidget {
   const _CallPill({
     required this.icon,
     required this.credits,
+    this.block = 60,
     required this.locked,
     required this.busy,
     required this.primary,
@@ -275,6 +279,9 @@ class _CallPill extends StatelessWidget {
 
   final IconData icon;
   final int credits;
+
+  /// Seconds [credits] buys.
+  final int block;
   final bool locked;
   final bool busy;
   final bool primary;
@@ -311,7 +318,7 @@ class _CallPill extends StatelessWidget {
               child: Text(
                 // `0` is a real price and means free, so it says so rather
                 // than showing "0/min", which reads like a bug.
-                credits <= 0 ? 'Free' : '$credits/min',
+                credits <= 0 ? 'Free' : '$credits/${perBlock(block)}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(

@@ -20,6 +20,7 @@ import '../content/widgets/post_card.dart';
 import '../wallet/topup_view.dart';
 import 'widgets/access_action.dart';
 import 'widgets/subscribe_sheet.dart';
+import '../../core/utils/billing_units.dart';
 
 /// A creator's profile — and the screen that decides what every button in the
 /// app does for this creator.
@@ -287,6 +288,7 @@ class _CreatorProfileViewState extends State<CreatorProfileView>
       name: profile.displayName,
       type: type,
       rate: verdict.rate ?? profile.pricing.rateFor(type) ?? 0,
+      blockSeconds: profile.pricing.blockFor(type),
     );
   }
 
@@ -302,6 +304,7 @@ class _CreatorProfileViewState extends State<CreatorProfileView>
           peerName: profile.displayName,
           chatRatePerMinute:
               profile.verdict('chat').rate ?? profile.pricing.chatPerMinute ?? 0,
+          chatBlockSeconds: profile.pricing.blockFor('chat'),
         ),
       );
     } catch (e) {
@@ -438,7 +441,7 @@ class _CreatorProfileViewState extends State<CreatorProfileView>
               value: switch (profile.pricing.chatPerMinute) {
                 null => 'Off',
                 <= 0 => 'Free',
-                final rate => '$rate/min',
+                final rate => '$rate/${perBlock(profile.pricing.blockFor('chat'))}',
               },
             ),
           ],

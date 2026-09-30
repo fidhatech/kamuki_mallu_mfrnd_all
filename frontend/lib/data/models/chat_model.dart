@@ -240,6 +240,8 @@ class ChatSessionInfo {
     this.threadId,
     this.ratePerMinute = 0,
     this.minutesBilled = 0,
+    this.blockSeconds = 60,
+    this.earning = false,
     this.free = false,
     this.resumed = false,
     this.startedAt,
@@ -252,8 +254,14 @@ class ChatSessionInfo {
   final String? id;
 
   final String? threadId;
+  /// Coins per block as this side sees it: the price for the user, only the
+  /// creator's earnings for the creator (the server never sends them the price).
   final int ratePerMinute;
   final int minutesBilled;
+  final int blockSeconds;
+
+  /// True on the creator's side, where the rate is what they earn.
+  final bool earning;
   final bool free;
   final bool resumed;
   final DateTime? startedAt;
@@ -266,8 +274,10 @@ class ChatSessionInfo {
       ChatSessionInfo(
         id: json['sessionId']?.toString() ?? json['id']?.toString(),
         threadId: json['threadId']?.toString(),
-        ratePerMinute: (json['ratePerMinute'] as num?)?.toInt() ?? 0,
+        ratePerMinute: ((json['ratePerMinute'] ?? json['earnPerBlock']) as num?)?.toInt() ?? 0,
         minutesBilled: (json['minutesBilled'] as num?)?.toInt() ?? 0,
+        blockSeconds: (json['blockSeconds'] as num?)?.toInt() ?? 60,
+        earning: json.containsKey('earnPerBlock'),
         free: json['free'] == true,
         resumed: json['resumed'] == true,
         startedAt: DateTime.tryParse((json['startedAt'] ?? '').toString()),

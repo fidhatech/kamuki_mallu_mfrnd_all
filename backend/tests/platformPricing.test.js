@@ -156,6 +156,87 @@ describe("per-creator overrides", () => {
   });
 });
 
+describe("billing blocks", () => {
+  it("default to a minute, follow the platform, and can be overridden per creator", async () => {
+    const c = await makeCreator();
+    const other = await makeCreator();
+    expect((await profileOf(c._id)).billingBlockSeconds.audio).toBe(60);
+
+    const res = await setPlatform({ billingBlockSeconds: { audio: 10, chat: 3600 } });
+    expect(res.status).toBe(200);
+    expect(res.body.billingBlockSeconds).toEqual({ audio: 10, video: 60, chat: 3600 });
+    expect((await profileOf(other._id)).billingBlockSeconds.chat).toBe(3600);
+
+    const over = await setCreator(c._id, { billingBlockSeconds: { audio: 1 } });
+    expect(over.body.billingBlockSeconds.audio).toBe(1);
+    expect(over.body.billingBlockSecondsOverride.audio).toBe(1);
+    await setPlatform({ billingBlockSeconds: { audio: 30 } });
+    expect((await profileOf(c._id)).billingBlockSeconds.audio).toBe(1);
+    expect((await profileOf(other._id)).billingBlockSeconds.audio).toBe(30);
+
+    const back = await setCreator(c._id, { billingBlockSeconds: { audio: null } });
+    expect(back.body.billingBlockSeconds.audio).toBe(30);
+  });
+
+  it("reject anything but whole seconds from 1 to a day", async () => {
+    for (const bad of [0, 1.5, 86_401, null]) {
+      expect((await setPlatform({ billingBlockSeconds: { audio: bad } })).status).toBe(400);
+    }
+  });
+
+  it("reach the access verdict, so clients can label the price", async () => {
+    await setPlatform({ pricing: { videoPerMinute: 0 }, billingBlockSeconds: { video: 10 } });
+    const creator = await makeCreator();
+    const user = await provisionUser({ phone: uniquePhone(), name: "U", role: "user" });
+    const { canAccess } = await import("../src/services/accessService.js");
+    const verdict = await canAccess({ userId: user._id, creatorId: creator._id, feature: "video" });
+    expect(verdict).toMatchObject({ allowed: true, rate: 0, blockSeconds: 10 });
+  });
+});
+
+describe("creators never see what users pay", () => {
+  it("their profile, discovery and subscriber list carry only net earnings", async () => {
+    await setPlatform({
+      pricing: { audioPerMinute: 10, videoPerMinute: 20, chatPerMinute: 4, subscriptionWeekly: 50 },
+      commission: { audio: 30, video: 30, chat: 25, subscription: 20 },
+    });
+    const creator = await makeCreator();
+    const other = await makeCreator();
+    const creatorAuth = `Bearer ${signToken({ id: creator._id, role: "service_provider" })}`;
+
+    const me = await request(app).get("/api/provider/me").set("Authorization", creatorAuth);
+    expect(me.body.pricing).toBeUndefined();
+    expect(me.body.earningRates).toEqual({ audio: 7, video: 14, chat: 3, subscriptionWeekly: 40 });
+
+    const list = await request(app).get("/api/creators").set("Authorization", creatorAuth);
+    expect(list.status).toBe(200);
+    expect(list.body.creators.every((c) => c.pricing === undefined)).toBe(true);
+    const card = await request(app).get(`/api/creators/${other._id}`).set("Authorization", creatorAuth);
+    expect(card.body.pricing).toBeUndefined();
+    expect(Object.values(card.body.access).every((v) => v.rate === null)).toBe(true);
+    for (const q of ["sort=price", "maxAudioRate=15"]) {
+      expect((await request(app).get(`/api/creators?${q}`).set("Authorization", creatorAuth)).status).toBe(400);
+    }
+
+    // A fan subscribes at 50; the creator's list shows the 40 they earned, never the 50.
+    const fan = await provisionUser({ phone: uniquePhone(), name: "Fan", role: "user" });
+    await applyTransaction(fan._id, "seed", 100, "test");
+    await request(app)
+      .post("/api/subscriptions")
+      .set("Authorization", `Bearer ${signToken({ id: fan._id, role: "user" })}`)
+      .send({ creatorId: creator._id.toString() });
+    const subs = await request(app).get("/api/provider/me/subscribers").set("Authorization", creatorAuth);
+    expect(subs.body.subscribers[0]).toMatchObject({ creatorCredits: 40, totalSpentCredits: 40 });
+    expect(subs.body.subscribers[0].priceCredits).toBeUndefined();
+    expect(subs.body.topSpenders[0].totalSpentCredits).toBe(40);
+    expect(JSON.stringify(subs.body)).not.toContain(":50");
+
+    // The admin still sees the gross.
+    const adminView = await asAdmin(request(app).get(`/api/admin/creators/${creator._id}/subscribers`));
+    expect(adminView.body.subscribers[0]).toMatchObject({ priceCredits: 50, creatorCredits: 40, totalSpentCredits: 50 });
+  });
+});
+
 describe("commission on money that moves", () => {
   it("a subscription credits the creator net; the subscriber pays in full", async () => {
     await setPlatform({ pricing: { subscriptionWeekly: 50 }, commission: { subscription: 30 } });

@@ -8,6 +8,9 @@ const contentUnlockSchema = new mongoose.Schema(
     creatorId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     // Snapshot — a later price change never alters what was bought.
     pricePaid: { type: Number, required: true, min: 0 },
+    // What the creator was credited (pricePaid net of the platform's cut); unset on rows from
+    // before commission, when the two were equal.
+    creatorCredits: { type: Number, min: 0 },
     unlockedAt: { type: Date, required: true, default: Date.now },
     // null means permanent. A timed unlock that lapses is re-purchased by UPDATING this row,
     // which is why the pair below is unique rather than a growing pile of receipts.

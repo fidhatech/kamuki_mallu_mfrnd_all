@@ -150,7 +150,7 @@ class _Row extends StatelessWidget {
             ),
           ),
           Text(
-            entry.priceCredits <= 0 ? 'Free' : '${entry.priceCredits}',
+            entry.earnedCredits <= 0 ? 'Free' : '+${entry.earnedCredits}',
             style: AppTextStyles.label,
           ),
         ],

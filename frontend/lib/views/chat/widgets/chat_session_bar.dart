@@ -5,6 +5,7 @@ import '../../../controllers/chat_thread_controller.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../data/models/chat_model.dart';
+import '../../../core/utils/billing_units.dart';
 
 /// The strip under the app bar that says what this conversation is costing.
 ///
@@ -56,7 +57,7 @@ class ChatSessionBar extends StatelessWidget {
           icon: Icons.account_balance_wallet_rounded,
           title: 'Out of coins',
           subtitle: controller.minutesBilled.value > 0
-              ? 'Session ended after ${controller.minutesBilled.value} min · '
+              ? 'Session ended after ${billedTime(controller.minutesBilled.value * controller.blockSeconds.value)} · '
                   '${controller.spentThisSession} coins'
               : 'Add coins to start a session.',
           actionLabel: 'Top up',
@@ -77,11 +78,11 @@ class ChatSessionBar extends StatelessWidget {
         case ChatSessionState.live:
           return _LiveBar(controller: controller, onEnd: onEnd);
         case ChatSessionState.starting:
-          return const _Bar(
+          return _Bar(
             tone: _Tone.neutral,
             icon: Icons.hourglass_top_rounded,
             title: 'Starting session…',
-            subtitle: 'Billing begins after the first full minute.',
+            subtitle: 'Each ${perBlock(controller.blockSeconds.value)} is charged as it starts.',
           );
         case ChatSessionState.ended:
           return _Bar(
@@ -89,8 +90,8 @@ class ChatSessionBar extends StatelessWidget {
             icon: Icons.receipt_long_rounded,
             title: _endedTitle(controller.lastEndReason.value),
             subtitle: controller.minutesBilled.value > 0
-                ? '${controller.minutesBilled.value} min · '
-                    '${controller.spentThisSession} coins'
+                ? '${billedTime(controller.minutesBilled.value * controller.blockSeconds.value)} · '
+                    '${controller.spentThisSession} coins${controller.earning.value ? ' earned' : ''}'
                 : 'Nothing was charged.',
             actionLabel: 'Resume',
             onAction: onStart,
@@ -99,7 +100,7 @@ class ChatSessionBar extends StatelessWidget {
           return _Bar(
             tone: _Tone.brand,
             icon: Icons.play_circle_outline_rounded,
-            title: 'Start chatting · ${controller.chatRatePerMinute}/min',
+            title: 'Start chatting · ${controller.chatRatePerMinute}/${perBlock(controller.blockSeconds.value)}',
             subtitle:
                 'Reading is free. You\'re only billed while a session runs.',
             actionLabel: 'Start',
@@ -125,8 +126,9 @@ class ChatSessionBar extends StatelessWidget {
   }
 }
 
-/// The live meter. `minutesBilled` is the confirmed figure; the seconds are a
-/// clock, not a charge — the trailing partial minute is always free.
+/// The live meter. `minutesBilled` counts blocks, each charged as it starts,
+/// so the figure already covers the block in progress. The creator's copy
+/// shows only what they've earned.
 class _LiveBar extends StatelessWidget {
   const _LiveBar({required this.controller, required this.onEnd});
 
@@ -152,8 +154,11 @@ class _LiveBar extends StatelessWidget {
               Expanded(
                 child: Obx(
                   () => Text(
-                    '${controller.minutesBilled.value} min billed · '
-                    '${controller.spentThisSession} coins',
+                    controller.earning.value
+                        ? '${billedTime(controller.minutesBilled.value * controller.blockSeconds.value)} · '
+                            'earned ${controller.spentThisSession} coins'
+                        : '${billedTime(controller.minutesBilled.value * controller.blockSeconds.value)} billed · '
+                            '${controller.spentThisSession} coins',
                     style: AppTextStyles.body
                         .copyWith(fontWeight: FontWeight.w700, fontSize: 13.5),
                   ),

@@ -90,6 +90,7 @@ class _DiscoveryViewState extends State<DiscoveryView>
           name: plan.name ?? creator.label,
           type: type,
           rate: plan.rate ?? creator.pricing.rateFor(type) ?? 0,
+          blockSeconds: creator.pricing.blockFor(type),
         );
         break;
       case CardCallKind.subscribe:

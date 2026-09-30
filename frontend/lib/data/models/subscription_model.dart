@@ -86,7 +86,7 @@ class SubscriberEntry {
     required this.userId,
     required this.userName,
     required this.status,
-    this.priceCredits = 0,
+    this.earnedCredits = 0,
     this.startedAt,
     this.expiresAt,
   });
@@ -95,7 +95,9 @@ class SubscriberEntry {
   final String userId;
   final String userName;
   final String status;
-  final int priceCredits;
+  /// What the creator earns each period from this subscriber — net of the
+  /// platform's cut. Creators are never sent what the fan pays.
+  final int earnedCredits;
   final DateTime? startedAt;
   final DateTime? expiresAt;
 
@@ -111,7 +113,7 @@ class SubscriberEntry {
       userId: (userMap['id'] ?? '').toString(),
       userName: (userMap['name'] ?? 'Someone').toString(),
       status: (json['status'] ?? '').toString(),
-      priceCredits: (json['priceCredits'] as num?)?.toInt() ?? 0,
+      earnedCredits: (json['creatorCredits'] as num?)?.toInt() ?? 0,
       startedAt: DateTime.tryParse((json['startedAt'] ?? '').toString()),
       expiresAt: DateTime.tryParse((json['expiresAt'] ?? '').toString()),
     );

@@ -86,15 +86,20 @@ const expireLapsed = async (userId, creatorId, session = null) =>
     session ? { session } : {}
   );
 
-const moveCredits = async ({ userId, creatorId, amount, reference, session }) => {
+const moveCredits = async ({ userId, creatorId, amount, creatorCredits, reference, session }) => {
   // A free subscription moves no money at all: applyTransaction rejects a zero amount, and
   // writing two no-op ledger rows would be noise in the creator's earnings anyway.
   if (amount === 0) return;
   // The subscriber pays the full price; the creator is credited net of the platform's cut.
-  const { creator } = splitCharge(amount, await commissionFor(creatorId, "subscription", session));
   await applyTransaction(userId, "subscription_debit", -amount, reference, session);
-  if (creator > 0) await applyTransaction(creatorId, "subscription_credit", creator, reference, session);
+  if (creatorCredits > 0) {
+    await applyTransaction(creatorId, "subscription_credit", creatorCredits, reference, session);
+  }
 };
+
+/** The creator's share of a subscription price, at the commission in force right now. */
+const creatorCreditsFor = async (creatorId, priceCredits) =>
+  splitCharge(priceCredits, await commissionFor(creatorId, "subscription")).creator;
 
 /** An unpriced subscription (no platform price, no override) cannot be bought. */
 const requirePrice = (profile) => {
@@ -131,6 +136,7 @@ export const subscribe = async (userId, { creatorId }) => {
 
   const profile = await ServiceProviderProfile.findOne({ userId: creatorId });
   const priceCredits = requirePrice(profile);
+  const creatorCredits = await creatorCreditsFor(creatorId, priceCredits);
 
   const now = new Date();
   const session = await mongoose.startSession();
@@ -147,6 +153,7 @@ export const subscribe = async (userId, { creatorId }) => {
             creatorId,
             status: "active",
             priceCredits,
+            creatorCredits,
             startedAt: now,
             expiresAt: new Date(now.getTime() + periodMs()),
           },
@@ -158,6 +165,7 @@ export const subscribe = async (userId, { creatorId }) => {
         userId,
         creatorId,
         amount: priceCredits,
+        creatorCredits,
         reference: created._id.toString(),
         session,
       });
@@ -257,6 +265,7 @@ export const renewSubscription = async (userId, subscriptionId) => {
   const profile = await ServiceProviderProfile.findOne({ userId: sub.creatorId });
   // A renewal is a fresh purchase at TODAY's price, and the row's snapshot moves with it.
   const priceCredits = requirePrice(profile);
+  const creatorCredits = await creatorCreditsFor(sub.creatorId, priceCredits);
 
   // Extend from the current expiry when still inside the period, so renewing early never
   // loses paid-for days; restart from now when it has already lapsed.
@@ -274,6 +283,7 @@ export const renewSubscription = async (userId, subscriptionId) => {
         {
           status: "active",
           priceCredits,
+          creatorCredits,
           expiresAt,
           $unset: { cancelledAt: "", expiryNotifiedAt: "" },
         },
@@ -284,6 +294,7 @@ export const renewSubscription = async (userId, subscriptionId) => {
         userId,
         creatorId: sub.creatorId,
         amount: priceCredits,
+        creatorCredits,
         reference: sub._id.toString(),
         session,
       });
@@ -317,18 +328,27 @@ export const renewSubscription = async (userId, subscriptionId) => {
  * directly, no join needed. The one gap: a *timed* unlock that is re-bought after expiring
  * updates its own row rather than adding one, so a subscriber who has re-bought the same
  * timed post can be marginally undercounted there — every other stream is exact.
+ *
+ * `asCreator` answers the creator's own question instead — what they EARNED from each fan —
+ * by summing the creator's `*_credit` rows (net of the platform's cut) rather than the fan's
+ * debits. Creators are never shown what a fan paid.
  */
-const spendBreakdownByUser = async (creatorId, userIds) => {
+const spendBreakdownByUser = async (creatorId, userIds, { asCreator = false } = {}) => {
   if (userIds.length === 0) return new Map();
   const userObjectIds = userIds.map((id) => new mongoose.Types.ObjectId(id));
 
   const [subs, calls, chats, contentRows] = await Promise.all([
-    Subscription.find({ creatorId, userId: { $in: userIds } }).select("_id"),
-    Call.find({ providerId: creatorId, callerId: { $in: userIds } }).select("_id"),
-    ChatSession.find({ creatorId, userId: { $in: userIds } }).select("_id"),
+    Subscription.find({ creatorId, userId: { $in: userIds } }).select("_id userId"),
+    Call.find({ providerId: creatorId, callerId: { $in: userIds } }).select("_id callerId"),
+    ChatSession.find({ creatorId, userId: { $in: userIds } }).select("_id userId"),
     ContentUnlock.aggregate([
       { $match: { creatorId: new mongoose.Types.ObjectId(creatorId), userId: { $in: userObjectIds } } },
-      { $group: { _id: "$userId", total: { $sum: "$pricePaid" } } },
+      {
+        $group: {
+          _id: "$userId",
+          total: { $sum: asCreator ? { $ifNull: ["$creatorCredits", "$pricePaid"] } : "$pricePaid" },
+        },
+      },
     ]),
   ]);
 
@@ -340,10 +360,37 @@ const spendBreakdownByUser = async (creatorId, userIds) => {
     ]);
   };
 
-  const [subRows, callRows, chatRows] = await Promise.all([
+  // The creator's credit rows all carry the creator's own userId, so they're grouped by
+  // reference and mapped back to the fan through the record the reference points at.
+  const sumCredits = async (type, records, fanOf) => {
+    if (records.length === 0) return [];
+    const fanByRef = new Map(records.map((r) => [r._id.toString(), fanOf(r).toString()]));
+    const rows = await WalletTransaction.aggregate([
+      {
+        $match: {
+          type,
+          userId: new mongoose.Types.ObjectId(creatorId),
+          reference: { $in: [...fanByRef.keys()] },
+        },
+      },
+      { $group: { _id: "$reference", total: { $sum: "$amount" } } },
+    ]);
+    const byFan = new Map();
+    for (const row of rows) {
+      const fan = fanByRef.get(row._id);
+      byFan.set(fan, (byFan.get(fan) ?? 0) + row.total);
+    }
+    // Same sign convention as the debit rows, so the caller's negation below applies to both.
+    return [...byFan].map(([fan, total]) => ({ _id: fan, total: -total }));
+  };
+
+  const [subRows, callRows, chatRows, subCredits, callCredits, chatCredits] = await Promise.all([
     sumDebits("subscription_debit", subs.map((s) => s._id.toString())),
-    sumDebits("call_debit", calls.map((c) => c._id.toString())),
-    sumDebits("chat_debit", chats.map((c) => c._id.toString())),
+    asCreator ? [] : sumDebits("call_debit", calls.map((c) => c._id.toString())),
+    asCreator ? [] : sumDebits("chat_debit", chats.map((c) => c._id.toString())),
+    asCreator ? sumCredits("subscription_credit", subs, (s) => s.userId) : [],
+    asCreator ? sumCredits("call_credit", calls, (c) => c.callerId) : [],
+    asCreator ? sumCredits("chat_credit", chats, (c) => c.userId) : [],
   ]);
 
   const breakdown = new Map(
@@ -355,15 +402,20 @@ const spendBreakdownByUser = async (creatorId, userIds) => {
   for (const row of subRows) {
     const entry = breakdown.get(row._id.toString());
     if (entry) {
-      entry.subscriptionSpent = -row.total;
+      // The count always comes from the fan's payments (a 100% cut writes no creator credit).
+      entry.subscriptionSpent = asCreator ? 0 : -row.total;
       entry.subscriptionCount = row.count;
     }
   }
-  for (const row of callRows) {
+  for (const row of subCredits) {
+    const entry = breakdown.get(row._id.toString());
+    if (entry) entry.subscriptionSpent = -row.total;
+  }
+  for (const row of [...callRows, ...callCredits]) {
     const entry = breakdown.get(row._id.toString());
     if (entry) entry.callSpent = -row.total;
   }
-  for (const row of chatRows) {
+  for (const row of [...chatRows, ...chatCredits]) {
     const entry = breakdown.get(row._id.toString());
     if (entry) entry.chatSpent = -row.total;
   }
@@ -390,7 +442,12 @@ const SUBSCRIBER_SCAN_CAP = 2000;
  * just the current page or sort) rides along so a creator's biggest fans are never one
  * cursor-page away from invisible.
  */
-export const listSubscribers = async (creatorId, { cursor, limit, sort = "recent" } = {}) => {
+export const listSubscribers = async (
+  creatorId,
+  { cursor, limit, sort = "recent" } = {},
+  // The creator's own list shows what they earned from each fan; the admin's shows gross spend.
+  { asCreator = true } = {}
+) => {
   if (!SUBSCRIBER_SORTS.includes(sort)) {
     throw new AppError(400, `sort must be one of: ${SUBSCRIBER_SORTS.join(", ")}`);
   }
@@ -413,7 +470,7 @@ export const listSubscribers = async (creatorId, { cursor, limit, sort = "recent
   const allUserIds = [...new Set(allRows.map((s) => s.userId.toString()))];
   const [users, breakdown] = await Promise.all([
     User.find({ _id: { $in: allUserIds } }),
-    spendBreakdownByUser(creatorId, allUserIds),
+    spendBreakdownByUser(creatorId, allUserIds, { asCreator }),
   ]);
   const userById = new Map(users.map((u) => [u._id.toString(), u]));
 
@@ -435,7 +492,10 @@ export const listSubscribers = async (creatorId, { cursor, limit, sort = "recent
         ? { id: subscriber._id.toString(), name: subscriber.name }
         : { id: uid, name: null },
       status: sub.status,
-      priceCredits: sub.priceCredits,
+      // A creator sees what they earn per period, never what the fan pays.
+      ...(asCreator
+        ? { creatorCredits: sub.creatorCredits ?? sub.priceCredits }
+        : { priceCredits: sub.priceCredits, creatorCredits: sub.creatorCredits ?? sub.priceCredits }),
       startedAt: sub.startedAt,
       expiresAt: sub.expiresAt,
       // How many times this subscription has ever been paid for — the first purchase plus

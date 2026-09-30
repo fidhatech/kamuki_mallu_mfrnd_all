@@ -18,6 +18,10 @@ const subscriptionSchema = new mongoose.Schema(
     },
     // Snapshot at purchase — a later price change never alters what was bought.
     priceCredits: { type: Number, required: true, min: 0 },
+    // What the creator was credited for the latest payment (priceCredits net of the platform's
+    // cut). The creator is shown this, never priceCredits. Unset on rows from before commission,
+    // when the two were equal.
+    creatorCredits: { type: Number, min: 0 },
     startedAt: { type: Date, required: true, default: Date.now },
     expiresAt: { type: Date, required: true },
     autoRenew: { type: Boolean, default: false },

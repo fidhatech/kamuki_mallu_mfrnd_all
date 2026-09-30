@@ -56,6 +56,7 @@ class CallHistoryEntry {
     required this.ratePerMinute,
     required this.minutesBilled,
     required this.creditsSpent,
+    this.blockSeconds = 60,
     this.endReason,
     this.startedAt,
     this.endedAt,
@@ -84,6 +85,9 @@ class CallHistoryEntry {
   /// again here, so the two numbers can never read differently on the two
   /// sides of the network.
   final int creditsSpent;
+
+  /// Seconds each billed block covered; `minutesBilled` counts blocks.
+  final int blockSeconds;
 
   final String? endReason;
   final DateTime? startedAt;
@@ -123,6 +127,7 @@ class CallHistoryEntry {
         ratePerMinute: ratePerMinute,
         minutesBilled: minutesBilled,
         creditsSpent: creditsSpent,
+        blockSeconds: blockSeconds,
         endReason: endReason,
         startedAt: startedAt,
         endedAt: endedAt,
@@ -143,9 +148,12 @@ class CallHistoryEntry {
       peerPhotoId: peerMap['profilePhotoId']?.toString(),
       callType: (json['callType'] ?? 'audio').toString(),
       outcome: _outcomeFrom(json['status']?.toString()),
-      ratePerMinute: (json['ratePerMinute'] as num?)?.toInt() ?? 0,
+      // A creator is sent only their side: earnPerBlock / creditsEarned, never
+      // the caller's price. Either way, these hold what THIS account moved.
+      ratePerMinute: ((json['ratePerMinute'] ?? json['earnPerBlock']) as num?)?.toInt() ?? 0,
       minutesBilled: (json['minutesBilled'] as num?)?.toInt() ?? 0,
-      creditsSpent: (json['creditsSpent'] as num?)?.toInt() ?? 0,
+      creditsSpent: ((json['creditsSpent'] ?? json['creditsEarned']) as num?)?.toInt() ?? 0,
+      blockSeconds: (json['blockSeconds'] as num?)?.toInt() ?? 60,
       endReason: json['endReason']?.toString(),
       startedAt: DateTime.tryParse((json['startedAt'] ?? '').toString()),
       endedAt: DateTime.tryParse((json['endedAt'] ?? '').toString()),

@@ -4,16 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../controllers/call_controller.dart';
+import '../../../core/utils/billing_units.dart';
 
 /// Live in-call status.
 ///
-/// There are two numbers here and the difference between them is the whole
-/// point. **Billed** is what the server has actually taken: it moves in whole
-/// steps on each `call:billing-tick`, because only completed minutes are
-/// charged and the trailing partial minute is free — a call that ends at 2:34
-/// bills exactly two minutes. **Running** is the per-second projection of the
-/// minute in progress, which is the number people expect to watch tick, and it
-/// is labelled as an estimate so nobody reads it as a charge.
+/// **Billed** (or **earned**, for the creator) is what the server has actually
+/// moved: each block is charged as it starts, so it already covers the block in
+/// progress and steps up on every `call:billing-tick`. Below it, a countdown to
+/// the next charge. The creator's copy shows only their earnings — never the
+/// caller's price or balance, which the server doesn't send them.
 ///
 /// The client never runs its own billing timer. Everything authoritative here
 /// arrives on the socket.
@@ -69,8 +68,8 @@ class CallBillingChip extends StatelessWidget {
                       'left',
                     )
                   else
-                    _metric(Icons.timer_outlined, '${c.minutesBilled.value}',
-                        'min'),
+                    _metric(Icons.timer_outlined,
+                        billedTime(c.minutesBilled.value * c.blockSeconds.value), ''),
                   _sep(),
                   _metric(
                     c.isCaller.value
@@ -83,7 +82,7 @@ class CallBillingChip extends StatelessWidget {
                   _metric(
                     Icons.speed_rounded,
                     '${c.ratePerMinute.value}',
-                    '/min',
+                    '/${perBlock(c.blockSeconds.value)}',
                   ),
                 ],
               ],
@@ -120,10 +119,8 @@ class CallBillingChip extends StatelessWidget {
       );
 }
 
-/// The ticking estimate, plus how long until the next charge lands. It exists
-/// because a figure that only moves once a minute looks frozen — but it is
-/// explicitly an estimate, since the minute in progress is not charged if the
-/// call ends first.
+/// How long until the next block is charged — or, for a caller about to run
+/// dry, the warning that the call will end.
 class _RunningLine extends StatelessWidget {
   const _RunningLine({required this.c});
   final CallController c;
@@ -131,7 +128,6 @@ class _RunningLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Obx(() {
-      final projected = c.projectedSpend;
       final low = c.lowBalance;
 
       return Container(
@@ -153,11 +149,10 @@ class _RunningLine extends StatelessWidget {
             const SizedBox(width: 6),
             Text(
               low
-                  ? (c.isCaller.value
-                      ? 'Low balance — call ends when coins run out'
-                      : 'Caller is running low')
-                  : '≈ ${projected.toStringAsFixed(1)} · next charge in '
-                      '${c.secondsToNextCharge}s',
+                  ? 'Low balance — call ends when coins run out'
+                  : c.isCaller.value
+                      ? 'Next charge in ${billedTime(c.secondsToNextCharge)}'
+                      : 'Next earning in ${billedTime(c.secondsToNextCharge)}',
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 11,

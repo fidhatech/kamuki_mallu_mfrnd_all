@@ -14,7 +14,7 @@ export const getWallet = async (req, res) => {
 };
 
 export const getTopupPackages = async (req, res) => {
-  res.status(200).json(listPackages());
+  res.status(200).json(await listPackages());
 };
 
 export const getTopupConfigHandler = async (req, res) => {

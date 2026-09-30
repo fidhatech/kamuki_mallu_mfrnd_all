@@ -97,7 +97,14 @@ class CreatorPricing {
     this.videoPerMinute,
     this.chatPerMinute,
     this.subscriptionWeekly,
+    this.blockSeconds = const {},
   });
+
+  /// Seconds one timed price buys, per stream (60 when absent): a price is
+  /// "per block", and admins can make a block 10 seconds or an hour.
+  final Map<String, int> blockSeconds;
+
+  int blockFor(String feature) => blockSeconds[feature] ?? 60;
 
   final int? audioPerMinute;
   final int? videoPerMinute;
@@ -116,9 +123,13 @@ class CreatorPricing {
     }
   }
 
-  factory CreatorPricing.fromJson(Map<String, dynamic>? json) {
+  factory CreatorPricing.fromJson(Map<String, dynamic>? json, [Map<String, dynamic>? blocks]) {
     if (json == null) return const CreatorPricing();
     return CreatorPricing(
+      blockSeconds: {
+        for (final e in (blocks ?? const {}).entries)
+          if (e.value is num) e.key: (e.value as num).toInt(),
+      },
       audioPerMinute: (json['audioPerMinute'] as num?)?.toInt(),
       videoPerMinute: (json['videoPerMinute'] as num?)?.toInt(),
       chatPerMinute: (json['chatPerMinute'] as num?)?.toInt(),
@@ -288,7 +299,7 @@ class CreatorSummary {
         categories: _stringList(json['categories']),
         online: json['online'] == true,
         profilePhotoUrl: _nonEmpty(json['profilePhotoUrl']),
-        pricing: CreatorPricing.fromJson(_map(json['pricing'])),
+        pricing: CreatorPricing.fromJson(_map(json['pricing']), _map(json['billingBlockSeconds'])),
         accessRules: _stringMap(json['access']),
         availability: CreatorAvailability.fromJson(_map(json['availability'])),
         stats: CreatorStats.fromJson(_map(json['stats'])),
@@ -363,7 +374,7 @@ class CreatorProfile {
       online: json['online'] == true,
       profilePhotoUrl: _nonEmpty(json['profilePhotoUrl']),
       coverPhotoUrl: _nonEmpty(json['coverPhotoUrl']),
-      pricing: CreatorPricing.fromJson(_map(json['pricing'])),
+      pricing: CreatorPricing.fromJson(_map(json['pricing']), _map(json['billingBlockSeconds'])),
       availability: CreatorAvailability.fromJson(_map(json['availability'])),
       stats: CreatorStats.fromJson(_map(json['stats'])),
       subscription: json['subscription'] is Map
