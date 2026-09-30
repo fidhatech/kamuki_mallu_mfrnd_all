@@ -10,8 +10,8 @@ import { paginate, parseLimit } from "../utils/cursor.js";
 import appLogger from "../utils/appLogger.js";
 
 // Credits are abstract integers, not currency. What a user pays for coins is one admin-set
-// ratio (TopupCatalog.purchaseRate: "₹amount buys N coins") and every pack is priced at it,
-// rounded to the paisa. It is separate from what a creator's withdrawal pays per coin
+// ratio (TopupCatalog.purchaseRate: "₹amount buys N coins"); a pack is priced at it, rounded to
+// the paisa, unless the admin gave that pack its own price (a deal: ₹199 for 3600 coins). It is separate from what a creator's withdrawal pays per coin
 // (PayoutPolicy.payoutRate, set on the Payouts page): buy at ₹5, cash out at ₹1, and the
 // ₹4 between is the platform's margin. Admins set the purchase value and pack sizes from the
 // console (`/api/admin/coins`); until they save packs, these sizes apply.
@@ -48,7 +48,13 @@ const purchaseRate = async (catalog) => {
 const priceFor = (credits, rate) => Math.round((credits * rate.amountMinor) / rate.credits);
 
 const priced = (packs, rate) =>
-  packs.map((p) => ({ id: p.id, credits: p.credits, amountMinor: priceFor(p.credits, rate), currency: CURRENCY }));
+  packs.map((p) => ({
+    id: p.id,
+    credits: p.credits,
+    amountMinor: p.amountMinor ?? priceFor(p.credits, rate),
+    customPrice: p.amountMinor != null,
+    currency: CURRENCY,
+  }));
 
 const packSizes = async () => {
   const catalog = await TopupCatalog.findOne({ singleton: "singleton" });
@@ -96,13 +102,21 @@ const normalizePacks = (packages) => {
     }
     if (seen.has(id)) throw new AppError(400, `duplicate package id "${id}"`);
     seen.add(id);
-    return { id, credits };
+    const amountMinor = p.amountMinor ?? undefined;
+    if (
+      amountMinor !== undefined &&
+      (!Number.isInteger(amountMinor) || amountMinor < MIN_AMOUNT_MINOR || amountMinor > MAX_RATE_AMOUNT_MINOR)
+    ) {
+      throw new AppError(400, `packages[${i}].amountMinor must be whole paise from ${MIN_AMOUNT_MINOR} to ${MAX_RATE_AMOUNT_MINOR}`);
+    }
+    return amountMinor === undefined ? { id, credits } : { id, credits, amountMinor };
   });
 };
 
 /**
  * Set the purchase rate ("₹amount buys N coins": `{ amountMinor, credits }`) and/or replace the
- * pack sizes. Either may be sent alone. Rejected if any pack would cost under ₹1. The
+ * packs (`{ id?, credits, amountMinor? }` — a pack with no amountMinor follows the rate). Either
+ * may be sent alone. Rejected if any pack would cost under ₹1. The
  * withdrawal value is not touched here; it belongs to the payout policy.
  */
 export const setCoinSettings = async ({ purchaseRate: rate, packages } = {}, adminId) => {
@@ -120,9 +134,9 @@ export const setCoinSettings = async ({ purchaseRate: rate, packages } = {}, adm
   }
   const packs = packages === undefined ? await packSizes() : normalizePacks(packages);
   const nextRate = rate ? { amountMinor: rate.amountMinor, credits: rate.credits } : await purchaseRate();
-  const smallest = Math.min(...packs.map((p) => p.credits));
-  if (priceFor(smallest, nextRate) < MIN_AMOUNT_MINOR) {
-    throw new AppError(400, `the ${smallest}-coin pack would cost under ₹1 — raise the price or the pack size`);
+  const cheap = priced(packs, nextRate).find((p) => p.amountMinor < MIN_AMOUNT_MINOR);
+  if (cheap) {
+    throw new AppError(400, `the ${cheap.credits}-coin pack would cost under ₹1 — raise the price or the pack size`);
   }
 
   await TopupCatalog.findOneAndUpdate(

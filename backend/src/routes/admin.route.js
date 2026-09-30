@@ -1294,24 +1294,26 @@ router.post("/topup/orders/:id/refund", postRefundTopupOrder);
  *     summary: What users pay for coins, and the coin packs they can buy
  *     description: >
  *       `purchaseRate` is what users pay — `{ amountMinor, credits }`, "amountMinor paise buys
- *       credits coins" (₹100 buys 1200 → { 10000, 1200 }); each pack costs its coins at that
- *       ratio, rounded to the paisa. `withdrawalValueMinor` (read-only here, set with
+ *       credits coins" (₹100 buys 1200 → { 10000, 1200 }). A pack with its own price
+ *       (`customPrice: true`, a deal like ₹199 for 3600) costs that; any other pack costs its
+ *       coins at the ratio, rounded to the paisa. `withdrawalValueMinor` (read-only here, set with
  *       `PATCH /api/admin/payout-policy`) is what a creator is paid per coin, shown so the margin
  *       is visible. Until an admin sets a rate, 1 coin costs the withdrawal value.
  *     tags: [Admin]
  *     security: [{ bearerAuth: [] }]
  *     responses:
  *       200:
- *         description: "{ purchaseRate: { amountMinor, credits }, withdrawalValueMinor, currency, packages: [{ id, credits, amountMinor, currency }], updatedAt }"
+ *         description: "{ purchaseRate: { amountMinor, credits }, withdrawalValueMinor, currency, packages: [{ id, credits, amountMinor, customPrice, currency }], updatedAt }"
  *       401:
  *         description: Missing or invalid token.
  *       403:
  *         description: Caller is not an admin.
  *   patch:
- *     summary: Set the purchase rate and/or replace the pack sizes
+ *     summary: Set the purchase rate and/or replace the packs
  *     description: >
  *       Either field may be sent alone. `packages` replaces the whole list (1 to 12, display
- *       order); omit `id` for a new pack, keep it on an existing one. Rejected if any pack
+ *       order); omit `id` for a new pack, keep it on an existing one. Give a pack
+ *       `amountMinor` to fix its price (a deal); omit it to price the pack at the rate. Rejected if any pack
  *       would cost under ₹1. Orders already placed keep their amounts.
  *       Written to AuthAuditLog as `admin_coin_settings_change`.
  *     tags: [Admin]
@@ -1336,6 +1338,7 @@ router.post("/topup/orders/:id/refund", postRefundTopupOrder);
  *                   properties:
  *                     id: { type: string, example: starter }
  *                     credits: { type: integer, minimum: 1 }
+ *                     amountMinor: { type: integer, minimum: 100, example: 19900 }
  *     responses:
  *       200:
  *         description: The saved coin settings.

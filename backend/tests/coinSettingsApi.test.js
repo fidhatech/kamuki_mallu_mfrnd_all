@@ -45,7 +45,7 @@ describe("purchase rate, withdrawal value and packs", () => {
       purchaseRate: { amountMinor: 100, credits: 1 },
       withdrawalRate: { credits: 1, amountMinor: 100 },
     });
-    expect(res.body.packages[0]).toEqual({ id: "starter", credits: 100, amountMinor: 10000, currency: "INR" });
+    expect(res.body.packages[0]).toEqual({ id: "starter", credits: 100, amountMinor: 10000, customPrice: false, currency: "INR" });
   });
 
   it("₹100 buys 1200 coins: packs priced at the ratio, rounded to the paisa", async () => {
@@ -62,6 +62,36 @@ describe("purchase rate, withdrawal value and packs", () => {
     ]);
     const order = await asUser(request(app).post("/api/wallet/topup/order")).send({ packageId: "pack-1200" });
     expect(order.body).toMatchObject({ credits: 1200, amountMinor: 10000 });
+  });
+
+  it("deal packs keep their own price; the rest follow the rate", async () => {
+    // ₹100 buys 1200 as the base, but ₹199 buys 3600 and ₹499 buys 12000.
+    const res = await saveCoins({
+      purchaseRate: { amountMinor: 10000, credits: 1200 },
+      packages: [
+        { id: "base", credits: 1200 },
+        { id: "deal-199", credits: 3600, amountMinor: 19900 },
+        { id: "deal-499", credits: 12000, amountMinor: 49900 },
+      ],
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.packages.map((p) => [p.id, p.credits, p.amountMinor, p.customPrice])).toEqual([
+      ["base", 1200, 10000, false],
+      ["deal-199", 3600, 19900, true],
+      ["deal-499", 12000, 49900, true],
+    ]);
+
+    // A rate change re-prices only the pack without its own price.
+    await saveCoins({ purchaseRate: { amountMinor: 20000, credits: 1200 } });
+    const listed = await asUser(request(app).get("/api/wallet/topup/packages"));
+    expect(listed.body.packages.map((p) => p.amountMinor)).toEqual([20000, 19900, 49900]);
+
+    const order = await asUser(request(app).post("/api/wallet/topup/order")).send({ packageId: "deal-199" });
+    expect(order.body).toMatchObject({ credits: 3600, amountMinor: 19900 });
+
+    // A custom price under ₹1 or fractional is refused.
+    expect((await saveCoins({ packages: [{ credits: 10, amountMinor: 99 }] })).status).toBe(400);
+    expect((await saveCoins({ packages: [{ credits: 10, amountMinor: 150.5 }] })).status).toBe(400);
   });
 
   it("each side moves only itself; orders already placed keep their price", async () => {

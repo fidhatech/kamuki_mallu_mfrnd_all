@@ -12,9 +12,9 @@ import { api } from "../lib/api";
 import { cn } from "../lib/utils";
 import type { CoinSettings } from "../lib/types";
 
-// What users pay for coins, set the way it's sold: "₹100 buys 1200 coins". Packs are only coin
-// amounts; their prices follow from that ratio (rounded to the paisa, as the backend does), so
-// they re-price live as it's typed. What creators are paid per coin is a separate setting on
+// What users pay for coins, set the way it's sold: "₹100 buys 1200 coins". A pack either
+// follows that ratio (rounded to the paisa, as the backend does, re-pricing live as it's typed)
+// or carries its own price — a deal like ₹199 for 3600 coins. What creators are paid per coin is a separate setting on
 // the Payouts page — shown here only so the margin between the two is always in view.
 
 const MIN_PACK_MINOR = 100; // ₹1, the gateway minimum
@@ -33,7 +33,11 @@ const toMinor = (s: string): number | null => {
   return minor >= 1 ? minor : null;
 };
 
-type Pack = { id?: string; credits: number };
+/** `price` is rupees as typed; "" means the pack follows the rate. */
+type Pack = { id?: string; credits: number; price: string };
+
+const packPrice = (p: Pack, rate: { amountMinor: number; credits: number } | null) =>
+  p.price.trim() ? toMinor(p.price) : rate ? priceFor(p.credits, rate) : null;
 
 export function CoinSettingsCard() {
   const [saved, setSaved] = useState<CoinSettings | null>(null);
@@ -41,13 +45,20 @@ export function CoinSettingsCard() {
   const [rateCoins, setRateCoins] = useState("");
   const [packs, setPacks] = useState<Pack[]>([]);
   const [adding, setAdding] = useState("");
+  const [addingPrice, setAddingPrice] = useState("");
   const [saving, setSaving] = useState(false);
 
   const adopt = (s: CoinSettings) => {
     setSaved(s);
     setValue(String(s.purchaseRate.amountMinor / 100));
     setRateCoins(String(s.purchaseRate.credits));
-    setPacks(s.packages.map(({ id, credits }) => ({ id, credits })));
+    setPacks(
+      s.packages.map(({ id, credits, amountMinor, customPrice }) => ({
+        id,
+        credits,
+        price: customPrice ? String(amountMinor / 100) : "",
+      })),
+    );
   };
 
   useEffect(() => {
@@ -71,10 +82,15 @@ export function CoinSettingsCard() {
   const packsChanged = useMemo(
     () =>
       saved !== null &&
-      JSON.stringify(packs.map((p) => p.credits)) !== JSON.stringify(saved.packages.map((p) => p.credits)),
+      JSON.stringify(packs.map((p) => [p.credits, p.price.trim() ? toMinor(p.price) : null])) !==
+        JSON.stringify(saved.packages.map((p) => [p.credits, p.customPrice ? p.amountMinor : null])),
     [packs, saved],
   );
-  const tooCheap = rate ? packs.filter((p) => priceFor(p.credits, rate) < MIN_PACK_MINOR) : [];
+  const badPrice = packs.find((p) => p.price.trim() && toMinor(p.price) === null);
+  const tooCheap = packs.filter((p) => {
+    const price = packPrice(p, rate);
+    return price !== null && price < MIN_PACK_MINOR;
+  });
   const error =
     minor === null
       ? "Enter an amount in rupees, like 100 or 99.50"
@@ -82,6 +98,8 @@ export function CoinSettingsCard() {
         ? "Enter how many coins that buys"
       : packs.length === 0
         ? "Keep at least one pack"
+        : badPrice
+          ? `Enter a rupee price for the ${badPrice.credits}-coin pack, or leave it blank to use the rate`
         : tooCheap.length
           ? `The ${tooCheap[0].credits}-coin pack would cost under ₹1`
           : null;
@@ -90,8 +108,9 @@ export function CoinSettingsCard() {
   const addPack = () => {
     const n = Number(adding);
     if (!Number.isInteger(n) || n < 1 || packs.length >= 12) return;
-    setPacks((p) => [...p, { credits: n }].sort((a, b) => a.credits - b.credits));
+    setPacks((p) => [...p, { credits: n, price: addingPrice }].sort((a, b) => a.credits - b.credits));
     setAdding("");
+    setAddingPrice("");
   };
 
   const save = async () => {
@@ -99,7 +118,15 @@ export function CoinSettingsCard() {
     setSaving(true);
     const res = await api.updateCoinSettings({
       ...(valueChanged ? { purchaseRate: rate } : {}),
-      ...(packsChanged ? { packages: packs } : {}),
+      ...(packsChanged
+        ? {
+            packages: packs.map(({ id, credits, price }) => ({
+              id,
+              credits,
+              ...(price.trim() ? { amountMinor: toMinor(price)! } : {}),
+            })),
+          }
+        : {}),
     });
     setSaving(false);
     if (res.ok && res.data) {
@@ -150,8 +177,8 @@ export function CoinSettingsCard() {
             </div>
             <p id="coin-value-hint" className="mt-3 max-w-xs text-sm text-muted-foreground">
               {rate
-                ? `₹${(rate.amountMinor / rate.credits / 100).toLocaleString("en-IN", { maximumFractionDigits: 4 })} a coin. Every pack is priced at this rate.`
-                : "Every pack is priced at this rate."}
+                ? `₹${(rate.amountMinor / rate.credits / 100).toLocaleString("en-IN", { maximumFractionDigits: 4 })} a coin. Packs without their own price use this rate.`
+                : "Packs without their own price use this rate."}
             </p>
             {saved && margin !== null && (
               <motion.div
@@ -193,11 +220,18 @@ export function CoinSettingsCard() {
 
           <div>
             <h2 className="text-sm font-semibold">Coin packs</h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">What users can buy in the app, priced at the rate.</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              What users can buy in the app. Leave a price blank to use the rate, or set one for a deal.
+            </p>
             <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
               <AnimatePresence initial={false}>
                 {packs.map((p, i) => {
-                  const price = rate ? priceFor(p.credits, rate) : null;
+                  const price = packPrice(p, rate);
+                  const atRate = rate ? priceFor(p.credits, rate) : null;
+                  const extra =
+                    p.price.trim() && price !== null && rate
+                      ? Math.floor((price * rate.credits) / rate.amountMinor)
+                      : null;
                   const cheap = price !== null && price < MIN_PACK_MINOR;
                   return (
                     <motion.li
@@ -216,14 +250,32 @@ export function CoinSettingsCard() {
                         {p.credits.toLocaleString("en-IN")}
                         <span className="ml-1 font-sans text-xs font-normal text-muted-foreground">coins</span>
                       </p>
-                      <motion.p
-                        key={price ?? "none"}
-                        initial={{ opacity: 0.3, y: 2 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className={cn("font-mono text-sm tabular-nums text-primary", cheap && "text-destructive")}
-                      >
-                        {price === null ? "–" : rupees(price)}
-                      </motion.p>
+                      <span className="relative mt-1 flex items-center">
+                        <span className="pointer-events-none absolute left-2 font-mono text-sm text-muted-foreground">₹</span>
+                        <Input
+                          aria-label={`Price of the ${p.credits}-coin pack`}
+                          inputMode="decimal"
+                          value={p.price}
+                          placeholder={atRate === null ? "" : String(atRate / 100)}
+                          disabled={!saved}
+                          onChange={(e) => {
+                            const v = e.target.value.replace(/[^\d.]/g, "");
+                            setPacks((all) => all.map((q, j) => (j === i ? { ...q, price: v } : q)));
+                          }}
+                          className={cn(
+                            "h-8 pl-5 font-mono text-sm tabular-nums",
+                            p.price.trim() ? "text-primary" : "text-muted-foreground",
+                            cheap && "text-destructive",
+                          )}
+                        />
+                      </span>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {!p.price.trim()
+                          ? "At the rate"
+                          : extra !== null && p.credits > extra
+                            ? `Deal · ${(p.credits - extra).toLocaleString("en-IN")} extra coins`
+                            : "Custom price"}
+                      </p>
                       <button
                         type="button"
                         aria-label={`Remove the ${p.credits}-coin pack`}
@@ -245,6 +297,16 @@ export function CoinSettingsCard() {
                     value={adding}
                     disabled={!saved}
                     onChange={(e) => setAdding(e.target.value.replace(/\D/g, ""))}
+                    onKeyDown={(e) => e.key === "Enter" && addPack()}
+                    className="h-8 min-w-0 border-0 bg-transparent font-mono tabular-nums shadow-none focus-visible:ring-0"
+                  />
+                  <Input
+                    aria-label="Price of the new pack in rupees (blank = at the rate)"
+                    inputMode="decimal"
+                    placeholder="₹"
+                    value={addingPrice}
+                    disabled={!saved}
+                    onChange={(e) => setAddingPrice(e.target.value.replace(/[^\d.]/g, ""))}
                     onKeyDown={(e) => e.key === "Enter" && addPack()}
                     className="h-8 min-w-0 border-0 bg-transparent font-mono tabular-nums shadow-none focus-visible:ring-0"
                   />
