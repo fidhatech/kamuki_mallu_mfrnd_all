@@ -140,10 +140,17 @@ class AuthController extends GetxController {
   /// Tears everything session-shaped down: socket, token, cached user and any
   /// half-finished sign-in.
   Future<void> _clearSession() async {
-    // First, while the bearer token is still set: a phone that changes hands
-    // must stop receiving this account's notifications.
-    await PushService.instance.unregister();
+    // The socket goes first and unconditionally. It is what the server counts
+    // as "online": left open, the signed-out account keeps showing as live in
+    // discovery to whoever signs in next on this phone. It used to close only
+    // after the push unregister below, so anything that threw there skipped it.
     _socket.disconnect();
+    // Then, while the bearer token is still set: a phone that changes hands
+    // must stop receiving this account's notifications. Best effort — a failure
+    // here must not leave the rest of the old session in place.
+    try {
+      await PushService.instance.unregister();
+    } catch (_) {}
     _api.setAuthToken(null);
     user.value = null;
     status.value = AuthStatus.unauthenticated;

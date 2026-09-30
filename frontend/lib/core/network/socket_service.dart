@@ -57,6 +57,14 @@ class SocketService {
       ApiConstants.baseUrl,
       io.OptionBuilder()
           .setTransports(['websocket'])
+          // A fresh connection every time. socket_io_client (2.0.3) caches one
+          // Manager per host and looks the namespace up by the URL's path —
+          // "" for our base URL — while storing it under "/", so the lookup
+          // never matches and the cached Manager hands back the *previous*
+          // socket, auth and all. Signing out and into another account without
+          // restarting then connected as the old account: it showed as online
+          // in discovery, and the new one didn't.
+          .enableForceNew()
           .disableAutoConnect()
           .setAuth({'token': token}) // JWT string, no "Bearer " prefix
           .build(),
