@@ -85,6 +85,9 @@ router.get("/", getWallet);
  *     description: >
  *       `amountMinor` is in the smallest currency unit (paise for INR). Credits themselves
  *       are abstract integers — this catalogue is the only place money maps to them.
+ *       Each pack: `{ id, credits, amountMinor, customPrice, regularAmountMinor, currency }`.
+ *       `regularAmountMinor` is what the pack would cost at the base rate; when it is above
+ *       `amountMinor` the pack is a deal — show it struck through beside the real price.
  *     tags: [Wallet]
  *     security: [{ bearerAuth: [] }]
  *     responses:

@@ -56,7 +56,7 @@ export interface CoinSettings {
   withdrawalRate: { credits: number; amountMinor: number };
   currency: string;
   /** `customPrice`: the admin fixed this pack's price (a deal); otherwise it follows `purchaseRate`. */
-  packages: { id: string; credits: number; amountMinor: number; customPrice: boolean; currency: string }[];
+  packages: { id: string; credits: number; amountMinor: number; customPrice: boolean; regularAmountMinor: number; currency: string }[];
   updatedAt: string | null;
 }
 

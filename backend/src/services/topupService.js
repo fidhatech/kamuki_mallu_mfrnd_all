@@ -53,6 +53,8 @@ const priced = (packs, rate) =>
     credits: p.credits,
     amountMinor: p.amountMinor ?? priceFor(p.credits, rate),
     customPrice: p.amountMinor != null,
+    // What the pack would cost at the rate — the app strikes it through beside a cheaper deal price.
+    regularAmountMinor: priceFor(p.credits, rate),
     currency: CURRENCY,
   }));
 

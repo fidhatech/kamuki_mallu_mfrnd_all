@@ -1303,7 +1303,7 @@ router.post("/topup/orders/:id/refund", postRefundTopupOrder);
  *     security: [{ bearerAuth: [] }]
  *     responses:
  *       200:
- *         description: "{ purchaseRate: { amountMinor, credits }, withdrawalValueMinor, currency, packages: [{ id, credits, amountMinor, customPrice, currency }], updatedAt }"
+ *         description: "{ purchaseRate: { amountMinor, credits }, withdrawalValueMinor, currency, packages: [{ id, credits, amountMinor, customPrice, regularAmountMinor, currency }], updatedAt }"
  *       401:
  *         description: Missing or invalid token.
  *       403:

@@ -45,7 +45,7 @@ describe("purchase rate, withdrawal value and packs", () => {
       purchaseRate: { amountMinor: 100, credits: 1 },
       withdrawalRate: { credits: 1, amountMinor: 100 },
     });
-    expect(res.body.packages[0]).toEqual({ id: "starter", credits: 100, amountMinor: 10000, customPrice: false, currency: "INR" });
+    expect(res.body.packages[0]).toEqual({ id: "starter", credits: 100, amountMinor: 10000, customPrice: false, regularAmountMinor: 10000, currency: "INR" });
   });
 
   it("₹100 buys 1200 coins: packs priced at the ratio, rounded to the paisa", async () => {
@@ -88,6 +88,8 @@ describe("purchase rate, withdrawal value and packs", () => {
 
     const order = await asUser(request(app).post("/api/wallet/topup/order")).send({ packageId: "deal-199" });
     expect(order.body).toMatchObject({ credits: 3600, amountMinor: 19900 });
+    // The app strikes through what 3600 coins cost at the rate (₹200 per 1200 now → ₹600).
+    expect(listed.body.packages[1]).toMatchObject({ amountMinor: 19900, regularAmountMinor: 60000 });
 
     // A custom price under ₹1 or fractional is refused.
     expect((await saveCoins({ packages: [{ credits: 10, amountMinor: 99 }] })).status).toBe(400);
