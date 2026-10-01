@@ -8,6 +8,7 @@ import { getProvider } from "./topup/providers/index.js";
 import { AppError } from "../utils/AppError.js";
 import { paginate, parseLimit } from "../utils/cursor.js";
 import appLogger from "../utils/appLogger.js";
+import { notifyPayment } from "./pushService.js";
 
 // Credits are abstract integers, not currency. What a user pays for coins is one admin-set
 // ratio (TopupCatalog.purchaseRate: "₹amount buys N coins"); a pack is priced at it, rounded to
@@ -235,6 +236,12 @@ const claimAndCredit = async (order, providerPaymentId) => {
   }
 
   await applyTransaction(order.userId, "topup", order.credits, order._id.toString());
+  notifyPayment({
+    userId: order.userId,
+    orderId: order._id,
+    credits: order.credits,
+    amountMinor: order.amountMinor,
+  });
   return { credited: true, order: serializeOrder(claimed) };
 };
 
@@ -430,5 +437,12 @@ export const refundOrder = async (orderId, adminId) => {
     await session.endSession();
   }
 
+  notifyPayment({
+    userId: order.userId,
+    orderId: order._id,
+    credits: order.credits,
+    amountMinor: order.amountMinor,
+    refunded: true,
+  });
   return serializeOrder(refunded);
 };

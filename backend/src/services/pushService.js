@@ -1,5 +1,6 @@
 import * as firebase from "./push/providers/firebase.js";
-import Device, { PLATFORMS } from "../models/Device.js";
+import * as apns from "./push/providers/apns.js";
+import Device, { PLATFORMS, VOIP_PLATFORM } from "../models/Device.js";
 import PushLog from "../models/PushLog.js";
 import User from "../models/User.js";
 import ServiceProviderProfile from "../models/ServiceProviderProfile.js";
@@ -9,6 +10,7 @@ import { AppError } from "../utils/AppError.js";
 import { requireObjectId } from "../utils/objectId.js";
 import { paginate, parseLimit } from "../utils/cursor.js";
 import appLogger from "../utils/appLogger.js";
+import * as notificationList from "./notificationService.js";
 
 // Orchestration above the push provider, the way topupService sits above topup/providers.
 //
@@ -18,15 +20,22 @@ import appLogger from "../utils/appLogger.js";
 // publish that caused it.
 
 const provider = firebase;
+// iOS PushKit, for the one thing FCM can't do: ring an iPhone whose app is killed.
+const voipProvider = apns;
 
 export const TYPES = [
   "call",
+  // The iOS PushKit leg of `call` (apns provider), logged separately.
+  "call_voip",
   "call_ended",
   "chat_message",
   "new_subscriber",
   "subscription_expiring",
   "withdrawal_update",
   "new_content",
+  "coins_granted",
+  "coins_deducted",
+  "payment_update",
   "test",
 ];
 
@@ -59,8 +68,12 @@ export const unregisterDevice = async (userId, token) => {
 };
 
 /** Can a push plausibly reach this account? Used to ring a creator whose socket is gone. */
-export const canWake = async (userId) =>
-  provider.isConfigured() && Boolean(await Device.exists({ userId }));
+export const canWake = async (userId) => {
+  if (provider.isConfigured() && (await Device.exists({ userId, platform: { $ne: VOIP_PLATFORM } }))) {
+    return true;
+  }
+  return voipProvider.isConfigured() && Boolean(await Device.exists({ userId, platform: VOIP_PLATFORM }));
+};
 
 // ── Sending ─────────────────────────────────────────────────────────────
 
@@ -82,6 +95,12 @@ export const sendToUsers = async (userIds, { type, data = {}, priority, ttlMs, c
     recipientCount: ids.length,
   };
 
+  // The in-app list is the record, so it is written whether or not a push can go out. A failed
+  // write is logged and never stops the push.
+  await notificationList
+    .record(ids, { type, data })
+    .catch((err) => appLogger.warn(`Failed to record notification: ${err.message}`, "PUSH"));
+
   if (!provider.isConfigured()) {
     // Not logged per send: the admin status already says push is off, and a row per chat
     // message would be pure noise. send() logs the one-time "push is disabled" warning.
@@ -89,7 +108,10 @@ export const sendToUsers = async (userIds, { type, data = {}, priority, ttlMs, c
     return { outcome: "unconfigured", tokenCount: 0 };
   }
 
-  const devices = await Device.find({ userId: { $in: ids } }).select("token").lean();
+  // PushKit tokens are APNs tokens: FCM would reject them and get them pruned.
+  const devices = await Device.find({ userId: { $in: ids }, platform: { $ne: VOIP_PLATFORM } })
+    .select("token")
+    .lean();
   const tokens = devices.map((d) => d.token);
   if (!tokens.length) {
     await writeLog({ ...logBase, outcome: "no_devices" });
@@ -126,12 +148,58 @@ export const sendToUsers = async (userIds, { type, data = {}, priority, ttlMs, c
 };
 
 /**
- * Fire-and-forget. The returned promise never rejects, so no caller can be broken by it. With
- * push unconfigured it does no work at all — not even the name lookups a payload needs.
+ * The iOS PushKit leg of an incoming call: one VoIP push to each of the user's iPhones, which
+ * the app's AppDelegate hands straight to CallKit — the only way to ring a killed iOS app.
+ * Logged as its own `call_voip` row so the admin log shows which leg reached the phone.
+ */
+export const sendVoipToUser = async (userId, { data, ttlMs }) => {
+  const logBase = { type: "call_voip", userId: String(userId), recipientCount: 1 };
+  if (!voipProvider.isConfigured()) return { outcome: "unconfigured", tokenCount: 0 };
+
+  const devices = await Device.find({ userId, platform: VOIP_PLATFORM }).select("token").lean();
+  const tokens = devices.map((d) => d.token);
+  // Most accounts have no iPhone: not worth a log row per call.
+  if (!tokens.length) return { outcome: "no_devices", tokenCount: 0 };
+
+  try {
+    const res = await voipProvider.send({ tokens, data: { ...data, sentAt: Date.now() }, ttlMs });
+    let prunedCount = 0;
+    if (res.invalidTokens.length) {
+      prunedCount = (await Device.deleteMany({ token: { $in: res.invalidTokens } })).deletedCount;
+    }
+    const summary = {
+      outcome: "sent",
+      tokenCount: tokens.length,
+      successCount: res.successCount,
+      failureCount: res.failureCount,
+      prunedCount,
+    };
+    await writeLog({ ...logBase, ...summary });
+    return summary;
+  } catch (err) {
+    await writeLog({ ...logBase, outcome: "error", tokenCount: tokens.length, error: err.message });
+    throw err;
+  }
+};
+
+/**
+ * CallKit identifies a call by UUID and a Mongo ObjectId is not one: the 24-hex id zero-padded
+ * to 32 hex digits. Must match CallKitUi.callKitId in the app, which derives the same id for
+ * the same call from the FCM push and the socket ring, so all three de-duplicate.
+ */
+export const callKitUuid = (callId) => {
+  const hex = String(callId).toLowerCase().padEnd(32, "0");
+  if (!/^[0-9a-f]{32}$/.test(hex)) return String(callId);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+};
+
+/**
+ * Fire-and-forget. The returned promise never rejects, so no caller can be broken by it. Runs
+ * even with push unconfigured: the in-app notification list is still written (sendToUsers).
  */
 const dispatch = (label, fn) =>
   Promise.resolve()
-    .then(() => (provider.isConfigured() ? fn() : sendToUsers([], { type: label })))
+    .then(() => fn())
     .catch((err) => {
       appLogger.warn(`Push '${label}' failed: ${err.message}`, "PUSH");
       return null;
@@ -153,32 +221,67 @@ const RING_TTL_MS = () => Number(process.env.RING_TIMEOUT_MS) || 30_000;
  * Incoming call. High priority with a TTL equal to the ring timeout — a ring delivered after
  * the call was already marked missed would be worse than none.
  */
-export const notifyIncomingCall = ({ callId, providerId, callerId, callerName, callType }) =>
-  dispatch("call", () =>
-    sendToUsers([providerId], {
-      type: "call",
-      priority: "high",
+export const notifyIncomingCall = ({ callId, providerId, callerId, callerName, callType }) => {
+  const expiresAt = Date.now() + RING_TTL_MS();
+  return Promise.all([
+    dispatch("call", () =>
+      sendToUsers([providerId], {
+        type: "call",
+        priority: "high",
+        ttlMs: RING_TTL_MS(),
+        data: {
+          callId,
+          callerId,
+          callerName,
+          callType,
+          expiresAt,
+          title: callType === "video" ? "Incoming video call" : "Incoming audio call",
+          body: callerName,
+        },
+      })
+    ),
+    // Independent of FCM: an iPhone can be rung by PushKit with Firebase unconfigured.
+    sendVoipToUser(providerId, {
       ttlMs: RING_TTL_MS(),
       data: {
-        callId,
-        callerId,
-        callerName,
+        type: "call",
+        id: callKitUuid(callId),
+        callId: String(callId),
+        callerName: callerName || "Someone",
         callType,
-        expiresAt: Date.now() + RING_TTL_MS(),
-        title: callType === "video" ? "Incoming video call" : "Incoming audio call",
-        body: callerName,
+        expiresAt,
       },
-    })
-  );
+    }).catch((err) => {
+      appLogger.warn(`Push 'call_voip' failed: ${err.message}`, "PUSH");
+      return null;
+    }),
+  ]).then(([fcm]) => fcm);
+};
 
-/** Clears a ringing notification on a phone that never came to the foreground. */
-export const notifyCallEnded = ({ callId, providerId, reason }) =>
+const MISSED_REASONS = new Set(["missed", "cancelled"]);
+
+/**
+ * Clears a ringing notification on a phone that never came to the foreground. A ring that ended
+ * unanswered (missed, or the caller gave up) also carries a title/body, which the app shows as a
+ * "missed call" notification; one answered or declined — on this phone or another — does not.
+ */
+export const notifyCallEnded = ({ callId, providerId, reason, callerName, callType }) =>
   dispatch("call_ended", () =>
     sendToUsers([providerId], {
       type: "call_ended",
       priority: "high",
       ttlMs: 60_000,
-      data: { callId, reason },
+      data: {
+        callId,
+        reason,
+        ...(callType ? { callType } : {}),
+        ...(MISSED_REASONS.has(reason) && callerName
+          ? {
+              title: callType === "video" ? "Missed video call" : "Missed call",
+              body: callerName,
+            }
+          : {}),
+      },
     })
   );
 
@@ -452,6 +555,29 @@ export const sendTest = async (userId, { title, body } = {}) => {
     throw new AppError(502, `push provider rejected the send: ${err.message}`);
   }
 };
+
+const RUPEES = (minor) => `₹${(Number(minor) / 100).toFixed(Number(minor) % 100 ? 2 : 0)}`;
+
+/**
+ * A coin top-up settled (or an admin refunded one). Payment outcomes arrive by webhook,
+ * possibly after the person left the checkout, so this is how they learn the coins landed.
+ */
+export const notifyPayment = ({ userId, orderId, credits, amountMinor, refunded = false }) =>
+  dispatch("payment_update", () =>
+    sendToUsers([userId], {
+      type: "payment_update",
+      priority: "normal",
+      data: {
+        orderId: String(orderId),
+        status: refunded ? "refunded" : "paid",
+        credits: String(credits),
+        title: refunded ? "Payment refunded" : `${credits} coins added`,
+        body: refunded
+          ? `Your payment of ${RUPEES(amountMinor)} was refunded and ${credits} coins were removed from your wallet.`
+          : `Your payment of ${RUPEES(amountMinor)} was successful.`,
+      },
+    })
+  );
 
 /**
  * Coins an admin gave (or took back), to every account in `userIds` — one grant's batch at a

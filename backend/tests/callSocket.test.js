@@ -445,3 +445,79 @@ describe("call access checks", () => {
     await expectRefusal(caller, provider, "insufficient_balance");
   });
 });
+
+// A call can now be answered from two places at once — the native lock-screen call UI and the
+// in-app ring screen — and a creator's phone can come back after the ring is over. None of that
+// may bill twice or leave a screen ringing.
+describe("ring races", () => {
+  const ring = async ({ ratePerMinute = 0 } = {}) => {
+    const caller = await makeUser("user", { balance: 1000 });
+    const provider = await makeUser("service_provider", { ratePerMinute });
+    const callerClient = await connectClient(caller.token);
+    const providerClient = await connectClient(provider.token);
+    const ringPromise = waitFor(providerClient, "call:ring");
+    callerClient.emit("call:initiate", { providerId: provider.id, callType: "audio" });
+    const { callId } = await ringPromise;
+    return { callerClient, providerClient, callId };
+  };
+
+  it("refuses a second accept instead of starting a second billing loop", async () => {
+    const { callerClient, providerClient, callId } = await ring();
+    const accepted = waitFor(callerClient, "call:accepted");
+    providerClient.emit("call:accept", { callId });
+    await accepted;
+
+    const error = waitFor(providerClient, "call:error");
+    providerClient.emit("call:accept", { callId });
+    expect((await error).code).toBe("call_unavailable");
+    expect((await Call.findById(callId)).status).toBe("ongoing");
+
+    callerClient.close();
+    providerClient.close();
+  });
+
+  it("answers an accept for a call that no longer exists with call_unavailable", async () => {
+    const provider = await makeUser("service_provider");
+    const providerClient = await connectClient(provider.token);
+    const error = waitFor(providerClient, "call:error");
+    providerClient.emit("call:accept", { callId: "0123456789abcdef01234567" });
+    expect((await error).code).toBe("call_unavailable");
+    providerClient.close();
+  });
+
+  it("tells the creator's open ring screen when the ring times out", async () => {
+    const { callerClient, providerClient, callId } = await ring();
+    const providerMissed = waitFor(providerClient, "call:missed");
+    await waitFor(callerClient, "call:missed");
+    expect((await providerMissed).callId).toBe(callId);
+    expect((await Call.findById(callId)).status).toBe("missed");
+    callerClient.close();
+    providerClient.close();
+  });
+
+  it("records a hang-up while still ringing as cancelled, not ended", async () => {
+    const { callerClient, providerClient, callId } = await ring({ ratePerMinute: 10 });
+    let providerSawEnded = false;
+    providerClient.on("call:ended", () => {
+      providerSawEnded = true;
+    });
+    const cancelled = waitFor(providerClient, "call:cancelled");
+    callerClient.emit("call:end", { callId });
+    expect((await cancelled).callId).toBe(callId);
+
+    const call = await Call.findById(callId);
+    expect(call.status).toBe("cancelled");
+    expect(call.endedAt).toBeUndefined();
+    expect(providerSawEnded).toBe(false);
+
+    // Gone from the registry: the creator is free for the next call.
+    const again = waitFor(providerClient, "call:ring");
+    callerClient.emit("call:initiate", {
+      providerId: (await Call.findById(callId)).providerId.toString(),
+      callType: "audio",
+    });
+    await again;
+    callerClient.close();
+    providerClient.close();
+  });
+});

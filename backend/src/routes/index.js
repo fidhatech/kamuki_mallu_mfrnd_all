@@ -16,6 +16,7 @@ import blockRouter from "./block.route.js";
 import chatRouter from "./chat.route.js";
 import callsRouter from "./calls.route.js";
 import deviceRouter from "./device.route.js";
+import notificationRouter from "./notification.route.js";
 import adminPushRouter from "./adminPush.route.js";
 import adminBonusRouter from "./adminBonus.route.js";
 
@@ -40,5 +41,6 @@ router.use("/blocks", blockRouter);
 router.use("/chat", chatRouter);
 router.use("/calls", callsRouter);
 router.use("/devices", deviceRouter);
+router.use("/notifications", notificationRouter);
 
 export default router;

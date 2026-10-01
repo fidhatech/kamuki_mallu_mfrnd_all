@@ -30,7 +30,7 @@ router.use(requireAuth);
  *             required: [token, platform]
  *             properties:
  *               token: { type: string, description: FCM registration token }
- *               platform: { type: string, enum: [android, ios] }
+ *               platform: { type: string, enum: [android, ios, ios_voip], description: "ios_voip is the PushKit token — it only ever receives incoming calls" }
  *     responses:
  *       200:
  *         description: The device row (token shown only as a preview).

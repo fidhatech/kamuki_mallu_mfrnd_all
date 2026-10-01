@@ -22,12 +22,22 @@ jest.unstable_mockModule("../src/services/push/providers/firebase.js", () => ({
   send,
 }));
 
+// iOS PushKit, likewise mocked: no test reaches APNs.
+const voipConfigured = jest.fn(() => true);
+const voipSend = jest.fn(okSend);
+jest.unstable_mockModule("../src/services/push/providers/apns.js", () => ({
+  name: "apns",
+  isConfigured: voipConfigured,
+  send: voipSend,
+}));
+
 const { createApp } = await import("../src/app.js");
 const { initRealtime } = await import("../src/realtime/index.js");
 const { clearAll: clearPresence } = await import("../src/realtime/presence.js");
 const { clearAll: clearCalls } = await import("../src/realtime/callRegistry.js");
 const { default: Device } = await import("../src/models/Device.js");
 const { default: PushLog } = await import("../src/models/PushLog.js");
+const { default: Notification } = await import("../src/models/Notification.js");
 const { default: User } = await import("../src/models/User.js");
 const { default: Subscription } = await import("../src/models/Subscription.js");
 const { default: Block } = await import("../src/models/Block.js");
@@ -90,6 +100,9 @@ beforeEach(() => {
   send.mockReset();
   send.mockImplementation(okSend);
   isConfigured.mockReturnValue(true);
+  voipSend.mockReset();
+  voipSend.mockImplementation(okSend);
+  voipConfigured.mockReturnValue(true);
 });
 
 afterEach(async () => {
@@ -188,6 +201,25 @@ describe("pushService.sendToUsers", () => {
     expect((await Device.find()).map((d) => d.token)).toEqual(["alive"]);
   });
 
+  it("never hands a PushKit token to FCM", async () => {
+    const u = await makeAccount("user");
+    await Device.create([
+      { userId: u.id, token: "fcm-token", platform: "ios" },
+      { userId: u.id, token: "voip-token", platform: "ios_voip" },
+    ]);
+
+    await pushService.sendToUsers([u.id], { type: "test" });
+
+    expect(send.mock.calls[0][0].tokens).toEqual(["fcm-token"]);
+    expect(voipSend).not.toHaveBeenCalled();
+  });
+
+  it("derives the same CallKit UUID as the app", () => {
+    expect(pushService.callKitUuid("65f1a2b3c4d5e6f708192a3b")).toBe(
+      "65f1a2b3-c4d5-e6f7-0819-2a3b00000000"
+    );
+  });
+
   it("records no_devices without calling the provider", async () => {
     const u = await makeAccount("user");
     const res = await pushService.sendToUsers([u.id], { type: "test" });
@@ -195,7 +227,7 @@ describe("pushService.sendToUsers", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("does no work at all for a trigger while push is unconfigured", async () => {
+  it("sends and logs nothing while push is unconfigured, but still records the notification", async () => {
     isConfigured.mockReturnValue(false);
     const u = await makeAccount("user");
     await Device.create({ userId: u.id, token: "t", platform: "android" });
@@ -204,6 +236,7 @@ describe("pushService.sendToUsers", () => {
 
     expect(send.mock.calls.every(([m]) => m.tokens.length === 0)).toBe(true);
     expect(await PushLog.countDocuments()).toBe(0);
+    expect(await Notification.countDocuments({ userId: u.id, type: "new_subscriber" })).toBe(1);
   });
 
   it("a trigger whose send throws resolves anyway — it can never break its caller", async () => {
@@ -427,6 +460,64 @@ describe("realtime triggers", () => {
     await accepted;
     const [cleared] = await waitForSend("call_ended");
     expect(cleared.data).toMatchObject({ callId, reason: "answered" });
+    // Answered is not missed: nothing for the phone to show.
+    expect(cleared.data.title).toBeUndefined();
+  });
+
+  it("an iPhone creator with only a PushKit token is rung by VoIP push, not FCM", async () => {
+    const creator = await makeAccount("service_provider");
+    const caller = await makeAccount("user");
+    await Device.create({ userId: creator.id, token: "iphone-voip", platform: "ios_voip" });
+
+    const c = await connect(caller.token);
+    const initiated = once(c, "call:initiated");
+    c.emit("call:initiate", { providerId: creator.id, callType: "audio" });
+    const { callId } = await initiated;
+
+    const deadline = Date.now() + 3000;
+    while (!voipSend.mock.calls.length && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    const [voip] = voipSend.mock.calls[0];
+    expect(voip.tokens).toEqual(["iphone-voip"]);
+    expect(voip.ttlMs).toBeGreaterThan(0);
+    expect(voip.data).toMatchObject({
+      type: "call",
+      callId,
+      id: pushService.callKitUuid(callId),
+      callType: "audio",
+    });
+    expect(voip.data.expiresAt).toBeGreaterThan(Date.now());
+    // FCM had no token to send to.
+    expect(sendsOf("call").every((m) => !m.tokens.includes("iphone-voip"))).toBe(true);
+    await settle();
+    expect(await PushLog.countDocuments({ type: "call_voip", outcome: "sent" })).toBe(1);
+  });
+
+  it("an iPhone creator is still offline when PushKit is unconfigured and FCM has no token", async () => {
+    voipConfigured.mockReturnValue(false);
+    const creator = await makeAccount("service_provider");
+    const caller = await makeAccount("user");
+    await Device.create({ userId: creator.id, token: "iphone-voip", platform: "ios_voip" });
+    const c = await connect(caller.token);
+    const err = once(c, "call:error");
+    c.emit("call:initiate", { providerId: creator.id, callType: "audio" });
+    expect((await err).code).toBe("provider_offline");
+    expect(voipSend).not.toHaveBeenCalled();
+  });
+
+  it("prunes a PushKit token APNs reports dead", async () => {
+    const creator = await makeAccount("service_provider");
+    await Device.create([
+      { userId: creator.id, token: "voip-alive", platform: "ios_voip" },
+      { userId: creator.id, token: "voip-dead", platform: "ios_voip" },
+    ]);
+    voipSend.mockResolvedValueOnce({ skipped: false, successCount: 1, failureCount: 1, invalidTokens: ["voip-dead"] });
+
+    const res = await pushService.sendVoipToUser(creator.id, { data: { type: "call" }, ttlMs: 1000 });
+
+    expect(res.prunedCount).toBe(1);
+    expect((await Device.find()).map((d) => d.token)).toEqual(["voip-alive"]);
   });
 
   it("an unanswered pushed ring is cleared when it goes missed", async () => {
@@ -440,7 +531,10 @@ describe("realtime triggers", () => {
     const { callId } = await missed;
 
     const [cleared] = await waitForSend("call_ended");
-    expect(cleared.data).toMatchObject({ callId, reason: "missed" });
+    expect(cleared.data).toMatchObject({ callId, reason: "missed", callType: "audio" });
+    // Unanswered, so the phone shows who it missed.
+    expect(cleared.data.title).toBe("Missed call");
+    expect(cleared.data.body).toBeTruthy();
     expect((await Call.findById(callId)).status).toBe("missed");
   });
 

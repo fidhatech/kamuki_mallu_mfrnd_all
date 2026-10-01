@@ -35,7 +35,13 @@ const emitError = (socket, code, message) => {
  */
 const clearRing = (callId, entry, reason) => {
   if (entry?.status === "ringing") {
-    notifyCallEnded({ callId, providerId: entry.providerId, reason });
+    notifyCallEnded({
+      callId,
+      providerId: entry.providerId,
+      reason,
+      callerName: entry.callerName,
+      callType: entry.callType,
+    });
   }
 };
 
@@ -137,9 +143,12 @@ export const registerCallHandlers = (io, socket) => {
       const entry = getCall(callId);
       if (!entry || entry.status !== "ringing") return;
       clearRing(callId, entry, "missed");
+      removeCall(callId);
       await Call.findByIdAndUpdate(callId, { status: "missed" });
       io.to(getSocketId(entry.callerId)).emit("call:missed", { callId });
-      removeCall(callId);
+      // The creator's in-app ring screen was never told, and sat there after the caller had
+      // long been shown "No answer".
+      io.to(getSocketId(entry.providerId)).emit("call:missed", { callId });
     }, RING_TIMEOUT_MS);
     setTimeoutHandle(callId, timeoutHandle);
 
@@ -148,8 +157,18 @@ export const registerCallHandlers = (io, socket) => {
 
   socket.on("call:accept", async ({ callId }) => {
     const entry = getCall(callId);
-    if (!entry || entry.providerId !== userId) {
+    if (!entry) {
+      // Answered from a lock screen after the caller gave up, the ring timed out, or another
+      // of this creator's phones got there first.
+      return emitError(socket, "call_unavailable", "this call has already ended");
+    }
+    if (entry.providerId !== userId) {
       return emitError(socket, "forbidden", "not the provider for this call");
+    }
+    // A second accept — the native call screen and the in-app screen both answering, or two
+    // phones — must not start a second billing loop on the same call.
+    if (entry.status !== "ringing") {
+      return emitError(socket, "call_unavailable", "this call has already been answered");
     }
 
     clearRing(callId, entry, "answered");
@@ -224,6 +243,18 @@ export const registerCallHandlers = (io, socket) => {
     }
     if (entry.callerId !== userId && entry.providerId !== userId) {
       return emitError(socket, "forbidden", "not a participant of this call");
+    }
+
+    // Hanging up before the creator answered is a cancel, not an ended call: nothing was
+    // connected or billed, and the creator's phone should show it as a missed call.
+    if (entry.status === "ringing") {
+      clearRing(callId, entry, "cancelled");
+      clearTimeout(entry.timeoutHandle);
+      removeCall(callId);
+      const otherUserId = entry.callerId === userId ? entry.providerId : entry.callerId;
+      await Call.findByIdAndUpdate(callId, { status: "cancelled" });
+      io.to(getSocketId(otherUserId)).emit("call:cancelled", { callId });
+      return;
     }
 
     await endCall(io, callId, entry, "ended_by_participant");
