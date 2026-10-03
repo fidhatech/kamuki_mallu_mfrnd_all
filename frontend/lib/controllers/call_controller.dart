@@ -1,13 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:get/get.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../core/config/app_config.dart';
 import '../core/network/socket_service.dart';
-import '../core/notifications/call_notification_service.dart';
+import '../core/notifications/callkit_ui.dart';
 import '../core/notifications/push_service.dart';
 import '../core/webrtc/webrtc_service.dart';
 import '../data/repositories/call_repository.dart';
@@ -35,7 +36,7 @@ enum CallEndReason {
 /// Owns the entire call lifecycle: signaling (via [SocketService]), media (via
 /// [WebRTCService]), and live billing (`call:billing-tick`). Exactly one call
 /// is modelled at a time. A single [CallView] renders whichever phase is active.
-class CallController extends GetxController {
+class CallController extends GetxController with WidgetsBindingObserver {
   CallController({
     required SocketService socket,
     required CallRepository repository,
@@ -129,7 +130,28 @@ class CallController extends GetxController {
     // A socket that drops mid-call means the call is over — the guides are
     // explicit that no `call:ended` follows a server restart.
     _socket.addDisconnectListener(onSocketDisconnected);
+    WidgetsBinding.instance.addObserver(this);
   }
+
+  /// Whether the app is on screen. A ring that arrives while it is not also
+  /// goes to the native call screen — nobody is looking at the in-app one.
+  bool _foreground = true;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.inactive;
+    // Back on screen with a call still ringing: the in-app ring screen takes
+    // over from the native one, which would otherwise keep ringing over it.
+    final id = _callId;
+    if (_foreground && phase.value == CallPhase.incoming && id != null) {
+      CallKitUi.hideRinging(id);
+    }
+  }
+
+  /// Calls this phone has finished with. The server replays a still-ringing
+  /// call to every new socket; a replay of one of these must not ring again.
+  final Set<String> _doneCallIds = {};
 
   /// Registers all `call:*` handlers exactly once. [SocketService] keeps them
   /// across reconnects, so this must not run again per connect or every event
@@ -268,6 +290,7 @@ class CallController extends GetxController {
     // Only take a new ring when idle (single-call model).
     if (phase.value != CallPhase.idle) return;
     final map = _asMap(data);
+    if (_doneCallIds.contains(map['callId']?.toString())) return;
     final ringType = (map['callType'] ?? 'audio').toString();
 
     // A call type this creator has switched off is declined before anything is
@@ -295,31 +318,43 @@ class CallController extends GetxController {
     // ringing screen and pick straight up.
     if (_callId != null && PushService.instance.takeAnswer(_callId!)) {
       _openCallView();
-      acceptCall();
+      acceptCall(viaCallKit: true);
       return;
     }
 
-    CallNotificationService.instance.showIncoming(
-      callerName: peerName.value,
-      isVideo: isVideo,
-      callId: _callId,
-      timeout: AppConfig.ringTimeout,
-    );
     _openCallView();
+    // Backgrounded but still connected (Android keeps the socket a while):
+    // ring on the lock screen too. The `call` push does the same, and
+    // CallKitUi de-duplicates by call id, so it rings once.
+    if (!_foreground && _callId != null) {
+      CallKitUi.showIncoming(
+        callId: _callId!,
+        callerName: peerName.value,
+        isVideo: isVideo,
+        ringsFor: AppConfig.ringTimeout,
+      );
+    }
   }
 
   /// Whether [callId] is the call ringing on screen right now.
   bool isRingingFor(String callId) =>
       phase.value == CallPhase.incoming && _callId == callId;
 
-  /// Provider accepts the incoming call.
-  Future<void> acceptCall() async {
-    if (phase.value != CallPhase.incoming || _callId == null) return;
+  /// Provider accepts the incoming call — from the in-app screen, or with
+  /// [viaCallKit] from the native call screen, which then stays up as the
+  /// live call's system presence (and, on Android, the foreground service that
+  /// keeps the microphone alive while the app is in the background).
+  Future<void> acceptCall({bool viaCallKit = false}) async {
+    final id = _callId;
+    if (phase.value != CallPhase.incoming || id == null) return;
     if (!await _ensurePermissions(isVideo)) {
       declineCall();
       return;
     }
-    CallNotificationService.instance.cancel();
+    if (_callId != id || phase.value != CallPhase.incoming) return;
+    // Answered in-app: the lock-screen copy of the ring goes.
+    if (!viaCallKit) CallKitUi.dismiss(id);
+    _doneCallIds.add(id);
     phase.value = CallPhase.connecting;
     // Kick off media setup now so we're ready for the incoming offer.
     _setupFuture = _setupMedia();
@@ -329,8 +364,29 @@ class CallController extends GetxController {
   /// Provider rejects the incoming call. The decliner just returns to where
   /// they were — no "call ended" screen for your own action.
   void declineCall() {
-    if (_callId != null) _socket.emit('call:reject', {'callId': _callId});
+    final id = _callId;
+    if (id != null) {
+      _socket.emit('call:reject', {'callId': id});
+      _doneCallIds.add(id);
+    }
     _closeLocally();
+  }
+
+  /// Hang-up from the native UI of a live call (the Android ongoing-call
+  /// notification, the iOS call screen).
+  void endedFromCallKit(String callId) {
+    if (_callId != callId) return;
+    if (phase.value == CallPhase.ongoing ||
+        phase.value == CallPhase.connecting ||
+        phase.value == CallPhase.outgoing) {
+      hangUp();
+    }
+  }
+
+  /// Re-shows the call screen after a navigation that replaced the whole
+  /// stack (the splash routing into the app) swept it away.
+  void reopenCallViewIfActive() {
+    if (phase.value != CallPhase.idle) _openCallView();
   }
 
   // ── Negotiation ───────────────────────────────────────────────────────
@@ -451,6 +507,8 @@ class CallController extends GetxController {
     _outgoingTimeout?.cancel();
     phase.value = CallPhase.ongoing;
     _startElapsedTimer();
+    final id = _callId;
+    if (id != null) CallKitUi.markConnected(id);
   }
 
   // ── Billing ───────────────────────────────────────────────────────────
@@ -488,7 +546,11 @@ class CallController extends GetxController {
   void _closeLocally() {
     final wasCaller = isCaller.value;
     _elapsedTimer?.cancel();
-    CallNotificationService.instance.cancel();
+    final id = _callId;
+    if (id != null) {
+      _doneCallIds.add(id);
+      CallKitUi.dismiss(id);
+    }
     _rtc?.dispose();
     _rtc = null;
     _reset();
@@ -536,7 +598,11 @@ class CallController extends GetxController {
     phase.value = CallPhase.ended;
     _elapsedTimer?.cancel();
     _outgoingTimeout?.cancel();
-    CallNotificationService.instance.cancel();
+    final id = _callId;
+    if (id != null) {
+      _doneCallIds.add(id);
+      CallKitUi.dismiss(id);
+    }
     // Refresh the wallet at rest after a paid call settles.
     if (isCaller.value) _wallet.load();
     _rtc?.dispose();
@@ -670,6 +736,8 @@ class CallController extends GetxController {
         return 'This person is no longer available.';
       case 'subscription_required':
         return 'Subscribe to ${peerName.value} to start this call.';
+      case 'call_unavailable':
+        return 'This call has already ended.';
       case 'not_found':
         return 'This person is no longer available.';
       default:
@@ -686,6 +754,7 @@ class CallController extends GetxController {
 
   @override
   void onClose() {
+    WidgetsBinding.instance.removeObserver(this);
     _elapsedTimer?.cancel();
     _rtc?.dispose();
     super.onClose();

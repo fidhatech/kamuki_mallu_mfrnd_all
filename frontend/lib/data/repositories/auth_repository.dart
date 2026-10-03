@@ -106,16 +106,19 @@ class AuthRepository {
     );
   }
 
-  /// `PATCH /api/auth/me` — the account-level avatar and, for a plain `user`
+  /// `PATCH /api/auth/me` — the account name, the account-level avatar and,
+  /// for a plain `user`
   /// (a `service_provider` sets theirs on `PATCH /api/provider/me` instead),
   /// date of birth. Both feed `profileComplete` — see [UserModel].
   Future<UserModel> updateProfile({
+    String? name,
     String? profilePhotoId,
     DateTime? dateOfBirth,
   }) async {
     final json = await _api.patch(
       ApiConstants.me,
       body: {
+        if (name != null) 'name': name,
         if (profilePhotoId != null) 'profilePhotoId': profilePhotoId,
         if (dateOfBirth != null)
           'dateOfBirth': dateOfBirth.toUtc().toIso8601String(),

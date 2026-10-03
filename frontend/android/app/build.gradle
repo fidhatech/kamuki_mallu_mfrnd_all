@@ -93,6 +93,15 @@ dependencies {
 // missing, so it is applied only once that file is dropped into android/app/. Until then the app
 // builds and runs normally; Firebase.initializeApp() fails at startup, is caught, and push stays
 // off (the "keep the app open" notices stay up) — see core/notifications/push_service.dart.
-if (file("google-services.json").exists()) {
-    apply plugin: "com.google.gms.google-services"
+//
+// It ALSO fails the build when the file has no client for this applicationId — and a Firebase
+// config is tied to one package name (a file downloaded for another app id breaks every build).
+// So the file must exist AND be registered for this app; otherwise push stays off, with a warning.
+def googleServices = file("google-services.json")
+if (googleServices.exists()) {
+    if (googleServices.text.contains("\"package_name\": \"${android.defaultConfig.applicationId}\"")) {
+        apply plugin: "com.google.gms.google-services"
+    } else {
+        logger.warn("WARNING: android/app/google-services.json has no client for ${android.defaultConfig.applicationId} — push notifications are DISABLED in this build. Add an Android app with that package name in the Firebase console and download its google-services.json.")
+    }
 }

@@ -11,6 +11,7 @@ import '../data/models/otp_models.dart';
 import '../data/models/user_model.dart';
 import '../data/repositories/auth_repository.dart';
 import '../views/auth/phone_view.dart';
+import 'notifications_controller.dart';
 import 'otp_controller.dart';
 
 enum AuthStatus { unknown, authenticated, unauthenticated }
@@ -135,6 +136,10 @@ class AuthController extends GetxController {
     _connectRealtime(token);
     // Not awaited: registering a push token must never hold up sign-in.
     PushService.instance.register(_api, isCreator: account.isServiceProvider);
+    // The Profile → Notifications badge for this account.
+    if (Get.isRegistered<NotificationsController>()) {
+      Get.find<NotificationsController>().refreshUnread();
+    }
   }
 
   /// Tears everything session-shaped down: socket, token, cached user and any
@@ -151,6 +156,9 @@ class AuthController extends GetxController {
     try {
       await PushService.instance.unregister();
     } catch (_) {}
+    if (Get.isRegistered<NotificationsController>()) {
+      Get.find<NotificationsController>().clear();
+    }
     _api.setAuthToken(null);
     user.value = null;
     status.value = AuthStatus.unauthenticated;
@@ -168,7 +176,10 @@ class AuthController extends GetxController {
   /// re-bound automatically on every (re)connect, so nothing needs to be
   /// registered here — the controllers did that when they were constructed.
   void _connectRealtime(String token) {
-    CallNotificationService.instance.init();
+    // The permission prompt itself is the launch's job (PushService
+    // .requestLaunchPermissions) — this may run with the app woken in the
+    // background by an incoming call, where nobody would see it.
+    CallNotificationService.instance.init(requestPermission: false);
     _socket.connect(token);
   }
 }

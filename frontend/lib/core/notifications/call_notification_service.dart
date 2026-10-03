@@ -24,7 +24,6 @@ class CallNotificationService {
       FlutterLocalNotificationsPlugin();
 
   static const _incomingId = 8801;
-  static const _channelId = 'incoming_calls';
   static const _messagesChannelId = 'messages';
 
   /// Called with the tapped notification's data (the push payload). Set by
@@ -37,8 +36,9 @@ class CallNotificationService {
   void Function(String actionId, Map<String, dynamic> data, String? input)?
       onAction;
 
-  // Action ids, shared with PushService.
-  static const actionAnswer = 'answer';
+  // Action ids, shared with PushService. `decline` is no longer a button —
+  // incoming calls ring on the native call screen (CallKitUi) — but it is still
+  // the action NotificationActions runs when that screen's Decline is tapped.
   static const actionDecline = 'decline';
   static const actionReply = 'reply';
   static const actionMarkRead = 'mark_read';
@@ -49,7 +49,7 @@ class CallNotificationService {
     if (!_ready) {
       // Status-bar icons render as a silhouette, so the full-colour launcher icon became a
       // white square; the monochrome layer is the mark itself.
-      const android = AndroidInitializationSettings('@mipmap/ic_launcher_monochrome');
+      const android = AndroidInitializationSettings('@drawable/ic_launcher_monochrome');
       const ios = DarwinInitializationSettings(
         requestAlertPermission: true,
         requestBadgePermission: false,
@@ -64,16 +64,11 @@ class CallNotificationService {
 
       final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin>();
-      // Dedicated high-importance channel with a ringtone-style sound.
-      await androidPlugin?.createNotificationChannel(
-        const AndroidNotificationChannel(
-          _channelId,
-          'Incoming Calls',
-          description: 'Notifications for incoming audio and video calls',
-          importance: Importance.max,
-          playSound: true,
-        ),
-      );
+      // Incoming calls moved to the native call screen, which owns its own
+      // channel. Android keeps a channel until the app deletes it, and an
+      // "Incoming Calls" switch in system settings that does nothing is worse
+      // than none.
+      await androidPlugin?.deleteNotificationChannel(channelId: 'incoming_calls');
       await androidPlugin?.createNotificationChannel(
         const AndroidNotificationChannel(
           _messagesChannelId,
@@ -87,25 +82,19 @@ class CallNotificationService {
     }
 
     if (requestPermission) {
-      // Runtime permission (Android 13+ / iOS).
-      await _plugin
-          .resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin>()
-          ?.requestNotificationsPermission();
+      // Runtime permission (Android 13+ / iOS). The OS shows its prompt once;
+      // after that these return the stored answer without asking again.
+      try {
+        await _plugin
+            .resolvePlatformSpecificImplementation<
+                AndroidFlutterLocalNotificationsPlugin>()
+            ?.requestNotificationsPermission();
+        await _plugin
+            .resolvePlatformSpecificImplementation<
+                IOSFlutterLocalNotificationsPlugin>()
+            ?.requestPermissions(alert: true, badge: true, sound: true);
+      } catch (_) {}
     }
-  }
-
-  /// Android 14+ only grants full-screen intents to calling apps on request.
-  /// Without it the incoming call is a heads-up banner rather than a screen
-  /// that lights a locked phone. Only asked of creators — they are the ones
-  /// who receive calls.
-  Future<void> requestFullScreenIntentPermission() async {
-    try {
-      await _plugin
-          .resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin>()
-          ?.requestFullScreenIntentPermission();
-    } catch (_) {}
   }
 
   /// The payload of the notification that cold-started the app, if any, with
@@ -123,64 +112,6 @@ class CallNotificationService {
     } catch (_) {
       return null;
     }
-  }
-
-  Future<void> showIncoming({
-    required String callerName,
-    required bool isVideo,
-    String? callId,
-    Duration? timeout,
-  }) async {
-    try {
-      await init(requestPermission: false);
-      final details = NotificationDetails(
-        android: AndroidNotificationDetails(
-          _channelId,
-          'Incoming Calls',
-          channelDescription: 'Incoming audio and video calls',
-          importance: Importance.max,
-          priority: Priority.max,
-          category: AndroidNotificationCategory.call,
-          fullScreenIntent: true,
-          ongoing: true,
-          autoCancel: false,
-          ticker: 'Incoming call',
-          // A pushed ring must never outlive the server's ring timeout, even
-          // if the "ring cleared" push never arrives.
-          timeoutAfter: timeout?.inMilliseconds,
-          actions: callId == null
-              ? null
-              : const [
-                  // Opens the app, which picks the call up the moment the ring
-                  // reaches it over the socket.
-                  AndroidNotificationAction(actionAnswer, 'Answer',
-                      showsUserInterface: true),
-                  // Declines over REST — works with the app killed.
-                  AndroidNotificationAction(actionDecline, 'Decline'),
-                ],
-        ),
-        iOS: const DarwinNotificationDetails(
-          presentAlert: true,
-          presentSound: true,
-          interruptionLevel: InterruptionLevel.timeSensitive,
-        ),
-      );
-      await _plugin.show(
-        id: _incomingId,
-        title: isVideo ? 'Incoming video call' : 'Incoming audio call',
-        body: callerName,
-        notificationDetails: details,
-        payload: jsonEncode({'type': 'call', if (callId != null) 'callId': callId}),
-      );
-    } catch (e) {
-      if (kDebugMode) debugPrint('notification error: $e');
-    }
-  }
-
-  Future<void> cancel() async {
-    try {
-      await _plugin.cancel(id: _incomingId);
-    } catch (_) {}
   }
 
   /// A chat message, subscription, withdrawal or post notification.

@@ -93,6 +93,13 @@ class ApiConstants {
   static String device(String token) =>
       '/api/devices/${Uri.encodeComponent(token)}';
 
+  // ── Notifications (Profile → Notifications) ─────────────────────────
+  static const String notifications = '/api/notifications';
+  static const String notificationsUnreadCount =
+      '/api/notifications/unread-count';
+  static const String notificationsReadAll = '/api/notifications/read-all';
+  static String notificationRead(String id) => '/api/notifications/$id/read';
+
   // ── Withdrawals (PROPOSED — not implemented server-side yet) ────────
   // Guarded by AppConfig.withdrawalsEnabled. See BACKEND_REQUIREMENTS.md.
   static const String withdrawalMethods = '/api/provider/me/payout-methods';

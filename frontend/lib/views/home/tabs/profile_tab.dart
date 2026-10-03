@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../controllers/auth_controller.dart';
+import '../../../controllers/notifications_controller.dart';
 import '../../../controllers/provider_console_controller.dart';
 import '../../../core/constants/app_branding.dart';
 import '../../../core/theme/app_colors.dart';
@@ -13,6 +14,8 @@ import '../../../data/repositories/media_repository.dart';
 import '../../auth/phone_view.dart';
 import '../../call/call_history_view.dart';
 import '../../creator_console/edit_profile_view.dart';
+import '../../notifications/notifications_view.dart';
+import '../../profile/user_edit_profile_view.dart';
 
 /// Account screen — shows the signed-in user (real data from the login
 /// response) and account actions including sign out.
@@ -124,9 +127,9 @@ class ProfileTab extends StatelessWidget {
                   _Row(
                     icon: Icons.person_outline_rounded,
                     label: 'Edit profile',
-                    onTap: isCreator
-                        ? () => Get.to(() => const EditProfileView())
-                        : null,
+                    onTap: () => Get.to(() => isCreator
+                        ? const EditProfileView()
+                        : const UserEditProfileView()),
                   ),
                   _Row(
                     icon: Icons.call_outlined,
@@ -140,10 +143,14 @@ class ProfileTab extends StatelessWidget {
               const SizedBox(height: 16),
               _SectionCard(
                 children: [
-                  _Row(
-                    icon: Icons.notifications_none_rounded,
-                    label: 'Notifications',
-                  ),
+                  Obx(() => _Row(
+                        icon: Icons.notifications_none_rounded,
+                        label: 'Notifications',
+                        badge: Get.isRegistered<NotificationsController>()
+                            ? Get.find<NotificationsController>().unread.value
+                            : 0,
+                        onTap: () => Get.to(() => const NotificationsView()),
+                      )),
                   _Row(
                     icon: Icons.lock_outline_rounded,
                     label: 'Privacy & safety',
@@ -304,10 +311,18 @@ class _SectionCard extends StatelessWidget {
 }
 
 class _Row extends StatelessWidget {
-  const _Row({required this.icon, required this.label, this.onTap});
+  const _Row({
+    required this.icon,
+    required this.label,
+    this.onTap,
+    this.badge = 0,
+  });
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
+
+  /// An unread count beside the chevron; hidden at 0.
+  final int badge;
 
   @override
   Widget build(BuildContext context) {
@@ -329,6 +344,22 @@ class _Row extends StatelessWidget {
             ),
             const SizedBox(width: 14),
             Expanded(child: Text(label, style: AppTextStyles.body)),
+            if (badge > 0)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.rose,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  badge > 99 ? '99+' : '$badge',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
             Icon(
               Icons.chevron_right_rounded,
               color: AppColors.textSecondary,

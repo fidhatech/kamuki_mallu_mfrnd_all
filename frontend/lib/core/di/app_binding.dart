@@ -7,6 +7,7 @@ import '../../controllers/chat_inbox_controller.dart';
 import '../../controllers/creator_profile_controller.dart';
 import '../../controllers/discovery_controller.dart';
 import '../../controllers/feed_controller.dart';
+import '../../controllers/notifications_controller.dart';
 import '../../controllers/otp_controller.dart';
 import '../../controllers/provider_console_controller.dart';
 import '../../controllers/subscriptions_controller.dart';
@@ -19,6 +20,7 @@ import '../../data/repositories/chat_repository.dart';
 import '../../data/repositories/content_repository.dart';
 import '../../data/repositories/creator_repository.dart';
 import '../../data/repositories/media_repository.dart';
+import '../../data/repositories/notification_repository.dart';
 import '../../data/repositories/provider_repository.dart';
 import '../../data/repositories/subscription_repository.dart';
 import '../../data/repositories/wallet_repository.dart';
@@ -58,6 +60,12 @@ class AppBinding extends Bindings {
         Get.put<WalletRepository>(WalletRepository(api), permanent: true);
     final callRepo =
         Get.put<CallRepository>(CallRepository(api), permanent: true);
+    // Permanent: the Profile row's unread badge and a foreground push both
+    // reach it, not only the Notifications screen.
+    Get.put<NotificationsController>(
+      NotificationsController(repository: NotificationRepository(api)),
+      permanent: true,
+    );
     final creatorRepo =
         Get.put<CreatorRepository>(CreatorRepository(api), permanent: true);
     final contentRepo =

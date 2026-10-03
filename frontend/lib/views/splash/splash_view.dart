@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../controllers/auth_controller.dart';
+import '../../controllers/call_controller.dart';
 import '../../controllers/otp_controller.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/constants/app_branding.dart';
 import '../../core/motion/blur_fade.dart';
 import '../../core/motion/orbit.dart';
+import '../../core/notifications/push_service.dart';
 import '../../core/widgets/brand_logo.dart';
 import '../auth/widgets/auth_backdrop.dart';
 import '../auth/onboarding_router.dart';
@@ -27,6 +29,9 @@ class _SplashViewState extends State<SplashView> {
   @override
   void initState() {
     super.initState();
+    // On first open, ask for notifications up front (calls ring through
+    // them). Never awaited: routing must not wait on the person's answer.
+    PushService.instance.requestLaunchPermissions();
     _startup();
   }
 
@@ -63,9 +68,18 @@ class _SplashViewState extends State<SplashView> {
     _go(pending ? const OtpView() : const PhoneView());
   }
 
-  // The app-wide fade-through (main.dart): the splash clears before the next
-  // screen comes into focus, instead of the two cross-fading.
-  void _go(Widget destination) => Get.off(() => destination);
+  /// Replaces the WHOLE stack, then puts a live call back on top.
+  ///
+  /// The session restore connects the socket, and a call answered from the
+  /// lock screen (or any ring replayed to the fresh socket) pushes the call
+  /// screen over this splash before it routes. `Get.off` replaced only the top
+  /// route — the call screen — leaving the call running with no screen and
+  /// the splash stranded underneath. The transition is the app-wide
+  /// fade-through (main.dart).
+  void _go(Widget destination) {
+    Get.offAll(() => destination);
+    Get.find<CallController>().reopenCallViewIfActive();
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -74,6 +74,7 @@ dependencies:
   # without it Firebase init fails, is caught, and push simply stays off.
   firebase_core: ^4.15.0
   firebase_messaging: ^16.7.0
+  flutter_callkit_incoming: ^3.1.6
 
 dev_dependencies:
   flutter_test:
@@ -85,6 +86,7 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^2.0.0
+  flutter_launcher_icons: ^0.14.4
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -160,3 +162,16 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/custom-fonts/#from-packages
+
+# App icon for iOS and Android, generated from assets/logo/app_logo.jpeg.
+# Regenerate after changing the logo: `dart run flutter_launcher_icons`.
+flutter_launcher_icons:
+  image_path: "assets/logo/app_icon.png"
+  android: "ic_launcher"
+  min_sdk_android: 21
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "assets/logo/app_icon_foreground.png"
+  adaptive_icon_monochrome: "assets/logo/app_icon_monochrome.png"
+  ios: true
+  remove_alpha_ios: true
+  background_color_ios: "#FFFFFF"

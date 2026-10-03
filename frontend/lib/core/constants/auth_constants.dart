@@ -24,13 +24,10 @@ class AuthConstants {
   static const String genderFemale = 'female';
   static const String genderMale = 'male';
 
-  /// **Signup asks for gender, not for a role.** Nobody picks "service
-  /// provider" out of a dropdown: a woman signing up is a creator and a man
-  /// signing up is a member, and the role the backend needs is derived from
-  /// that single answer. The mapping lives here rather than in the view so the
-  /// screen and anything else that has to reason about it cannot drift.
-  static String roleForGender(String gender) =>
-      gender == genderFemale ? roleServiceProvider : roleUser;
+  /// **This is the member app.** Signup asks for gender, but either answer
+  /// makes a member (`user`) who browses hosts. Hosts (`service_provider`)
+  /// sign up on the separate M FRND HOST app, so nothing here creates one.
+  static String roleForGender(String gender) => roleUser;
 
   /// Dial code assumed when the user types a bare national number. The
   /// backend makes the same assumption.

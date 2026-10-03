@@ -20,8 +20,10 @@ import 'widgets/onboarding_progress.dart' show onboardingStepCountForRole;
 /// a bypass number — never sees this screen. Name and gender are the only two
 /// things an account actually needs to exist; everything after this creates
 /// the account and continues into the rest of the onboarding wizard (date of
-/// birth, photo, and for a creator, pricing + availability) before either
-/// role reaches the home shell.
+/// birth, photo) before the home shell.
+///
+/// This is the member app: whichever gender is picked, the account is a
+/// member (`user`). Hosts sign up on the separate M FRND HOST app.
 class CompleteProfileView extends StatefulWidget {
   const CompleteProfileView({super.key});
 
@@ -35,9 +37,8 @@ class _CompleteProfileViewState extends State<CompleteProfileView> {
   final _email = TextEditingController();
   final OtpController _otp = Get.find<OtpController>();
 
-  /// The only thing the screen asks beyond a name. The account's role is
-  /// derived from it — see [AuthConstants.roleForGender] — so nobody has to
-  /// understand what a "service provider" is in order to sign up.
+  /// The only thing the screen asks beyond a name. Either answer makes a
+  /// member account — see [AuthConstants.roleForGender].
   String? _gender;
 
   @override
@@ -54,7 +55,7 @@ class _CompleteProfileViewState extends State<CompleteProfileView> {
     final gender = _gender;
     if (gender == null) {
       AppSnackbar.error(
-          context, 'Please choose whether you are a woman or a man');
+          context, 'Please choose whether you are male or female');
       return;
     }
 
@@ -92,9 +93,7 @@ class _CompleteProfileViewState extends State<CompleteProfileView> {
 
   @override
   Widget build(BuildContext context) {
-    final total = onboardingStepCountForRole(
-      _gender == AuthConstants.genderFemale ? AuthConstants.roleServiceProvider : AuthConstants.roleUser,
-    );
+    final total = onboardingStepCountForRole(AuthConstants.roleUser);
     return AuthScaffold(
       title: 'Create your profile',
       subtitle: _otp.phone.isEmpty ? null : 'Verified ${_otp.phone}',
@@ -138,35 +137,24 @@ class _CompleteProfileViewState extends State<CompleteProfileView> {
                       children: [
                         Expanded(
                           child: _GenderTile(
-                            label: 'Woman',
-                            caption: 'Take calls & earn',
-                            icon: Icons.woman_rounded,
-                            selected: _gender == AuthConstants.genderFemale,
-                            onTap: () => setState(
-                                () => _gender = AuthConstants.genderFemale),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _GenderTile(
-                            label: 'Man',
-                            caption: 'Browse & connect',
+                            label: 'Male',
                             icon: Icons.man_rounded,
                             selected: _gender == AuthConstants.genderMale,
                             onTap: () => setState(
                                 () => _gender = AuthConstants.genderMale),
                           ),
                         ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _GenderTile(
+                            label: 'Female',
+                            icon: Icons.woman_rounded,
+                            selected: _gender == AuthConstants.genderFemale,
+                            onTap: () => setState(
+                                () => _gender = AuthConstants.genderFemale),
+                          ),
+                        ),
                       ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      _gender == AuthConstants.genderFemale
-                          ? 'You\'ll get a studio: set your own rates, choose '
-                              'audio or video, and keep what you earn.'
-                          : 'You can\'t change this later without a new '
-                              'account, so pick carefully.',
-                      style: AppTextStyles.caption,
                     ),
                     const SizedBox(height: 18),
                     // Optional profile data only — it is not a credential and
@@ -188,21 +176,16 @@ class _CompleteProfileViewState extends State<CompleteProfileView> {
   }
 }
 
-/// One of the two choices on the signup sheet. It is a pair of tiles rather
-/// than a dropdown because this single answer decides which half of the
-/// product the account lands in, and that deserves to be visible rather than
-/// collapsed behind a chevron.
+/// One of the two choices on the signup sheet.
 class _GenderTile extends StatelessWidget {
   const _GenderTile({
     required this.label,
-    required this.caption,
     required this.icon,
     required this.selected,
     required this.onTap,
   });
 
   final String label;
-  final String caption;
   final IconData icon;
   final bool selected;
   final VoidCallback onTap;
@@ -236,12 +219,6 @@ class _GenderTile extends StatelessWidget {
                 fontWeight: FontWeight.w800,
                 color: selected ? AppColors.rose : AppColors.textPrimary,
               ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              caption,
-              textAlign: TextAlign.center,
-              style: AppTextStyles.caption,
             ),
           ],
         ),

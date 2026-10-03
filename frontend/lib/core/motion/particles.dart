@@ -62,8 +62,12 @@ class _DriftingParticlesState extends State<DriftingParticles> with SingleTicker
     final dt = (elapsed - _last).inMicroseconds / 1e6;
     _last = elapsed;
     _time.value = elapsed.inMicroseconds / 1e6;
-    final box = context.size;
-    if (box == null || box.height == 0) return;
+    // The first tick can land on the warm-up frame, before this widget has
+    // been laid out — `context.size` asserts then, so skip until it has.
+    final render = context.findRenderObject();
+    if (render is! RenderBox || !render.hasSize) return;
+    final box = render.size;
+    if (box.height == 0) return;
     for (final p in _particles) {
       p.y -= widget.speed * p.drift * dt / box.height;
       if (p.y < -0.02) {

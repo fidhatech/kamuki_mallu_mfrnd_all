@@ -151,16 +151,8 @@ class _DiscoveryViewState extends State<DiscoveryView>
         child: card,
       );
     }
-    return Padding(padding: const EdgeInsets.only(bottom: 14), child: card);
+    return card;
   }
-
-  /// One column of the grid: every other creator, starting at [first].
-  Widget _column(int first) => SliverList(
-        delegate: SliverChildBuilderDelegate(
-          (_, j) => _card(first + j * 2),
-          childCount: (_controller.creators.length - first + 1) ~/ 2,
-        ),
-      );
 
   @override
   Widget build(BuildContext context) {
@@ -223,21 +215,21 @@ class _DiscoveryViewState extends State<DiscoveryView>
                   ),
                 );
               }
-              // Two independent columns, the right one set lower: the offset
-              // gives the grid an editorial rhythm a flat grid doesn't have,
-              // and every card shares one aspect ratio so they never drift.
-              _controller.creators.length; // subscribe the Obx to the list
+              // A plain two-column grid: every card shares one aspect ratio,
+              // so each row's pair lines up top and bottom.
               return SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                sliver: SliverCrossAxisGroup(
-                  slivers: [
-                    _column(0),
-                    const SliverConstrainedCrossAxis(maxExtent: 14, sliver: SliverToBoxAdapter()),
-                    SliverPadding(
-                      padding: const EdgeInsets.only(top: 44),
-                      sliver: _column(1),
-                    ),
-                  ],
+                sliver: SliverGrid(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 14,
+                    crossAxisSpacing: 14,
+                    childAspectRatio: CreatorCard.aspectRatio,
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    (_, i) => _card(i),
+                    childCount: _controller.creators.length,
+                  ),
                 ),
               );
             }),
@@ -684,7 +676,7 @@ class _SkeletonGridState extends State<_SkeletonGrid> with SingleTickerProviderS
             children: [
               Expanded(child: Column(children: [_tile(), _tile()])),
               const SizedBox(width: 14),
-              Expanded(child: Padding(padding: const EdgeInsets.only(top: 44), child: Column(children: [_tile(), _tile()]))),
+              Expanded(child: Column(children: [_tile(), _tile()])),
             ],
           ),
         ),
