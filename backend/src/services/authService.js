@@ -187,16 +187,28 @@ const parseDateOfBirth = (value) => {
   return dob;
 };
 
+const NAME_MAX = 50;
+
+/** A display name: trimmed, inner whitespace collapsed, 1–50 characters. */
+const parseName = (value) => {
+  if (typeof value !== "string") throw new AppError(400, "name must be text");
+  const name = value.trim().replace(/\s+/g, " ");
+  if (!name) throw new AppError(400, "name is required");
+  if (name.length > NAME_MAX) throw new AppError(400, `name must be at most ${NAME_MAX} characters`);
+  return name;
+};
+
 /**
- * Account-level profile fields any phone-role account can set on itself: the avatar (see
+ * Account-level profile fields any phone-role account can set on itself: the name, the avatar (see
  * `chatService`/`callHistoryService`'s peer photo resolution for why this exists separately
  * from `ServiceProviderProfile.profilePhotoId`) and, for a plain `user`, date of birth — a
  * `service_provider` keeps setting theirs via `PATCH /api/provider/me` instead, so this
  * never writes `dateOfBirth` for that role.
  */
-export const updateOwnProfile = async (userId, { profilePhotoId, dateOfBirth } = {}) => {
+export const updateOwnProfile = async (userId, { name, profilePhotoId, dateOfBirth } = {}) => {
   const update = {};
 
+  if (name !== undefined) update.name = parseName(name);
   if (profilePhotoId !== undefined) {
     requireObjectId(profilePhotoId, "profilePhotoId");
     await requireUsableMedia(profilePhotoId, userId, "profile_photo");
@@ -206,7 +218,7 @@ export const updateOwnProfile = async (userId, { profilePhotoId, dateOfBirth } =
     update.dateOfBirth = parseDateOfBirth(dateOfBirth);
   }
   if (Object.keys(update).length === 0) {
-    throw new AppError(400, "profilePhotoId or dateOfBirth is required");
+    throw new AppError(400, "name, profilePhotoId or dateOfBirth is required");
   }
 
   const updated = await User.findByIdAndUpdate(userId, update, { returnDocument: "after" });

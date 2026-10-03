@@ -443,6 +443,7 @@ export interface WithdrawalRequest {
 
 export type PushType =
   | "call"
+  | "call_voip"
   | "call_ended"
   | "chat_message"
   | "new_subscriber"

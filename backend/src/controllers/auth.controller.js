@@ -76,6 +76,8 @@ export const me = async (req, res) => {
 };
 
 export const patchMe = async (req, res) => {
-  const { profilePhotoId, dateOfBirth } = req.body;
-  res.status(200).json({ user: await updateOwnProfile(req.user.id, { profilePhotoId, dateOfBirth }) });
+  const { name, profilePhotoId, dateOfBirth } = req.body ?? {};
+  res.status(200).json({
+    user: await updateOwnProfile(req.user.id, { name, profilePhotoId, dateOfBirth }),
+  });
 };

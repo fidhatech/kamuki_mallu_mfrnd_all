@@ -41,6 +41,7 @@ import type {
 /** What each push is, in the words an operator would use — never the wire name. */
 const TYPE_LABELS: Record<PushType, string> = {
   call: "Incoming call",
+  call_voip: "Incoming call (iPhone)",
   call_ended: "Call ring cleared",
   chat_message: "Chat message",
   new_subscriber: "New subscriber",

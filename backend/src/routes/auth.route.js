@@ -281,8 +281,11 @@ router.get("/me", requireAuth, me);
  * @swagger
  * /api/auth/me:
  *   patch:
- *     summary: Set the account-level profile photo and/or date of birth
+ *     summary: Set the account's name, profile photo and/or date of birth
  *     description: >
+ *       Any field may be sent alone. `name` (1–50 characters, trimmed) is the account name a
+ *       `user` is shown by in chats and call history; a `service_provider`'s public name is
+ *       `displayName` on `PATCH /api/provider/me`.
  *       For a `user` account, who has no `ServiceProviderProfile` to carry these on — this
  *       is their only avatar and their only place to record a birth date, and both are part
  *       of what `profileComplete` (returned on this account everywhere it appears) checks
@@ -300,6 +303,7 @@ router.get("/me", requireAuth, me);
  *           schema:
  *             type: object
  *             properties:
+ *               name: { type: string, minLength: 1, maxLength: 50 }
  *               profilePhotoId: { type: string }
  *               dateOfBirth: { type: string, format: date }
  *     responses:
@@ -307,7 +311,7 @@ router.get("/me", requireAuth, me);
  *         description: The updated account.
  *       400:
  *         description: >
- *           Neither field given, an invalid date, under the minimum age, wrong media kind,
+ *           No field given, an empty or over-long name, an invalid date, under the minimum age, wrong media kind,
  *           or an unconfirmed upload.
  *       401:
  *         description: Missing, invalid, or non-session token.

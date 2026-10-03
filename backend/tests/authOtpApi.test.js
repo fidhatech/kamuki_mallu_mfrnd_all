@@ -200,6 +200,21 @@ describe("PATCH /api/auth/me", () => {
     expect(res.body.user.profilePhotoId).toBe(media._id.toString());
   });
 
+  it("renames the account, trimmed, and refuses an empty or over-long name", async () => {
+    const user = await provisionUser({ phone: PHONE, name: "A", role: "user" });
+    const token = signToken({ id: user._id, role: "user" });
+    const patch = (body) =>
+      request(app).patch("/api/auth/me").set("Authorization", `Bearer ${token}`).send(body);
+
+    const res = await patch({ name: "  Arjun   Nair " });
+    expect(res.status).toBe(200);
+    expect(res.body.user.name).toBe("Arjun Nair");
+
+    await patch({ name: "   " }).expect(400);
+    await patch({ name: "x".repeat(51) }).expect(400);
+    await patch({ name: 42 }).expect(400);
+  });
+
   it("400s without a profilePhotoId", async () => {
     const user = await provisionUser({ phone: PHONE, name: "A", role: "user" });
     const token = signToken({ id: user._id, role: "user" });
