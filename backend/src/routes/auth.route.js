@@ -9,6 +9,7 @@ import {
   logout,
   me,
   patchMe,
+  deleteMe,
 } from "../controllers/auth.controller.js";
 import { requireAuth } from "../middlewares/auth.js";
 
@@ -319,5 +320,32 @@ router.get("/me", requireAuth, me);
  *         description: Caller does not own the referenced media.
  */
 router.patch("/me", requireAuth, patchMe);
+
+/**
+ * @swagger
+ * /api/auth/me:
+ *   delete:
+ *     summary: Permanently delete the caller's own account
+ *     description: >
+ *       Anonymises the account: phone, email, date of birth and photos are removed, a
+ *       creator's profile and posts are taken down, push devices and payout methods are
+ *       deleted, and live sockets are disconnected. The same phone number can sign up again
+ *       as a new account. Any remaining wallet balance is forfeited; ledger rows are kept
+ *       as financial records. Cannot be undone.
+ *     tags: [Auth]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       204:
+ *         description: Account deleted. Discard the token.
+ *       401:
+ *         description: Missing, invalid, or non-session token.
+ *       403:
+ *         description: Admin accounts cannot delete themselves.
+ *       404:
+ *         description: Account not found or already deleted.
+ *       409:
+ *         description: A withdrawal is pending/processing, or a call or chat is live.
+ */
+router.delete("/me", requireAuth, deleteMe);
 
 export default router;

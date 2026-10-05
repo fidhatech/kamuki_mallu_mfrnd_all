@@ -45,6 +45,9 @@ const userSchema = new mongoose.Schema(
     // (chat, call history) tries it first and only falls back to this field, which exists
     // to give a plain `user` account (no ServiceProviderProfile at all) a photo of its own.
     profilePhotoId: { type: mongoose.Schema.Types.ObjectId, ref: "Media", default: null },
+    // Set when the owner deletes their account (accountService). The row stays as an
+    // anonymised "Deleted user" tombstone so other people's history keeps its references.
+    deletedAt: { type: Date },
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );
