@@ -1,5 +1,5 @@
 name: fidha_dating_app
-description: "MalluFriend — meet, chat and call real people nearby."
+description: "M FRND HOST — chat, call and earn."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -99,8 +99,8 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # The Mallu Frnd emblem (same cut-outs as admin-console/public/brand): ink silhouettes for
-  # light surfaces, paper silhouettes for dark ones.
+  # The M FRND HOST emblem on transparent: mark-light as drawn, mark-dark with the
+  # black figure lifted to light grey so it survives a dark surface.
   assets:
     - assets/brand/
 
@@ -163,15 +163,16 @@ flutter:
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/custom-fonts/#from-packages
 
-# App icon for iOS and Android, generated from assets/logo/app_logo.jpeg.
+# App icon for iOS and Android: the M FRND HOST emblem cropped from
+# assets/logo/female_logo.jpeg (the words are unreadable at icon size).
 # Regenerate after changing the logo: `dart run flutter_launcher_icons`.
 flutter_launcher_icons:
-  image_path: "assets/logo/app_icon.png"
+  image_path: "assets/logo/female_icon.png"
   android: "ic_launcher"
   min_sdk_android: 21
   adaptive_icon_background: "#FFFFFF"
-  adaptive_icon_foreground: "assets/logo/app_icon_foreground.png"
-  adaptive_icon_monochrome: "assets/logo/app_icon_monochrome.png"
+  adaptive_icon_foreground: "assets/logo/female_icon_foreground.png"
+  adaptive_icon_monochrome: "assets/logo/female_icon_monochrome.png"
   ios: true
   remove_alpha_ios: true
   background_color_ios: "#FFFFFF"

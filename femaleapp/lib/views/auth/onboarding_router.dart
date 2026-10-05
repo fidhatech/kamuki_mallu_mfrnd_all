@@ -23,14 +23,9 @@ class OnboardingRouter {
   static Future<Widget> resume(UserModel user) async {
     if (user.profileComplete) return const HomeShell();
 
-    if (user.role != AuthConstants.roleServiceProvider) {
-      if (user.dateOfBirth == null) {
-        return OnboardingDobView(role: user.role);
-      }
-      return OnboardingPhotoView(role: user.role);
-    }
-
-    // A creator's date of birth, photo and onboarded flag all live on
+    // Host app: every account here is a creator (a member session never
+    // gets this far — see OtpController.verify and AuthController.bootstrap),
+    // so the creator steps are the only ones. A creator's date of birth, photo and onboarded flag all live on
     // ServiceProviderProfile, not on the account — fetch it to find out
     // which of the remaining steps is first-missing.
     final console = Get.find<ProviderConsoleController>();

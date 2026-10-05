@@ -23,7 +23,7 @@ if (flutterVersionName == null) {
 }
 
 android {
-    namespace "com.example.fidha_dating_app"
+    namespace "com.mfrnd.host"
     compileSdk 36
     ndkVersion flutter.ndkVersion
 
@@ -44,7 +44,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId "com.example.fidha_dating_app"
+        applicationId "com.mfrnd.host"
         // You can update the following values to match your application needs.
         // For more information, see: https://docs.flutter.dev/deployment/android#reviewing-the-gradle-build-configuration.
         // Pinned rather than using flutter.minSdkVersion, which is 19 on

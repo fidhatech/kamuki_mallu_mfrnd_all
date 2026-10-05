@@ -129,4 +129,11 @@ class AuthRepository {
       user is Map<String, dynamic> ? user : json,
     );
   }
+
+  /// `DELETE /api/auth/me` — permanently deletes (anonymises) the signed-in
+  /// account. Throws [ApiException] with a `409` while a withdrawal or a live
+  /// call/chat is in progress; the message says which.
+  Future<void> deleteAccount() async {
+    await _api.delete(ApiConstants.me);
+  }
 }

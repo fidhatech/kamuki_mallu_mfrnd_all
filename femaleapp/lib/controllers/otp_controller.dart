@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:get/get.dart';
 
+import '../core/constants/app_variant.dart';
 import '../core/constants/auth_constants.dart';
 import '../core/media/upload_service.dart';
 import '../core/network/api_exception.dart';
@@ -152,7 +153,18 @@ class OtpController extends GetxController {
           _signupToken = result.signupToken;
           return OtpOutcome.needsProfile;
         }
-        await _auth.applySession(result.session!);
+        // This is the host app: refuse a member (`user`) account before the
+        // session is adopted, so no token is saved, no socket opens and no
+        // push token is registered for an account that belongs elsewhere.
+        final session = result.session!;
+        if (session.user.role != AppVariant.role) {
+          await reset();
+          throw const AuthFlowException(
+            AppVariant.wrongAppMessage,
+            action: AuthErrorAction.restart,
+          );
+        }
+        await _auth.applySession(session);
         _finish();
         return OtpOutcome.signedIn;
       } on ApiException catch (e) {
@@ -189,11 +201,11 @@ class OtpController extends GetxController {
 
   /// Step 3, reached only when the server said the number was new.
   ///
-  /// The screen asks for a **gender**, not a role. In this member app either
-  /// answer is a member (`user`); [AuthConstants.roleForGender] is the one
-  /// place that mapping lives. The role is what the signup endpoint takes; the
-  /// gender itself is written to the creator profile immediately afterwards,
-  /// because `/api/auth/signup/complete` has nowhere to put it.
+  /// This is the host app: the role is always [AppVariant.role]
+  /// (`service_provider`) and the gender always [AppVariant.gender]; the
+  /// screen asks for neither. The gender is written to the creator profile
+  /// immediately afterwards, because `/api/auth/signup/complete` has nowhere
+  /// to put it.
   ///
   /// Returns the account's role so the caller (the wizard) knows which steps
   /// come next — a plain `user` needs date of birth and a photo; a
@@ -202,7 +214,6 @@ class OtpController extends GetxController {
   /// and every step after this one is resumable from `profileComplete`.
   Future<String> completeSignup({
     required String name,
-    required String gender,
     String? email,
   }) async {
     final token = _signupToken;
@@ -213,7 +224,7 @@ class OtpController extends GetxController {
       );
     }
 
-    final role = AuthConstants.roleForGender(gender);
+    const role = AppVariant.role;
 
     return _run(() async {
       try {
@@ -234,12 +245,11 @@ class OtpController extends GetxController {
       // Best effort, and deliberately after the session is live: a gender
       // that failed to save is still a signed-in account, and gender itself
       // is editable from the console afterwards.
-      if (role == AuthConstants.roleServiceProvider) {
-        try {
-          await _provider.updateProfile(gender: gender);
-        } on ApiException catch (_) {
-          // Nothing to show — the editor is one tap from the console.
-        }
+      try {
+        await _provider.updateProfile(gender: AppVariant.gender);
+      } on ApiException catch (_) {
+        // Nothing to show — the account is live either way, and a failed
+        // gender write never blocks a host from reaching the app.
       }
 
       return role;

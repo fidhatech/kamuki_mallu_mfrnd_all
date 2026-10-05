@@ -1,4 +1,4 @@
-package com.example.fidha_dating_app
+package com.mfrnd.host
 
 import android.os.Bundle
 import android.view.WindowManager
