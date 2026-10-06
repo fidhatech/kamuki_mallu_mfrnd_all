@@ -99,8 +99,8 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # The Mallu Frnd emblem (same cut-outs as admin-console/public/brand): ink silhouettes for
-  # light surfaces, paper silhouettes for dark ones.
+  # The Mallu Frnd emblem (the pink and violet MF figures) cut from assets/logo/app_logo.jpeg
+  # on transparent. It has no black in it, so mark-light and mark-dark are the same image.
   assets:
     - assets/brand/
 
@@ -163,7 +163,8 @@ flutter:
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/custom-fonts/#from-packages
 
-# App icon for iOS and Android, generated from assets/logo/app_logo.jpeg.
+# App icon for iOS and Android: the emblem cropped from assets/logo/app_logo.jpeg
+# (the words are unreadable at icon size).
 # Regenerate after changing the logo: `dart run flutter_launcher_icons`.
 flutter_launcher_icons:
   image_path: "assets/logo/app_icon.png"
