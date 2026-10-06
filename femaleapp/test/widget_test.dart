@@ -26,7 +26,7 @@ void main() {
 
   testWidgets('App launches and shows the MalluFriend wordmark',
       (tester) async {
-    await tester.pumpWidget(const MalluFriendApp());
+    await tester.pumpWidget(const MFrndHostApp());
 
     // The wordmark is two-tone, so it is a Text.rich rather than plain data.
     expect(find.text('MalluFriend', findRichText: true), findsOneWidget);

@@ -18,11 +18,11 @@ Future<void> main() async {
   await PushService.instance.init();
   // Before the first frame, so the saved theme is the one that paints.
   await Get.put(ThemeController(), permanent: true).load();
-  runApp(const MalluFriendApp());
+  runApp(const MFrndHostApp());
 }
 
-class MalluFriendApp extends StatelessWidget {
-  const MalluFriendApp({super.key});
+class MFrndHostApp extends StatelessWidget {
+  const MFrndHostApp({super.key});
 
   @override
   Widget build(BuildContext context) {

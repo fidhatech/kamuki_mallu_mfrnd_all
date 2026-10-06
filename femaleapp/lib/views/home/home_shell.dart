@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../../controllers/auth_controller.dart';
-import '../../controllers/discovery_controller.dart';
 import '../../controllers/home_shell_controller.dart';
 import '../../controllers/my_content_controller.dart';
 import '../../controllers/provider_console_controller.dart';
@@ -24,12 +22,11 @@ import 'widgets/welcome_gift_sheet.dart';
 
 /// The authenticated container.
 ///
-/// One binary serves both sides of the product, and the tabs differ because
-/// the jobs do. A user browses, subscribes, chats and spends; a creator
-/// manages availability and rates, publishes, and watches what they earn. The
-/// split is on `role`, and it matters for more than layout: every
-/// `/api/provider/*` route answers `403` to a plain user, so those screens
-/// must never be constructed for one.
+/// This is the host app (M FRND HOST): every signed-in account is a creator
+/// (`service_provider`) — member sessions are refused at sign-in and on cold
+/// start — so the shell always shows the creator tabs: Studio, social,
+/// earnings and profile. The member tabs (discovery, feed, wallet) live in the
+/// separate MalluFriend app.
 ///
 /// The selected tab lives in [HomeShellController] rather than in this
 /// widget's state, so a screen nested inside a tab can move the user to
@@ -43,39 +40,29 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   late final HomeShellController _shell;
-  late final bool _isCreator;
 
   @override
   void initState() {
     super.initState();
-    final isCreator =
-        Get.find<AuthController>().user.value?.isServiceProvider ?? false;
-    _isCreator = isCreator;
-    _shell = Get.put(HomeShellController(isCreator: isCreator));
-
-    // Warm discovery for a user so the first tab is populated rather than
-    // spinning; presence is re-read on focus anyway.
-    if (!isCreator) Get.find<DiscoveryController>();
+    _shell = Get.put(HomeShellController(isCreator: true));
 
     // A creator's console is what tells the call layer the rate card, so it has
     // to exist before the first ring rather than when the Studio tab is first
     // painted — otherwise an incoming call shows no earnings until the first
     // billing tick a minute in.
-    if (isCreator) Get.find<ProviderConsoleController>();
+    Get.find<ProviderConsoleController>();
 
     // The Social tab is a tab body inside an IndexedStack, so it is built once
     // and never disposed while the session lasts — its controller belongs to
     // the shell for the same span. It is also what the composer writes into,
     // and the composer is pushed over the tab rather than owning anything.
-    if (isCreator) {
-      Get.put(
-        MyContentController(
-          content: Get.find<ContentRepository>(),
-          uploads: Get.find<UploadService>(),
-          console: Get.find<ProviderConsoleController>(),
-        ),
-      );
-    }
+    Get.put(
+      MyContentController(
+        content: Get.find<ContentRepository>(),
+        uploads: Get.find<UploadService>(),
+        console: Get.find<ProviderConsoleController>(),
+      ),
+    );
 
     // A notification tapped while signed out or before the shell existed
     // (including the one that cold-started the app) opens once we're up.
@@ -89,9 +76,9 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void dispose() {
     // Scoped to the session: signing in again rebuilds the shell, and a
-    // retained controller would carry the previous account's role.
+    // retained controller would carry the previous account's state.
     Get.delete<HomeShellController>();
-    if (_isCreator) Get.delete<MyContentController>();
+    Get.delete<MyContentController>();
     super.dispose();
   }
 

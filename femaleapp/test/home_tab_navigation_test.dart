@@ -119,10 +119,11 @@ void main() {
   });
 
   group('the empty inbox', () {
-    testWidgets('"Browse creators" switches to Discover instead of pushing '
-        'a route', (tester) async {
+    testWidgets('offers a host no "Browse creators" shortcut', (tester) async {
+      // Host app: hosts wait to be messaged, and there is no Discover tab to
+      // send them to.
       final api = _emptyInboxApi();
-      final shell = Get.put(HomeShellController(isCreator: false));
+      Get.put(HomeShellController(isCreator: true)).go(HomeTab.chat);
       Get.put(
         ChatInboxController(
           repository: ChatRepository(api),
@@ -130,65 +131,15 @@ void main() {
           socket: _SilentSocket(),
         ),
       );
-
-      // Start where the user was: the Chat tab.
-      shell.go(HomeTab.chat);
 
       await tester.pumpWidget(
         const MaterialApp(home: Scaffold(body: ChatInboxView())),
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Browse creators'), findsOneWidget);
-
-      await tester.tap(find.text('Browse creators'));
-      await tester.pumpAndSettle();
-
-      expect(shell.current, HomeTab.discover,
-          reason: 'the bottom bar should now be on Discover');
+      expect(find.text('No conversations yet'), findsOneWidget);
+      expect(find.text('Browse creators'), findsNothing);
       expect(tester.takeException(), isNull);
     });
-
-    testWidgets('leaves the navigation stack alone', (tester) async {
-      final api = _emptyInboxApi();
-      Get.put(HomeShellController(isCreator: false)).go(HomeTab.chat);
-      Get.put(
-        ChatInboxController(
-          repository: ChatRepository(api),
-          media: MediaRepository(api),
-          socket: _SilentSocket(),
-        ),
-      );
-
-      final navigator = GlobalKey<NavigatorState>();
-      var routes = 0;
-
-      await tester.pumpWidget(
-        MaterialApp(
-          navigatorKey: navigator,
-          navigatorObservers: [_CountingObserver(() => routes++)],
-          home: const Scaffold(body: ChatInboxView()),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final before = routes;
-
-      await tester.tap(find.text('Browse creators'));
-      await tester.pumpAndSettle();
-
-      // The old bug pushed a second, bottom-bar-less copy of Discovery on top
-      // of the shell. Nothing should be stacked now.
-      expect(routes, before);
-      expect(navigator.currentState!.canPop(), isFalse);
-    });
   });
-}
-
-class _CountingObserver extends NavigatorObserver {
-  _CountingObserver(this.onPush);
-  final VoidCallback onPush;
-
-  @override
-  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      onPush();
 }

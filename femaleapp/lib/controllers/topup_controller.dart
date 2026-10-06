@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:get/get.dart';
 
 import '../core/config/app_config.dart';
+import '../core/constants/app_branding.dart';
 import '../core/network/api_exception.dart';
 import '../core/payment/razorpay_checkout_service.dart';
 import '../data/models/topup_model.dart';
@@ -174,7 +175,7 @@ class TopupController extends GetxController {
       providerOrderId: providerOrderId,
       amountMinor: created.amountMinor,
       currency: created.currency,
-      name: 'Fidha',
+      name: AppBranding.appName,
       description: '${created.credits} coins',
     );
 

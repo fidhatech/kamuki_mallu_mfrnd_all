@@ -1,6 +1,6 @@
-// Signup asks for a gender, never for a role. Nobody picks "service provider"
-// out of a dropdown: a woman signing up is a creator, a man is a member, and
-// the role is derived from that one answer.
+// M FRND HOST signup asks neither a gender nor a role: every account made here
+// is a female host (`service_provider`). Members sign up on the MalluFriend
+// app, so no male option may ever appear on this screen.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -37,44 +37,21 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   }
 
-  testWidgets('it asks woman or man, not a role', (tester) async {
+  testWidgets('it asks no gender and no role', (tester) async {
     await pump(tester);
 
-    expect(find.text('I am'), findsOneWidget);
-    expect(find.text('Woman'), findsOneWidget);
-    expect(find.text('Man'), findsOneWidget);
-
-    // The old dropdown put the product's internal vocabulary in front of the
-    // person signing up.
+    expect(find.text('I am'), findsNothing);
+    expect(find.text('Male'), findsNothing);
+    expect(find.text('Female'), findsNothing);
+    expect(find.text('Woman'), findsNothing);
+    expect(find.text('Man'), findsNothing);
     expect(find.text('Service provider'), findsNothing);
     expect(find.text('Member'), findsNothing);
-    expect(find.text('I am a'), findsNothing);
   });
 
-  testWidgets('choosing Woman explains what a creator account is',
-      (tester) async {
+  testWidgets('it explains the studio a host gets', (tester) async {
     await pump(tester);
-
-    await tester.tap(find.text('Woman'));
-    await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.textContaining('studio'), findsOneWidget);
-  });
-
-  testWidgets(
-      'finishing without choosing asks for the answer rather than '
-      'guessing a side of the product', (tester) async {
-    await pump(tester);
-
-    await tester.enterText(find.byType(TextFormField).first, 'Rahul');
-    await tester.pump();
-    await tester.tap(find.text('Continue'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(
-      find.textContaining('choose whether you are a woman or a man'),
-      findsOneWidget,
-    );
   });
 }

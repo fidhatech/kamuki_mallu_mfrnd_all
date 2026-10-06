@@ -118,6 +118,15 @@ class AuthController extends GetxController {
     await _clearSession();
   }
 
+  /// Permanently deletes the signed-in account, then tears the session down
+  /// exactly like a sign-out. A failure (e.g. a `409` for a pending
+  /// withdrawal) is rethrown untouched and the session is left intact.
+  Future<void> deleteAccount() async {
+    await _repo.deleteAccount();
+    status.value = AuthStatus.unauthenticated;
+    await _clearSession();
+  }
+
   /// Installed on [ApiClient] once a session exists: any `401` from an
   /// authenticated endpoint means the token is dead, and with no refresh flow
   /// there is nothing to retry with.

@@ -12,7 +12,7 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
 
     <application
-        android:label="MalluFriend"
+        android:label="M FRND HOST"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

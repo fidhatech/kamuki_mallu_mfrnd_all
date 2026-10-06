@@ -31,6 +31,7 @@ const authAuditLogSchema = new mongoose.Schema(
         "admin_payout_policy_change",
         "admin_test_push",
         "admin_device_removed",
+        "account_deleted",
       ],
       required: true,
     },

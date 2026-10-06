@@ -5,7 +5,6 @@ import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../controllers/provider_console_controller.dart';
-import '../../core/constants/auth_constants.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/widgets/app_snackbar.dart';
@@ -39,7 +38,6 @@ class _EditProfileViewState extends State<EditProfileView> {
   final _displayName = TextEditingController();
   final _bio = TextEditingController();
 
-  String? _gender;
   DateTime? _dateOfBirth;
   List<String> _languages = const [];
   List<String> _categories = const [];
@@ -89,7 +87,6 @@ class _EditProfileViewState extends State<EditProfileView> {
     _original = profile;
     _displayName.text = profile.displayName;
     _bio.text = profile.bio ?? '';
-    _gender = profile.gender;
     _dateOfBirth = profile.dateOfBirth;
     _languages = List<String>.from(profile.languages);
     _categories = List<String>.from(profile.categories);
@@ -190,32 +187,6 @@ class _EditProfileViewState extends State<EditProfileView> {
                   hint: 'A line or two about you',
                   icon: Icons.notes_rounded,
                 ),
-              ),
-              const SizedBox(height: 18),
-              Text('Gender', style: AppTextStyles.label),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: _ChoiceTile(
-                      label: 'Woman',
-                      icon: Icons.woman_rounded,
-                      selected: _gender == AuthConstants.genderFemale,
-                      onTap: () => setState(
-                          () => _gender = AuthConstants.genderFemale),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _ChoiceTile(
-                      label: 'Man',
-                      icon: Icons.man_rounded,
-                      selected: _gender == AuthConstants.genderMale,
-                      onTap: () =>
-                          setState(() => _gender = AuthConstants.genderMale),
-                    ),
-                  ),
-                ],
               ),
               const SizedBox(height: 18),
               Text('Date of birth', style: AppTextStyles.label),
@@ -346,7 +317,6 @@ class _EditProfileViewState extends State<EditProfileView> {
 
     final changed = displayName != original.displayName ||
         bio != (original.bio ?? '') ||
-        (_gender != null && _gender != original.gender) ||
         !_sameDate(_dateOfBirth, original.dateOfBirth) ||
         !sameLanguages ||
         !sameCategories;
@@ -360,7 +330,6 @@ class _EditProfileViewState extends State<EditProfileView> {
     final error = await _console.saveProfile(
       displayName: displayName == original.displayName ? null : displayName,
       bio: bio == (original.bio ?? '') ? null : bio,
-      gender: _gender == original.gender ? null : _gender,
       dateOfBirth:
           _sameDate(_dateOfBirth, original.dateOfBirth) ? null : _dateOfBirth,
       languages: sameLanguages ? null : _languages,
@@ -596,53 +565,6 @@ class _DateField extends StatelessWidget {
               ),
               Icon(Icons.edit_calendar_outlined,
                   size: 18, color: AppColors.textSecondary),
-            ],
-          ),
-        ),
-      );
-}
-
-class _ChoiceTile extends StatelessWidget {
-  const _ChoiceTile({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          decoration: BoxDecoration(
-            color: selected ? AppColors.rose.withOpacity(0.1) : AppColors.field,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: selected ? AppColors.rose : Colors.transparent,
-              width: 1.6,
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon,
-                  size: 20,
-                  color:
-                      selected ? AppColors.rose : AppColors.textSecondary),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: AppTextStyles.body.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: selected ? AppColors.rose : AppColors.textPrimary,
-                ),
-              ),
             ],
           ),
         ),

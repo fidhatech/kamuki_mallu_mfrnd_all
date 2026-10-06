@@ -12,6 +12,7 @@ import {
   updateOwnProfile,
 } from "../services/authService.js";
 import { clientIp } from "../services/auditService.js";
+import { deleteOwnAccount } from "../services/accountService.js";
 import { normalizePhone } from "../utils/phone.js";
 import User from "../models/User.js";
 import { AppError } from "../utils/AppError.js";
@@ -69,7 +70,7 @@ export const logout = (req, res) => {
 
 export const me = async (req, res) => {
   const user = await User.findById(req.user.id);
-  if (!user) {
+  if (!user || user.deletedAt) {
     throw new AppError(404, "account not found");
   }
   res.status(200).json({ user: await sanitizeUser(user) });
@@ -80,4 +81,9 @@ export const patchMe = async (req, res) => {
   res.status(200).json({
     user: await updateOwnProfile(req.user.id, { name, profilePhotoId, dateOfBirth }),
   });
+};
+
+export const deleteMe = async (req, res) => {
+  await deleteOwnAccount(req.user.id, { ip: clientIp(req) });
+  res.status(204).end();
 };

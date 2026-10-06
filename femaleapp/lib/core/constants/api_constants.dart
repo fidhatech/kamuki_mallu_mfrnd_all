@@ -6,7 +6,7 @@
 class ApiConstants {
   ApiConstants._();
 
-  /// Root of the MalluFriend backend.
+  /// Root of the backend shared by MalluFriend and M FRND HOST.
   /// The AWS production stack (infra/aws), the same backend the admin console
   /// and CI/CD deploy to. The earlier Render host stopped answering.
   static const String baseUrl = 'https://13-207-173-124.sslip.io';

@@ -64,7 +64,7 @@ import flutter_callkit_incoming
     let args: [String: Any?] = [
       "id": p["id"] as? String ?? UUID().uuidString,
       "nameCaller": callerName,
-      "appName": "MalluFriend",
+      "appName": "M FRND HOST",
       "handle": isVideo ? "Video call" : "Audio call",
       "type": isVideo ? 1 : 0,
       "duration": expiresAt > 0 ? ringsForMs : 30000,

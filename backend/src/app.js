@@ -35,6 +35,9 @@ export const createApp = () => {
 
   // Admin panel: a single static page, no build step.
   app.use("/admin", express.static(path.join(__dirname, "..", "public", "admin")));
+  // Public legal pages the app stores link to (privacy policy URL, account deletion URL).
+  app.use("/privacy", express.static(path.join(__dirname, "..", "public", "privacy")));
+  app.use("/delete-account", express.static(path.join(__dirname, "..", "public", "delete-account")));
 
   app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 

@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('every screen in the app compiles and can be referenced', () {
-    expect(MalluFriendApp, isNotNull);
+    expect(MFrndHostApp, isNotNull);
     expect(AppBinding, isNotNull);
     expect(HomeShell, isNotNull);
     expect(ConsoleView, isNotNull);

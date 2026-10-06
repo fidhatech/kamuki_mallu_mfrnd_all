@@ -4,6 +4,8 @@ import 'package:flutter_callkit_incoming/entities/entities.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../constants/app_branding.dart';
+
 /// The native incoming-call screen (flutter_callkit_incoming): a full-screen
 /// call UI over the lock screen on Android, CallKit on iOS. It replaces the
 /// full-screen local notification an incoming call used to be.
@@ -60,7 +62,7 @@ class CallKitUi {
       await FlutterCallkitIncoming.showCallkitIncoming(CallKitParams(
         id: id,
         nameCaller: callerName,
-        appName: 'MalluFriend',
+        appName: AppBranding.appName,
         handle: isVideo ? 'Video call' : 'Audio call',
         type: isVideo ? 1 : 0,
         duration: ringsFor.inMilliseconds,
