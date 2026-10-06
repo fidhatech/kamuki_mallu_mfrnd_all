@@ -2,7 +2,7 @@
 
 | | Android | iOS |
 |---|---|---|
-| App ID | `com.fidha_dating_app` | `com.fidha.datingapp` (iOS IDs can't contain `_`) |
+| App ID | `mallu.frnd.com` | `com.fidha.datingapp` (iOS IDs can't contain `_`) |
 | App name | MalluFriend | MalluFriend |
 | Version | `version:` in `pubspec.yaml` (`1.0.0+1` = name 1.0.0, build 1) | same |
 
@@ -39,9 +39,9 @@ flutter build appbundle --release
 ### Before the first upload
 
 1. **Firebase (push is OFF until this is done).** `android/app/google-services.json` is
-   registered for `com.example.fidha_dating_app`, not `com.fidha_dating_app`, so the build
+   registered for `com.example.fidha_dating_app`, not `mallu.frnd.com`, so the build
    skips the Google Services plugin and incoming-call pushes don't work. In the Firebase
-   console: Project settings → Add app → Android → package `com.fidha_dating_app`, add the
+   console: Project settings → Add app → Android → package `mallu.frnd.com`, add the
    SHA-1 above, download `google-services.json` into `android/app/`, rebuild.
 2. **Play Console → Create app**, then under *App content*:
    - Privacy policy: `https://13-207-173-124.sslip.io/privacy/` (live once PR #2 is deployed;
