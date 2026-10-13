@@ -60,7 +60,7 @@ class CallKitUi {
       await FlutterCallkitIncoming.showCallkitIncoming(CallKitParams(
         id: id,
         nameCaller: callerName,
-        appName: 'MalluFriend',
+        appName: 'Mallu Frnd',
         handle: isVideo ? 'Video call' : 'Audio call',
         type: isVideo ? 1 : 0,
         duration: ringsFor.inMilliseconds,

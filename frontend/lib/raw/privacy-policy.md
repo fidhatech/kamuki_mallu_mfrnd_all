@@ -1,8 +1,8 @@
-# Privacy policy — what the MalluFriend app collects
+# Privacy policy — what the Mallu Frnd app collects
 
 Handoff for the backend team. The public page is `backend/public/privacy/index.html`, served at
 `/privacy` (live URL: `https://13-207-173-124.sslip.io/privacy/` once `feat/callkit-calls` is
-deployed). This file lists everything the **MalluFriend member app** (`frontend/`) asks for or
+deployed). This file lists everything the **Mallu Frnd member app** (`frontend/`) asks for or
 sends, so the page can be checked against it. Section 4 lists the edits the page needs.
 
 Sources: `android/app/src/main/AndroidManifest.xml`, `ios/Runner/Info.plist`, `pubspec.yaml`
@@ -32,9 +32,9 @@ accounts, advertising ID. The app has no analytics, crash-reporting or ads SDK.
 
 | Key | Text shown to the user |
 |---|---|
-| `NSCameraUsageDescription` | "MalluFriend uses your camera for video calls and to take photos for your posts and profile." |
-| `NSMicrophoneUsageDescription` | "MalluFriend uses your microphone for audio and video calls." |
-| `NSPhotoLibraryUsageDescription` | "MalluFriend needs access to your photos so you can add them to your posts and profile." |
+| `NSCameraUsageDescription` | "Mallu Frnd uses your camera for video calls and to take photos for your posts and profile." |
+| `NSMicrophoneUsageDescription` | "Mallu Frnd uses your microphone for audio and video calls." |
+| `NSPhotoLibraryUsageDescription` | "Mallu Frnd needs access to your photos so you can add them to your posts and profile." |
 
 The app also uses a PushKit **VoIP push token** (CallKit) to ring a closed iPhone for incoming calls.
 

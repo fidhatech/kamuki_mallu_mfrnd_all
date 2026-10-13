@@ -1,11 +1,11 @@
 {
-    "name": "MalluFriend",
-    "short_name": "MalluFriend",
+    "name": "Mallu Frnd",
+    "short_name": "Mallu Frnd",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#FF4E88",
     "theme_color": "#FF4E88",
-    "description": "MalluFriend — meet, chat and call real people nearby.",
+    "description": "Mallu Frnd — meet, chat and call real people nearby.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

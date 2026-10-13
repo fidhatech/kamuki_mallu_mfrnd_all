@@ -4,7 +4,7 @@ class AppBranding {
   AppBranding._();
 
   /// Wordmark as it appears in the UI.
-  static const String appName = 'MalluFriend';
+  static const String appName = 'Mallu Frnd';
 
   /// Split wordmark — rendered as two weights on the splash and auth header.
   static const String namePrefix = 'Mallu';

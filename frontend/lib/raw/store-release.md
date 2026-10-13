@@ -1,9 +1,9 @@
-# Releasing MalluFriend to Google Play and the App Store
+# Releasing Mallu Frnd to Google Play and the App Store
 
 | | Android | iOS |
 |---|---|---|
 | App ID | `mallu.frnd.com` | `com.fidha.datingapp` (iOS IDs can't contain `_`) |
-| App name | MalluFriend | MalluFriend |
+| App name | Mallu Frnd | Mallu Frnd |
 | Version | `version:` in `pubspec.yaml` (`1.0.0+1` = name 1.0.0, build 1) | same |
 
 **Bump the build number (`+N`) on every upload.** Both stores refuse a build number they have
@@ -80,7 +80,7 @@ flutter build appbundle --release
 2. Open `ios/Runner.xcworkspace` → Runner → Signing & Capabilities: Xcode registers the
    `com.fidha.datingapp` App ID. Check **Push Notifications** and **Background Modes → Voice over IP,
    Remote notifications** are listed.
-3. **App Store Connect → My Apps → +:** platform iOS, name MalluFriend, bundle ID
+3. **App Store Connect → My Apps → +:** platform iOS, name Mallu Frnd, bundle ID
    `com.fidha.datingapp`, primary language, SKU (e.g. `mallufrnd-ios`).
 4. **Firebase iOS app** (push on iPhone): add an iOS app with bundle ID `com.fidha.datingapp`,
    download `GoogleService-Info.plist` into `ios/Runner/` and add it to the Runner target in Xcode.

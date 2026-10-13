@@ -69,8 +69,8 @@ android {
         // keeps the desugaring check satisfied if minSdk is ever lowered.
         multiDexEnabled true
         targetSdkVersion flutter.targetSdkVersion
-        versionCode flutterVersionCode.toInteger()
-        versionName flutterVersionName
+        versionCode 3
+        versionName "1.0.1"
 
         // Screenshots and screen recording are blocked app-wide (MainActivity sets
         // FLAG_SECURE) so paid content can't be captured. Only an explicit
