@@ -89,8 +89,8 @@ describe("DELETE /api/auth/me", () => {
 });
 
 describe("legal pages", () => {
-  it("serves the privacy policy and account deletion pages", async () => {
-    for (const path of ["/privacy", "/delete-account"]) {
+  it("serves the privacy policy, account deletion and child safety pages", async () => {
+    for (const path of ["/privacy", "/delete-account", "/child-safety"]) {
       const res = await request(app).get(path).redirects(1).expect(200);
       expect(res.headers["content-type"]).toMatch(/html/);
     }

@@ -77,3 +77,4 @@ Both stores reject a listing that promises features the app doesn't have.
 - Email: mallufrndsupport@gmail.com
 - Privacy policy: https://13-207-173-124.sslip.io/privacy/
 - Account deletion: https://13-207-173-124.sslip.io/delete-account/
+- Child safety standards (CSAE): https://13-207-173-124.sslip.io/child-safety/
