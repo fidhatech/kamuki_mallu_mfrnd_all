@@ -219,14 +219,19 @@ export const serializeOrder = (order) => ({
   createdAt: order.createdAt,
 });
 
-// Shared by the webhook and the client-side verify endpoint: the idempotency guard is this
-// conditional status transition, not a lookup-then-write, so whichever of the two arrives
-// first wins and the other becomes a harmless no-op — the wallet is credited exactly once no
-// matter how many times either path fires or in what order they race.
+// An order still open to being paid. `failed` is included because one Razorpay order can take
+// several attempts: a declined first try sends `payment.failed`, and a successful retry on the
+// same order sends `payment.captured` after it — that later success must still credit.
+const SETTLEABLE = ["created", "failed"];
+
+// Shared by the webhook, the client-side verify endpoint and the sync endpoint: the idempotency
+// guard is this conditional status transition, not a lookup-then-write, so whichever arrives
+// first wins and the rest become harmless no-ops — the wallet is credited exactly once no
+// matter how many times each path fires or in what order they race.
 const claimAndCredit = async (order, providerPaymentId) => {
   const claimed = await PaymentOrder.findOneAndUpdate(
-    { _id: order._id, status: "created" },
-    { status: "paid", providerPaymentId, paidAt: new Date() },
+    { _id: order._id, status: { $in: SETTLEABLE } },
+    { status: "paid", providerPaymentId, paidAt: new Date(), $unset: { failureReason: "" } },
     { returnDocument: "after" }
   );
 
@@ -322,7 +327,7 @@ export const verifyOrder = async (userId, { orderId, paymentId, signature }) => 
   if (order.provider !== provider.name) {
     throw new AppError(409, "order was created under a different payment provider");
   }
-  if (order.status !== "created") {
+  if (!SETTLEABLE.includes(order.status)) {
     // Already settled (by the webhook, or a prior verify call) — not an error.
     return { credited: false, order: serializeOrder(order) };
   }
@@ -334,6 +339,33 @@ export const verifyOrder = async (userId, { orderId, paymentId, signature }) => 
     mode: order.mode,
   });
   if (!valid) throw new AppError(400, "invalid payment signature");
+
+  return claimAndCredit(order, paymentId);
+};
+
+/**
+ * Settles an order by asking the provider directly, with no checkout signature — for when the
+ * payment SDK reported a failure or cancel (common when a UPI app hands back to the app) yet
+ * the payment went through, and the webhook has not arrived. Same idempotent claim as the
+ * webhook and verify, so it is safe to call any number of times.
+ */
+export const syncOrder = async (userId, orderId) => {
+  if (!mongoose.isValidObjectId(orderId)) throw new AppError(404, "order not found");
+  const order = await PaymentOrder.findOne({ _id: orderId, userId });
+  if (!order) throw new AppError(404, "order not found");
+  if (!SETTLEABLE.includes(order.status)) return { credited: false, order: serializeOrder(order) };
+
+  const provider = getProvider(order.provider);
+  if (typeof provider?.fetchPaidPayment !== "function") {
+    return { credited: false, order: serializeOrder(order) };
+  }
+  const paymentId = await provider.fetchPaidPayment({
+    providerOrderId: order.providerOrderId,
+    amountMinor: order.amountMinor,
+    currency: order.currency,
+    mode: order.mode,
+  });
+  if (!paymentId) return { credited: false, order: serializeOrder(order) };
 
   return claimAndCredit(order, paymentId);
 };

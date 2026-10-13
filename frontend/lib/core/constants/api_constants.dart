@@ -6,7 +6,7 @@
 class ApiConstants {
   ApiConstants._();
 
-  /// Root of the MalluFriend backend.
+  /// Root of the Mallu Frnd backend.
   /// The AWS production stack (infra/aws), the same backend the admin console
   /// and CI/CD deploy to. The earlier Render host stopped answering.
   static const String baseUrl = 'https://13-207-173-124.sslip.io';
@@ -33,6 +33,7 @@ class ApiConstants {
   static const String topupOrder = '/api/wallet/topup/order';
   static const String topupVerify = '/api/wallet/topup/verify';
   static const String topupOrders = '/api/wallet/topup/orders';
+  static String topupSync(String orderId) => '/api/wallet/topup/orders/$orderId/sync';
 
   // ── Calling ─────────────────────────────────────────────────────────
   // `/api/providers` still exists server-side but the app no longer uses it:

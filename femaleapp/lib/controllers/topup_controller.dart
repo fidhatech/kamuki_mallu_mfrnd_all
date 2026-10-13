@@ -43,12 +43,17 @@ class TopupController extends GetxController {
   TopupController({
     required WalletRepository repository,
     required WalletController wallet,
+    RazorpayCheckoutService? checkout,
+    Duration syncRetryDelay = AppConfig.topupSyncRetryDelay,
   })  : _repo = repository,
-        _wallet = wallet;
+        _wallet = wallet,
+        _checkout = checkout ?? RazorpayCheckoutService(),
+        _syncRetryDelay = syncRetryDelay;
 
   final WalletRepository _repo;
   final WalletController _wallet;
-  final RazorpayCheckoutService _checkout = RazorpayCheckoutService();
+  final RazorpayCheckoutService _checkout;
+  final Duration _syncRetryDelay;
 
   final RxList<TopupPackage> packages = <TopupPackage>[].obs;
   final RxBool loading = false.obs;
@@ -180,6 +185,10 @@ class TopupController extends GetxController {
     );
 
     if (!result.success) {
+      // Checkout's word is not final: paying in a UPI app and coming back often reports a
+      // failure or cancel for a payment Razorpay actually captured. Ask the backend, which
+      // asks Razorpay, before telling the user anything failed.
+      if (await _paidAfterAll(created)) return true;
       error.value = result.errorMessage ?? 'Payment was not completed.';
       return false;
     }
@@ -196,6 +205,29 @@ class TopupController extends GetxController {
     }
 
     return true;
+  }
+
+  /// Whether the backend finds [created] paid at Razorpay despite Checkout reporting a
+  /// failure. Shows the "confirming" screen while it looks, and gives a late capture a few
+  /// seconds to land.
+  Future<bool> _paidAfterAll(TopupOrder created) async {
+    stage.value = TopupStage.settling;
+    for (var attempt = 0; attempt < AppConfig.topupSyncAttempts; attempt++) {
+      if (attempt > 0) await Future<void>.delayed(_syncRetryDelay);
+      if (isClosed) return false;
+      if (await _syncPaid(created.id)) return true;
+    }
+    stage.value = TopupStage.paying;
+    return false;
+  }
+
+  /// One sync call; a network error just counts as "not paid yet".
+  Future<bool> _syncPaid(String orderId) async {
+    try {
+      return (await _repo.syncOrder(orderId)).status == 'paid';
+    } on ApiException {
+      return false;
+    }
   }
 
   /// Polls the wallet until the balance moves or the window closes. A few
@@ -215,6 +247,14 @@ class TopupController extends GetxController {
       }
       if (DateTime.now().isAfter(deadline)) {
         timer.cancel();
+        // The webhook may be missing entirely (not set up for live mode, say) — ask
+        // Razorpay directly before calling it slow.
+        final current = order.value;
+        if (current != null && !current.isDevProvider && await _syncPaid(current.id)) {
+          await _wallet.load();
+          stage.value = TopupStage.credited;
+          return;
+        }
         stage.value = TopupStage.slow;
       }
     });
@@ -222,6 +262,8 @@ class TopupController extends GetxController {
 
   /// Manual "check again" from the slow state.
   Future<void> recheck() async {
+    final current = order.value;
+    if (current != null && !current.isDevProvider) await _syncPaid(current.id);
     await _wallet.load();
     if (_wallet.balance.value > _balanceBeforeOrder) {
       stage.value = TopupStage.credited;

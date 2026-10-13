@@ -62,6 +62,12 @@ class AppConfig {
   static const Duration topupPollWindow = Duration(seconds: 12);
   static const Duration topupPollInterval = Duration(seconds: 2);
 
+  /// When Checkout reports a failure, the backend is asked this many times,
+  /// this far apart, whether the payment went through anyway — a UPI app
+  /// hand-off often reports failure for a payment that succeeded.
+  static const int topupSyncAttempts = 3;
+  static const Duration topupSyncRetryDelay = Duration(seconds: 2);
+
   /// Default page size for every cursor-paginated list.
   static const int pageSize = 20;
 }

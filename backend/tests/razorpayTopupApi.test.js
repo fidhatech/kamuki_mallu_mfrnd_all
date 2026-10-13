@@ -12,6 +12,7 @@ const createOrder = jest.fn(async ({ orderId }) => ({ providerOrderId: `rzp_orde
 const parseWebhook = jest.fn();
 const verifyPayment = jest.fn();
 const refundPayment = jest.fn();
+const fetchPaidPayment = jest.fn(async () => null);
 const getMode = jest.fn(async () => "test");
 const setMode = jest.fn(async (mode) => ({ mode, updatedAt: new Date() }));
 const isModeConfigured = jest.fn((mode) => mode === "test");
@@ -29,6 +30,7 @@ jest.unstable_mockModule("../src/services/topup/providers/razorpay.js", () => ({
   parseWebhook,
   verifyPayment,
   refundPayment,
+  fetchPaidPayment,
 }));
 
 const { createApp } = await import("../src/app.js");
@@ -63,6 +65,7 @@ beforeEach(async () => {
   isModeConfigured.mockImplementation((mode) => mode === "test");
   publicConfig.mockImplementation(async () => ({ mode: "test", keyId: "rzp_test_mockkey" }));
   isConfigured.mockImplementation(() => true);
+  fetchPaidPayment.mockImplementation(async () => null);
 
   user = await provisionUser({ phone: uniquePhone(), name: "U", role: "user" });
   userToken = signToken({ id: user._id, role: "user" });
@@ -117,6 +120,131 @@ describe("POST /api/wallet/topup/order (razorpay)", () => {
     expect(res.body.providerOrderId).toContain("rzp_order_");
     expect(createOrder).toHaveBeenCalledTimes(1);
     expect((await Wallet.findOne({ userId: user._id }))?.balance ?? 0).toBe(0);
+  });
+});
+
+describe("a failed attempt followed by a successful retry on the same order", () => {
+  it("still credits when payment.captured arrives after payment.failed", async () => {
+    const created = await createTopupOrder();
+    parseWebhook.mockResolvedValueOnce({
+      providerOrderId: created.body.providerOrderId,
+      providerPaymentId: "pay_declined",
+      status: "failed",
+      failureReason: "UPI declined",
+    });
+    await request(app).post(`${WALLET_BASE}/webhook`).send({});
+    expect((await PaymentOrder.findById(created.body.id)).status).toBe("failed");
+
+    parseWebhook.mockResolvedValueOnce({
+      providerOrderId: created.body.providerOrderId,
+      providerPaymentId: "pay_ok",
+      status: "paid",
+    });
+    const res = await request(app).post(`${WALLET_BASE}/webhook`).send({});
+
+    expect(res.body.credited).toBe(true);
+    const order = await PaymentOrder.findById(created.body.id);
+    expect(order.status).toBe("paid");
+    expect(order.providerPaymentId).toBe("pay_ok");
+    expect(order.failureReason).toBeUndefined();
+    expect((await Wallet.findOne({ userId: user._id })).balance).toBe(100);
+  });
+
+  it("lets verify credit an order an earlier attempt marked failed", async () => {
+    const created = await createTopupOrder();
+    await PaymentOrder.updateOne({ _id: created.body.id }, { status: "failed" });
+    verifyPayment.mockResolvedValueOnce(true);
+
+    const res = await asUser(request(app).post(`${WALLET_BASE}/verify`)).send({
+      orderId: created.body.id,
+      paymentId: "pay_ok",
+      signature: "sig_ok",
+    });
+
+    expect(res.body.credited).toBe(true);
+    expect((await Wallet.findOne({ userId: user._id })).balance).toBe(100);
+  });
+
+  it("a payment.failed after the order is paid does not un-pay it", async () => {
+    const created = await createTopupOrder();
+    verifyPayment.mockResolvedValueOnce(true);
+    await asUser(request(app).post(`${WALLET_BASE}/verify`)).send({
+      orderId: created.body.id,
+      paymentId: "pay_ok",
+      signature: "sig_ok",
+    });
+    parseWebhook.mockResolvedValueOnce({
+      providerOrderId: created.body.providerOrderId,
+      providerPaymentId: "pay_other",
+      status: "failed",
+    });
+    await request(app).post(`${WALLET_BASE}/webhook`).send({});
+
+    expect((await PaymentOrder.findById(created.body.id)).status).toBe("paid");
+  });
+});
+
+describe("POST /api/wallet/topup/orders/:id/sync — ask the provider directly", () => {
+  const sync = (id, token = userToken) =>
+    request(app).post(`${WALLET_BASE}/orders/${id}/sync`).set("Authorization", `Bearer ${token}`);
+
+  it("credits when the provider reports a paid payment, with the order's pinned mode", async () => {
+    const created = await createTopupOrder();
+    fetchPaidPayment.mockResolvedValueOnce("pay_upi");
+
+    const res = await sync(created.body.id);
+
+    expect(res.status).toBe(200);
+    expect(res.body.credited).toBe(true);
+    expect(res.body.order.status).toBe("paid");
+    expect(res.body.order.providerPaymentId).toBe("pay_upi");
+    expect((await Wallet.findOne({ userId: user._id })).balance).toBe(100);
+    expect(fetchPaidPayment).toHaveBeenCalledWith({
+      providerOrderId: created.body.providerOrderId,
+      amountMinor: created.body.amountMinor,
+      currency: "INR",
+      mode: "test",
+    });
+  });
+
+  it("credits nothing when the provider has no paid payment", async () => {
+    const created = await createTopupOrder();
+    const res = await sync(created.body.id);
+    expect(res.status).toBe(200);
+    expect(res.body.credited).toBe(false);
+    expect(res.body.order.status).toBe("created");
+    expect((await Wallet.findOne({ userId: user._id }))?.balance ?? 0).toBe(0);
+  });
+
+  it("credits exactly once however many times it is called", async () => {
+    const created = await createTopupOrder();
+    fetchPaidPayment.mockResolvedValue("pay_upi");
+    await Promise.all([sync(created.body.id), sync(created.body.id), sync(created.body.id)]);
+    expect((await Wallet.findOne({ userId: user._id })).balance).toBe(100);
+    expect(await WalletTransaction.countDocuments({ type: "topup" })).toBe(1);
+  });
+
+  it("does not ask the provider about an order already paid", async () => {
+    const created = await createTopupOrder();
+    fetchPaidPayment.mockResolvedValueOnce("pay_upi");
+    await sync(created.body.id);
+    const res = await sync(created.body.id);
+    expect(res.body.credited).toBe(false);
+    expect(fetchPaidPayment).toHaveBeenCalledTimes(1);
+  });
+
+  it("404s on someone else's order or a malformed id", async () => {
+    const created = await createTopupOrder();
+    const stranger = await provisionUser({ phone: uniquePhone(), name: "S", role: "user" });
+    const strangerToken = signToken({ id: stranger._id, role: "user" });
+    expect((await sync(created.body.id, strangerToken)).status).toBe(404);
+    expect((await sync("not-an-id")).status).toBe(404);
+    expect(fetchPaidPayment).not.toHaveBeenCalled();
+  });
+
+  it("401s without a token", async () => {
+    const created = await createTopupOrder();
+    expect((await request(app).post(`${WALLET_BASE}/orders/${created.body.id}/sync`)).status).toBe(401);
   });
 });
 

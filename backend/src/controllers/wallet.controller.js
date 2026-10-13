@@ -6,6 +6,7 @@ import {
   listOrders,
   getTopupConfig,
   verifyOrder,
+  syncOrder,
 } from "../services/topupService.js";
 
 export const getWallet = async (req, res) => {
@@ -27,6 +28,10 @@ export const postTopupOrder = async (req, res) => {
 
 export const postTopupVerify = async (req, res) => {
   res.status(200).json(await verifyOrder(req.user.id, req.body));
+};
+
+export const postTopupSync = async (req, res) => {
+  res.status(200).json(await syncOrder(req.user.id, req.params.id));
 };
 
 export const getTopupOrders = async (req, res) => {

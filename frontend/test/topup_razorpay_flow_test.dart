@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:fidha_dating_app/controllers/topup_controller.dart';
 import 'package:fidha_dating_app/controllers/wallet_controller.dart';
 import 'package:fidha_dating_app/core/network/api_client.dart';
+import 'package:fidha_dating_app/core/payment/razorpay_checkout_service.dart';
 import 'package:fidha_dating_app/data/models/topup_model.dart';
 import 'package:fidha_dating_app/data/repositories/wallet_repository.dart';
 
@@ -230,4 +231,101 @@ void main() {
       expect(controller.error.value, isNull);
     });
   });
+
+  group('TopupController — Checkout says failed, Razorpay says paid', () {
+    setUp(() => Get.testMode = true);
+    tearDown(Get.reset);
+
+    const starterPackageJson = {
+      'id': 'starter',
+      'credits': 100,
+      'amountMinor': 9900,
+      'currency': 'INR',
+    };
+
+    http.Response ok(Map<String, dynamic> body) => http.Response(jsonEncode(body), 200);
+
+    TopupController build({required String syncStatus, required List<String> paths}) {
+      var balance = 0;
+      final api = ApiClient(
+        httpClient: MockClient((request) async {
+          final path = request.url.path;
+          paths.add(path);
+          if (path.endsWith('/topup/packages')) {
+            return ok({'provider': 'razorpay', 'packages': [starterPackageJson]});
+          }
+          if (path.endsWith('/topup/order')) {
+            return ok({
+              ...starterPackageJson,
+              'id': 'order-1',
+              'packageId': 'starter',
+              'status': 'created',
+              'provider': 'razorpay',
+              'providerOrderId': 'rzp_order_1',
+            });
+          }
+          if (path.endsWith('/topup/config')) {
+            return ok({'provider': 'razorpay', 'mode': 'live', 'keyId': 'rzp_live_x'});
+          }
+          if (path.endsWith('/topup/orders/order-1/sync')) {
+            if (syncStatus == 'paid') balance = 100;
+            return ok({
+              'credited': syncStatus == 'paid',
+              'order': {'id': 'order-1', 'status': syncStatus, 'provider': 'razorpay'},
+            });
+          }
+          if (path == '/api/wallet') return ok({'balance': balance, 'transactions': []});
+          return ok(const {});
+        }),
+      );
+      final repo = WalletRepository(api);
+      final wallet = Get.put(WalletController(repo));
+      return Get.put(TopupController(
+        repository: repo,
+        wallet: wallet,
+        checkout: _FailingCheckout(),
+        syncRetryDelay: Duration.zero,
+      ));
+    }
+
+    test('credits instead of showing a failure when the backend finds the payment', () async {
+      final paths = <String>[];
+      final controller = build(syncStatus: 'paid', paths: paths);
+      await controller.loadPackages();
+
+      await controller.purchase(controller.packages.first);
+      await Future<void>.delayed(const Duration(milliseconds: 2500));
+
+      expect(paths, contains('/api/wallet/topup/orders/order-1/sync'));
+      expect(controller.error.value, isNull);
+      expect(controller.stage.value, TopupStage.credited);
+    });
+
+    test('shows the failure after a few checks when nothing was paid', () async {
+      final paths = <String>[];
+      final controller = build(syncStatus: 'created', paths: paths);
+      await controller.loadPackages();
+
+      await controller.purchase(controller.packages.first);
+
+      expect(paths.where((p) => p.endsWith('/sync')), hasLength(3));
+      expect(controller.stage.value, TopupStage.idle);
+      expect(controller.error.value, 'Payment failed');
+    });
+  });
+}
+
+class _FailingCheckout extends RazorpayCheckoutService {
+  @override
+  Future<RazorpayCheckoutResult> open({
+    required String keyId,
+    required String providerOrderId,
+    required int amountMinor,
+    required String currency,
+    required String name,
+    String? description,
+    String? contact,
+    String? email,
+  }) async =>
+      const RazorpayCheckoutResult.failure('Payment failed');
 }

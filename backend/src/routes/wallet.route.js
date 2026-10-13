@@ -6,6 +6,7 @@ import {
   getTopupConfigHandler,
   postTopupOrder,
   postTopupVerify,
+  postTopupSync,
   getTopupOrders,
   postTopupWebhook,
 } from "../controllers/wallet.controller.js";
@@ -188,6 +189,37 @@ router.post("/topup/order", postTopupOrder);
  *         description: The order was created under a different payment provider.
  */
 router.post("/topup/verify", postTopupVerify);
+
+/**
+ * @swagger
+ * /api/wallet/topup/orders/{id}/sync:
+ *   post:
+ *     summary: Settle an order by asking the payment provider directly
+ *     description: >
+ *       For when Checkout reported a failure or cancel but the payment may still have gone
+ *       through (a UPI app hand-off often reports that way) and the webhook has not arrived.
+ *       The backend looks the order up with Razorpay; a captured payment credits the wallet,
+ *       and an authorized one for the full amount is captured first. Idempotent against the
+ *       webhook and verify — whichever lands first credits, the rest are no-ops.
+ *     tags: [Wallet]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *         description: The internal order id from POST /topup/order's response.
+ *     responses:
+ *       200:
+ *         description: Whether this call credited the wallet, and the order's current state.
+ *       401:
+ *         description: Missing or invalid token.
+ *       404:
+ *         description: No such order for this user.
+ *       502:
+ *         description: The payment provider could not be reached.
+ */
+router.post("/topup/orders/:id/sync", postTopupSync);
 
 /**
  * @swagger

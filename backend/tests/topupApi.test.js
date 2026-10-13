@@ -145,14 +145,19 @@ describe("POST /api/wallet/topup/webhook", () => {
     expect((await Wallet.findOne({ userId: user._id })).balance).toBe(0);
   });
 
-  it("cannot credit an order that already failed", async () => {
+  // One provider order can take several attempts: a declined first try reports failed, and a
+  // successful retry on the same order reports paid afterwards. The money moved, so it credits.
+  it("credits a paid callback that follows a failed attempt, exactly once", async () => {
     const created = await order();
     await webhook({ providerOrderId: created.body.providerOrderId, status: "failed" });
 
     const res = await webhook({ providerOrderId: created.body.providerOrderId });
+    const again = await webhook({ providerOrderId: created.body.providerOrderId });
 
-    expect(res.body.credited).toBe(false);
-    expect((await Wallet.findOne({ userId: user._id })).balance).toBe(0);
+    expect(res.body.credited).toBe(true);
+    expect(res.body.order.status).toBe("paid");
+    expect(again.body.credited).toBe(false);
+    expect((await Wallet.findOne({ userId: user._id })).balance).toBe(created.body.credits);
   });
 
   it("404s an unknown order and 400s a malformed callback", async () => {

@@ -10,12 +10,14 @@ import { connectTestDb, clearTestDb, closeTestDb } from "./helpers/testDb.js";
 // a safe webhook.
 const ordersCreate = jest.fn();
 const paymentsRefund = jest.fn();
+const ordersFetchPayments = jest.fn();
+const paymentsCapture = jest.fn();
 let constructorCalls = [];
 class MockRazorpay {
   constructor(opts) {
     constructorCalls.push(opts);
-    this.orders = { create: ordersCreate };
-    this.payments = { refund: paymentsRefund };
+    this.orders = { create: ordersCreate, fetchPayments: ordersFetchPayments };
+    this.payments = { refund: paymentsRefund, capture: paymentsCapture };
   }
 }
 jest.unstable_mockModule("razorpay", () => ({ default: MockRazorpay }));
@@ -40,6 +42,8 @@ beforeEach(() => {
   ENV_KEYS.forEach((k) => delete process.env[k]);
   ordersCreate.mockReset();
   paymentsRefund.mockReset();
+  ordersFetchPayments.mockReset();
+  paymentsCapture.mockReset();
   constructorCalls = [];
 });
 
@@ -374,5 +378,63 @@ describe("parseWebhook — X-Razorpay-Signature verification", () => {
       headers: { "x-razorpay-signature": sign(rawBody) },
     });
     expect(result.status).toBe("ignored");
+  });
+});
+
+describe("fetchPaidPayment — asking Razorpay whether an order was paid", () => {
+  const lookup = (overrides = {}) =>
+    razorpay.fetchPaidPayment({
+      providerOrderId: "order_1",
+      amountMinor: 9900,
+      currency: "INR",
+      mode: "live",
+      ...overrides,
+    });
+
+  beforeEach(() => {
+    process.env.RAZORPAY_LIVE_KEY_ID = "rzp_live_x";
+    process.env.RAZORPAY_LIVE_KEY_SECRET = "live_secret";
+  });
+
+  it("returns the captured payment even after an earlier failed attempt, using the order's mode keys", async () => {
+    ordersFetchPayments.mockResolvedValueOnce({
+      items: [
+        { id: "pay_failed", status: "failed", amount: 9900 },
+        { id: "pay_ok", status: "captured", amount: 9900 },
+      ],
+    });
+    expect(await lookup()).toBe("pay_ok");
+    expect(ordersFetchPayments).toHaveBeenCalledWith("order_1");
+    expect(constructorCalls[0]).toEqual({ key_id: "rzp_live_x", key_secret: "live_secret" });
+    expect(paymentsCapture).not.toHaveBeenCalled();
+  });
+
+  it("captures an authorized payment of the full amount, then returns it", async () => {
+    ordersFetchPayments.mockResolvedValueOnce({ items: [{ id: "pay_auth", status: "authorized", amount: 9900 }] });
+    paymentsCapture.mockResolvedValueOnce({ id: "pay_auth", status: "captured" });
+    expect(await lookup()).toBe("pay_auth");
+    expect(paymentsCapture).toHaveBeenCalledWith("pay_auth", 9900, "INR");
+  });
+
+  it("does not capture an authorized payment for a different amount", async () => {
+    ordersFetchPayments.mockResolvedValueOnce({ items: [{ id: "pay_auth", status: "authorized", amount: 100 }] });
+    expect(await lookup()).toBeNull();
+    expect(paymentsCapture).not.toHaveBeenCalled();
+  });
+
+  it("returns null when a capture attempt fails", async () => {
+    ordersFetchPayments.mockResolvedValueOnce({ items: [{ id: "pay_auth", status: "authorized", amount: 9900 }] });
+    paymentsCapture.mockRejectedValueOnce(new Error("already captured"));
+    expect(await lookup()).toBeNull();
+  });
+
+  it("returns null when only failed attempts exist", async () => {
+    ordersFetchPayments.mockResolvedValueOnce({ items: [{ id: "pay_failed", status: "failed", amount: 9900 }] });
+    expect(await lookup()).toBeNull();
+  });
+
+  it("502s when Razorpay cannot be reached", async () => {
+    ordersFetchPayments.mockRejectedValueOnce(new Error("ECONNRESET"));
+    await expect(lookup()).rejects.toMatchObject({ status: 502 });
   });
 });

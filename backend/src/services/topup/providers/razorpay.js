@@ -185,6 +185,42 @@ export const verifyPayment = async ({ providerOrderId, providerPaymentId, signat
   return timingSafeEqualHex(signature, expected);
 };
 
+/**
+ * Asks Razorpay directly whether an order has been paid — the fallback for when Checkout
+ * told the app the payment failed (a UPI app hand-off often does) but the money moved anyway,
+ * and the webhook is late or missing. Returns the captured payment's id, or null.
+ *
+ * An `authorized` payment of the full amount is captured here rather than left to Razorpay's
+ * auto-refund: the customer has paid, and without auto-capture enabled on the account it would
+ * otherwise sit uncredited and be returned days later.
+ */
+export const fetchPaidPayment = async ({ providerOrderId, amountMinor, currency, mode }) => {
+  if (!providerOrderId) return null;
+  const { keyId, keySecret } = mode ? requireKeyPair(mode) : await activeKeyPair();
+  const client = clientFor(keyId, keySecret);
+
+  let payments;
+  try {
+    ({ items: payments = [] } = await client.orders.fetchPayments(providerOrderId));
+  } catch (err) {
+    appLogger.error(`Razorpay payment lookup failed for ${providerOrderId}: ${err.message}`, "TOPUP", err);
+    throw new AppError(502, "could not reach the payment provider — please try again");
+  }
+
+  const captured = payments.find((p) => p.status === "captured");
+  if (captured) return captured.id;
+
+  const authorized = payments.find((p) => p.status === "authorized" && p.amount === amountMinor);
+  if (!authorized) return null;
+  try {
+    await client.payments.capture(authorized.id, amountMinor, currency);
+    return authorized.id;
+  } catch (err) {
+    appLogger.error(`Razorpay capture failed for payment ${authorized.id}: ${err.message}`, "TOPUP", err);
+    return null;
+  }
+};
+
 // Same historical-mode requirement as verifyPayment: a live payment id does not exist in
 // Razorpay's test environment (and vice versa), so refunding must use the key pair the
 // payment actually ran under, not the currently active one.

@@ -74,6 +74,14 @@ class WalletRepository {
     });
   }
 
+  /// `POST /api/wallet/topup/orders/:id/sync` — asks the backend to look the order up with
+  /// Razorpay directly and credit it if the payment went through. For when Checkout reported
+  /// a failure (or the webhook is late) but the money may have moved. Idempotent.
+  Future<TopupOrder> syncOrder(String orderId) async {
+    final json = await _api.post(ApiConstants.topupSync(orderId));
+    return TopupOrder.fromJson(json);
+  }
+
   Future<Paginated<TopupOrder>> orders({String? cursor}) async {
     final json = await _api.get(
       ApiConstants.topupOrders,
