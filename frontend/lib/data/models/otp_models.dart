@@ -143,15 +143,18 @@ class AuthSession {
   final int welcomeBonus;
 }
 
-/// `POST /api/auth/otp/verify` answers with one of two shapes. Branch on
-/// [isNewUser]: an existing account hands back a [session], an unknown number
-/// hands back a short-lived [signupToken] to finish signing up with.
+/// `POST /api/auth/otp/verify` and `POST /api/auth/google` answer with one of
+/// two shapes. Branch on [isNewUser]: an existing account hands back a
+/// [session], an unknown number or Google account hands back a short-lived
+/// [signupToken] to finish signing up with.
 class OtpVerifyResult {
   const OtpVerifyResult._({
     required this.isNewUser,
     this.session,
     this.signupToken,
     this.phone,
+    this.name,
+    this.email,
   });
 
   final bool isNewUser;
@@ -163,6 +166,11 @@ class OtpVerifyResult {
   final String? signupToken;
   final String? phone;
 
+  /// Google sign-in only: the Google profile name and verified email, to
+  /// prefill the signup form.
+  final String? name;
+  final String? email;
+
   factory OtpVerifyResult.fromJson(Map<String, dynamic> json) {
     final isNewUser = json['isNewUser'] == true;
     if (isNewUser) {
@@ -170,6 +178,8 @@ class OtpVerifyResult {
         isNewUser: true,
         signupToken: (json['signupToken'] ?? '').toString(),
         phone: (json['phone'] ?? '').toString(),
+        name: json['name'] as String?,
+        email: json['email'] as String?,
       );
     }
     return OtpVerifyResult._(

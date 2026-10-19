@@ -42,6 +42,26 @@ class _CompleteProfileViewState extends State<CompleteProfileView> {
   String? _gender;
 
   @override
+  void initState() {
+    super.initState();
+    // A Google signup arrives with the Google profile name to start from.
+    _name.text = _otp.googleName ?? '';
+  }
+
+  /// A Google signup keeps its verified Google email (the backend ignores a
+  /// typed one), so the email field is hidden for it.
+  bool get _hasGoogleEmail => _otp.viaGoogle && _otp.googleEmail != null;
+
+  String? get _subtitle {
+    if (_otp.viaGoogle) {
+      return _otp.googleEmail == null
+          ? 'Signed in with Google'
+          : 'Signed in as ${_otp.googleEmail}';
+    }
+    return _otp.phone.isEmpty ? null : 'Verified ${_otp.phone}';
+  }
+
+  @override
   void dispose() {
     _name.dispose();
     _email.dispose();
@@ -55,7 +75,9 @@ class _CompleteProfileViewState extends State<CompleteProfileView> {
     final gender = _gender;
     if (gender == null) {
       AppSnackbar.error(
-          context, 'Please choose whether you are male or female');
+        context,
+        'Please choose whether you are male or female',
+      );
       return;
     }
 
@@ -96,7 +118,7 @@ class _CompleteProfileViewState extends State<CompleteProfileView> {
     final total = onboardingStepCountForRole(AuthConstants.roleUser);
     return AuthScaffold(
       title: 'Create your profile',
-      subtitle: _otp.phone.isEmpty ? null : 'Verified ${_otp.phone}',
+      subtitle: _subtitle,
       step: (1, total),
       footer: Column(
         mainAxisSize: MainAxisSize.min,
@@ -111,7 +133,12 @@ class _CompleteProfileViewState extends State<CompleteProfileView> {
           ),
           TextButton(
             onPressed: _startOver,
-            child: const Text('Use a different number', style: AppTextStyles.link),
+            child: Text(
+              _otp.viaGoogle
+                  ? 'Use a different account'
+                  : 'Use a different number',
+              style: AppTextStyles.link,
+            ),
           ),
         ],
       ),
@@ -121,54 +148,56 @@ class _CompleteProfileViewState extends State<CompleteProfileView> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-                    AppTextField(
-                      label: 'Full name',
-                      hint: 'Your name',
-                      icon: Icons.person_outline_rounded,
-                      controller: _name,
-                      keyboardType: TextInputType.name,
-                      textInputAction: TextInputAction.next,
-                      validator: Validators.name,
-                    ),
-                    const SizedBox(height: 18),
-                    Text('I am', style: AppTextStyles.label),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _GenderTile(
-                            label: 'Male',
-                            icon: Icons.man_rounded,
-                            selected: _gender == AuthConstants.genderMale,
-                            onTap: () => setState(
-                                () => _gender = AuthConstants.genderMale),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _GenderTile(
-                            label: 'Female',
-                            icon: Icons.woman_rounded,
-                            selected: _gender == AuthConstants.genderFemale,
-                            onTap: () => setState(
-                                () => _gender = AuthConstants.genderFemale),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 18),
-                    // Optional profile data only — it is not a credential and
-                    // cannot be used to sign in.
-                    AppTextField(
-                      label: 'Email (optional)',
-                      hint: 'you@example.com',
-                      icon: Icons.mail_outline_rounded,
-                      controller: _email,
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.done,
-                      validator: Validators.optionalEmail,
-                      onSubmitted: (_) => _submit(),
-                    ),
+            AppTextField(
+              label: 'Full name',
+              hint: 'Your name',
+              icon: Icons.person_outline_rounded,
+              controller: _name,
+              keyboardType: TextInputType.name,
+              textInputAction: TextInputAction.next,
+              validator: Validators.name,
+            ),
+            const SizedBox(height: 18),
+            Text('I am', style: AppTextStyles.label),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: _GenderTile(
+                    label: 'Male',
+                    icon: Icons.man_rounded,
+                    selected: _gender == AuthConstants.genderMale,
+                    onTap: () =>
+                        setState(() => _gender = AuthConstants.genderMale),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _GenderTile(
+                    label: 'Female',
+                    icon: Icons.woman_rounded,
+                    selected: _gender == AuthConstants.genderFemale,
+                    onTap: () =>
+                        setState(() => _gender = AuthConstants.genderFemale),
+                  ),
+                ),
+              ],
+            ),
+            if (!_hasGoogleEmail) ...[
+              const SizedBox(height: 18),
+              // Optional profile data only — it is not a credential and
+              // cannot be used to sign in.
+              AppTextField(
+                label: 'Email (optional)',
+                hint: 'you@example.com',
+                icon: Icons.mail_outline_rounded,
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.done,
+                validator: Validators.optionalEmail,
+                onSubmitted: (_) => _submit(),
+              ),
+            ],
           ],
         ),
       ),

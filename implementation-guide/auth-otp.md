@@ -82,6 +82,22 @@ Failures: `401` wrong code (the message tells the user how many attempts remain;
 
 `201 Created` → `{ token, user }`. A `Wallet` is provisioned, plus a `ServiceProviderProfile` if the role is `service_provider`. Returns `409` if the number got registered in the meantime.
 
+## Google sign-in (the other way in)
+
+```
+Google account picker → Firebase Auth signInWithCredential → Firebase ID token
+POST /api/auth/google        { idToken }               → session  OR  signupToken
+     ├── known Google account   → { isNewUser: false, token, user }     ← done
+     └── new Google account     → { isNewUser: true, signupToken, name, email }
+                                    └── POST /api/auth/signup/complete (same as phone)
+```
+
+- Send the **Firebase** ID token (`user.getIdToken()` after `signInWithCredential`), not the raw Google token. The backend verifies it with the same `FIREBASE_*` credentials push uses; without them this answers `503`.
+- Accounts are matched on the Google account id only, never on email — a phone account that listed the same address is a different account. A Google account has `phone: null`.
+- `name` and `email` on a new account are for prefilling the signup form. A Google signup keeps its verified Google email; any `email` sent to `/signup/complete` is ignored.
+- Errors: `400` no `idToken`, `401` invalid / expired / other-project / not-Google token, `503` not configured. `/signup/complete` answers `409` for an already registered Google account.
+- iOS: App Store guideline 4.8 requires Sign in with Apple beside Google sign-in, so the member app shows the Google button on Android only.
+
 ## The WhatsApp fallback
 
 The product requirement is a "didn't get it? send it on WhatsApp" button. Two things make that work correctly:

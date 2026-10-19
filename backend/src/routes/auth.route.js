@@ -4,6 +4,7 @@ import {
   requestOtp,
   resendOtp,
   verifyOtp,
+  googleSignIn,
   signupComplete,
   login,
   logout,
@@ -180,9 +181,56 @@ router.post("/otp/verify", verifyOtp);
 
 /**
  * @swagger
+ * /api/auth/google:
+ *   post:
+ *     summary: Sign in with Google
+ *     description: >
+ *       The app signs in with Google through Firebase Auth and sends the Firebase ID token.
+ *       Answers like /api/auth/otp/verify — a session for a known Google account, or a signup
+ *       token (finish with /api/auth/signup/complete) for a new one. Accounts are matched on
+ *       the Google account id, never on email. Needs the backend's FIREBASE_* credentials.
+ *     tags: [Auth]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [idToken]
+ *             properties:
+ *               idToken: { type: string, description: Firebase Auth ID token from a Google sign-in. }
+ *     responses:
+ *       200:
+ *         description: Verified — either a session or a signup token.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               oneOf:
+ *                 - type: object
+ *                   properties:
+ *                     isNewUser: { type: boolean, example: false }
+ *                     token: { type: string }
+ *                     user: { type: object }
+ *                 - type: object
+ *                   properties:
+ *                     isNewUser: { type: boolean, example: true }
+ *                     signupToken: { type: string }
+ *                     name: { type: string, nullable: true, description: Google profile name, for prefill. }
+ *                     email: { type: string, nullable: true, description: Verified Google email, for display. }
+ *       400:
+ *         description: idToken missing.
+ *       401:
+ *         description: The token is invalid, expired, from another Firebase project, or not a Google sign-in.
+ *       503:
+ *         description: Firebase credentials aren't configured on the backend.
+ */
+router.post("/google", googleSignIn);
+
+/**
+ * @swagger
  * /api/auth/signup/complete:
  *   post:
- *     summary: Finish registration for a phone number already verified by OTP
+ *     summary: Finish registration for a phone verified by OTP, or a Google account
  *     tags: [Auth]
  *     requestBody:
  *       required: true
@@ -192,10 +240,10 @@ router.post("/otp/verify", verifyOtp);
  *             type: object
  *             required: [signupToken, name, role]
  *             properties:
- *               signupToken: { type: string, description: From /api/auth/otp/verify. }
+ *               signupToken: { type: string, description: From /api/auth/otp/verify or /api/auth/google. }
  *               name: { type: string }
  *               role: { type: string, enum: [user, service_provider] }
- *               email: { type: string, format: email, description: Optional profile data, not a credential. }
+ *               email: { type: string, format: email, description: "Optional profile data, not a credential. Ignored for a Google signup, which keeps its verified Google email." }
  *     responses:
  *       201:
  *         description: Account created; returns a session token. Wallet (and provider profile) are provisioned.
@@ -204,7 +252,7 @@ router.post("/otp/verify", verifyOtp);
  *       401:
  *         description: Invalid or expired signup token.
  *       409:
- *         description: An account already exists for this number.
+ *         description: An account already exists for this number or Google account.
  */
 router.post("/signup/complete", signupComplete);
 

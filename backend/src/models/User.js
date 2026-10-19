@@ -1,11 +1,13 @@
 import mongoose from "mongoose";
 
 // Identity rules differ by role:
-//   user / service_provider → phone is the credential, email is optional profile data
+//   user / service_provider → phone is the credential, email is optional profile data — or,
+//                             for an account made with Google sign-in, googleId is the
+//                             credential and there is no phone at all
 //   admin                   → email + password, no phone (an admin login must not
 //                             depend on SMS being deliverable)
 const isPhoneRole = function () {
-  return this.role === "user" || this.role === "service_provider";
+  return (this.role === "user" || this.role === "service_provider") && !this.googleId;
 };
 const isAdminRole = function () {
   return this.role === "admin";
@@ -20,6 +22,9 @@ const userSchema = new mongoose.Schema(
       immutable: true,
     },
     phoneVerifiedAt: { type: Date },
+    // Google's stable account id (the ID token's `sub`), for an account made with Google
+    // sign-in. Never the email: a Google address can change hands, the `sub` can't.
+    googleId: { type: String, trim: true, immutable: true },
     email: {
       type: String,
       required: [isAdminRole, "email is required for admin accounts"],
@@ -63,6 +68,10 @@ userSchema.index(
 userSchema.index(
   { email: 1 },
   { unique: true, partialFilterExpression: { email: { $type: "string" } } }
+);
+userSchema.index(
+  { googleId: 1 },
+  { unique: true, partialFilterExpression: { googleId: { $type: "string" } } }
 );
 userSchema.index({ role: 1 });
 // admin's dashboard analytics signup time series (`User.aggregate([{ $match: { createdAt: {

@@ -3,7 +3,12 @@ import 'dart:io';
 
 import 'package:get/get.dart';
 
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+
 import '../core/analytics/meta_app_events_service.dart';
+import '../core/auth/google_auth_service.dart';
 import '../core/constants/auth_constants.dart';
 import '../core/media/upload_service.dart';
 import '../core/network/api_exception.dart';
@@ -22,7 +27,8 @@ import '../views/home/widgets/welcome_gift_sheet.dart';
 enum OtpOutcome { signedIn, needsProfile }
 
 /// Drives the one-entry-point sign-in: phone → code → (only for a number the
-/// server reports as new) name + role.
+/// server reports as new) name + role. Google sign-in is the other way in: it
+/// replaces the phone and code steps and joins the same signup step.
 ///
 /// Every method here throws [AuthFlowException] with copy that is safe to put
 /// in front of a user, and an [AuthErrorAction] saying where the flow should
@@ -64,6 +70,16 @@ class OtpController extends GetxController {
   /// Proves control of a phone number for 15 minutes and nothing more. It is
   /// not a session token and never touches disk.
   String? _signupToken;
+
+  /// Set while a signup that started from Google sign-in is in progress: the
+  /// Google profile name and verified email, for the signup form to show.
+  bool _viaGoogle = false;
+  String? _googleName;
+  String? _googleEmail;
+
+  bool get viaGoogle => _viaGoogle;
+  String? get googleName => _googleName;
+  String? get googleEmail => _googleEmail;
 
   Timer? _ticker;
 
@@ -162,6 +178,43 @@ class OtpController extends GetxController {
     });
   }
 
+  /// The Google way in. Returns `null` when the user closed the Google
+  /// account picker, so the caller can quietly stay on the sign-in screen.
+  Future<OtpOutcome?> signInWithGoogle() async {
+    return _run(() async {
+      final String? idToken;
+      try {
+        idToken = await GoogleAuthService.signIn();
+      } on GoogleSignInException catch (e) {
+        debugPrint('Google sign-in failed: ${e.code} ${e.description}');
+        throw const AuthFlowException(
+            'Google sign-in didn\'t work. Please try again.');
+      } on FirebaseAuthException catch (e) {
+        debugPrint('Firebase sign-in failed: ${e.code} ${e.message}');
+        throw const AuthFlowException(
+            'Google sign-in didn\'t work. Please try again.');
+      }
+      if (idToken == null) return null;
+
+      try {
+        final result = await _repo.googleSignIn(idToken: idToken);
+        if (result.isNewUser) {
+          await reset();
+          _signupToken = result.signupToken;
+          _viaGoogle = true;
+          _googleName = result.name;
+          _googleEmail = result.email;
+          return OtpOutcome.needsProfile;
+        }
+        await _auth.applySession(result.session!);
+        _finish();
+        return OtpOutcome.signedIn;
+      } on ApiException catch (e) {
+        throw AuthErrors.google(e);
+      }
+    });
+  }
+
   /// Re-delivers the **same** code, optionally on another channel. It does not
   /// issue a new one, so a late SMS and a WhatsApp message always agree.
   Future<void> resend({String? channel}) async {
@@ -207,6 +260,7 @@ class OtpController extends GetxController {
     String? email,
   }) async {
     final token = _signupToken;
+    final viaGoogle = _viaGoogle;
     if (token == null || token.isEmpty) {
       throw const AuthFlowException(
         'That took a little too long. Let\'s verify your number again.',
@@ -237,12 +291,12 @@ class OtpController extends GetxController {
             gender: gender,
           );
           await MetaAppEventsService.logCompletedRegistration(
-            method: 'phone',
+            method: viaGoogle ? 'google' : 'phone',
             role: role,
           );
         }());
       } on ApiException catch (e) {
-        throw AuthErrors.signup(e);
+        throw AuthErrors.signup(e, google: viaGoogle);
       }
 
       // Best effort, and deliberately after the session is live: a gender
@@ -301,6 +355,7 @@ class OtpController extends GetxController {
     _stopTicker();
     challenge.value = null;
     _signupToken = null;
+    _clearGoogle();
     resendIn.value = 0;
     await _challenges.clear();
   }
@@ -319,7 +374,14 @@ class OtpController extends GetxController {
     _stopTicker();
     challenge.value = null;
     _signupToken = null;
+    _clearGoogle();
     resendIn.value = 0;
+  }
+
+  void _clearGoogle() {
+    _viaGoogle = false;
+    _googleName = null;
+    _googleEmail = null;
   }
 
   /// The server's cooldown is authoritative; we only render it. Recomputing

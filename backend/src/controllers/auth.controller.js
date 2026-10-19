@@ -6,6 +6,7 @@ import {
 import { availableChannels, DEFAULT_CHANNEL } from "../services/otp/channels/index.js";
 import {
   resolveVerifiedPhone,
+  resolveGoogleSignIn,
   completeSignup,
   loginAdmin,
   sanitizeUser,
@@ -46,6 +47,11 @@ export const verifyOtp = async (req, res) => {
 
   const { phone, isBypass, bypass } = await verifyChallenge({ challengeId, code });
   const result = await resolveVerifiedPhone({ phone, isBypass, bypass, ip: clientIp(req) });
+  res.status(200).json(result);
+};
+
+export const googleSignIn = async (req, res) => {
+  const result = await resolveGoogleSignIn({ idToken: req.body?.idToken });
   res.status(200).json(result);
 };
 

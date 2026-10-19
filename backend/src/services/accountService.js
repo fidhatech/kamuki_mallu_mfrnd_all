@@ -21,8 +21,8 @@ export const DELETED_NAME = "Deleted user";
  * threads, subscriptions and the wallet ledger all reference it, and other people's history
  * must keep rendering. Everything that identifies the person is removed:
  *
- *   - phone, email, date of birth and photo come off the account. Freeing the phone means
- *     the same number can sign up again as a brand-new account.
+ *   - phone, Google id, email, date of birth and photo come off the account. Freeing the phone means
+ *     the same number (or Google account) can sign up again as a brand-new account.
  *   - a creator's public profile is scrubbed and suspended, so discovery, calls and chat
  *     refuse them through the same `verification.state` gate an admin suspension uses.
  *   - their posts and uploaded media are soft-deleted (hidden everywhere at once) and the
@@ -59,7 +59,7 @@ export const deleteOwnAccount = async (userId, { ip } = {}) => {
     { _id: user._id },
     {
       $set: { name: DELETED_NAME, deletedAt: now, profilePhotoId: null },
-      $unset: { phone: "", email: "", dateOfBirth: "", phoneVerifiedAt: "" },
+      $unset: { phone: "", googleId: "", email: "", dateOfBirth: "", phoneVerifiedAt: "" },
     }
   );
 

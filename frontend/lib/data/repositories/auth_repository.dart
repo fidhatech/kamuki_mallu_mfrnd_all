@@ -69,6 +69,16 @@ class AuthRepository {
     return OtpVerifyResult.fromJson(json);
   }
 
+  /// Exchanges a Firebase ID token from a Google sign-in for a session, or a
+  /// signup token when the Google account is new — same shape as [verifyCode].
+  Future<OtpVerifyResult> googleSignIn({required String idToken}) async {
+    final json = await _api.post(
+      ApiConstants.googleSignIn,
+      body: {'idToken': idToken},
+    );
+    return OtpVerifyResult.fromJson(json);
+  }
+
   /// Finishes signing up a number that verified as new. [signupToken] proves
   /// control of the phone number; it is passed in the body, never as a bearer
   /// token.

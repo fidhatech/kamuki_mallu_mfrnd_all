@@ -1,9 +1,11 @@
 import { initializeApp, cert, getApps } from "firebase-admin/app";
 import { getMessaging } from "firebase-admin/messaging";
+import { getAuth } from "firebase-admin/auth";
 import appLogger from "../../../utils/appLogger.js";
 
 // The ONLY module that imports the Firebase Admin SDK or reads its credentials — same
-// containment as otp/providers/msg91.js and storage/providers/s3.js. Tests mock this file (or
+// containment as otp/providers/msg91.js and storage/providers/s3.js. That is why Google sign-in's
+// ID-token check (verifyIdToken, below) lives here too, beside push. Tests mock this file (or
 // the SDK beneath it) at the module boundary; no test ever reaches FCM.
 
 export const name = "firebase";
@@ -36,14 +38,14 @@ export const projectId = () => process.env.FIREBASE_PROJECT_ID || null;
 let warnedUnconfigured = false;
 let messaging;
 
+const getApp = () =>
+  getApps().find((a) => a.name === "fidha-push") ??
+  initializeApp({ credential: cert(credentials()) }, "fidha-push");
+
 // Lazy, so importing this module never needs credentials — the app boots fine without Firebase
 // and push simply never leaves the server.
 const getClient = () => {
-  if (!messaging) {
-    const app = getApps().find((a) => a.name === "fidha-push") ??
-      initializeApp({ credential: cert(credentials()) }, "fidha-push");
-    messaging = getMessaging(app);
-  }
+  if (!messaging) messaging = getMessaging(getApp());
   return messaging;
 };
 
@@ -99,6 +101,12 @@ export const send = async ({ tokens, data, priority = "high", ttlMs, collapseKey
 
   return { skipped: false, successCount, failureCount, invalidTokens };
 };
+
+/**
+ * Verify a Firebase Auth ID token from the app (Google sign-in) and return its decoded claims.
+ * Throws on a forged, expired or other-project token; callers must check isConfigured() first.
+ */
+export const verifyIdToken = (idToken) => getAuth(getApp()).verifyIdToken(idToken);
 
 // Test-only: forget the lazily built client and the one-time warning.
 export const _reset = () => {

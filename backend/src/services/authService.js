@@ -10,6 +10,7 @@ import appLogger from "../utils/appLogger.js";
 import { audit } from "./auditService.js";
 import { requireUsableMedia } from "./storageService.js";
 import { requireObjectId } from "../utils/objectId.js";
+import * as firebase from "./push/providers/firebase.js";
 
 const SALT_ROUNDS = 10;
 const TOKEN_EXPIRY = "30d";
@@ -45,6 +46,14 @@ export const verifyToken = (token) => {
 export const signSignupToken = (phone) =>
   jwt.sign({ phone, purpose: "signup" }, getJwtSecret(), { expiresIn: SIGNUP_TOKEN_EXPIRY });
 
+// The same, for a verified Google account with no account yet. Carries the Google email so
+// signup can store it without trusting whatever the client sends.
+export const signGoogleSignupToken = ({ googleId, email }) =>
+  jwt.sign({ google: { id: googleId, email }, purpose: "signup" }, getJwtSecret(), {
+    expiresIn: SIGNUP_TOKEN_EXPIRY,
+  });
+
+/** Returns `{ phone }` for a phone signup or `{ google: { id, email } }` for a Google one. */
 export const verifySignupToken = (token) => {
   let payload;
   try {
@@ -52,7 +61,7 @@ export const verifySignupToken = (token) => {
   } catch {
     throw new AppError(401, "invalid or expired signup token");
   }
-  if (payload.purpose !== "signup" || !payload.phone) {
+  if (payload.purpose !== "signup" || !(payload.phone || payload.google?.id)) {
     throw new AppError(401, "invalid signup token");
   }
   return payload;
@@ -90,13 +99,14 @@ export const sanitizeUser = async (user) => {
  * Create an account plus the side collections its role requires. Single place that knows a
  * service_provider needs a profile and that everyone non-admin needs a wallet.
  */
-export const provisionUser = async ({ phone, name, role, email }) => {
+export const provisionUser = async ({ phone, googleId, name, role, email }) => {
   const user = await User.create({
     phone,
+    googleId,
     name,
     role,
     email: email ? email.toLowerCase() : undefined,
-    phoneVerifiedAt: new Date(),
+    phoneVerifiedAt: phone ? new Date() : undefined,
   });
 
   if (role === "service_provider") {
@@ -140,9 +150,56 @@ export const resolveVerifiedPhone = async ({ phone, isBypass, bypass, ip }) => {
   return { isNewUser: true, signupToken: signSignupToken(phone), phone };
 };
 
-/** Finish registration for a phone already proven by a verified OTP. */
+/**
+ * Google sign-in: the app signs in with Google through Firebase Auth and sends the Firebase ID
+ * token. Same answer shape as a verified OTP — a session for a known Google account, a signup
+ * token for a new one, which then finishes through the same `completeSignup`.
+ *
+ * Accounts are matched on the Google id only, never on email: `email` on a phone account is
+ * unverified profile data, so matching on it would hand that account to whoever owns the
+ * address on Google.
+ */
+export const resolveGoogleSignIn = async ({ idToken }) => {
+  if (typeof idToken !== "string" || !idToken) {
+    throw new AppError(400, "idToken is required");
+  }
+  if (!firebase.isConfigured()) {
+    throw new AppError(503, "Google sign-in is not available right now");
+  }
+
+  let decoded;
+  try {
+    decoded = await firebase.verifyIdToken(idToken);
+  } catch {
+    throw new AppError(401, "Google sign-in failed. Please try again.");
+  }
+  const googleId = decoded.firebase?.identities?.["google.com"]?.[0];
+  if (decoded.firebase?.sign_in_provider !== "google.com" || !googleId) {
+    throw new AppError(401, "not a Google sign-in");
+  }
+
+  const user = await User.findOne({ googleId });
+  if (user) {
+    return {
+      isNewUser: false,
+      token: signToken({ id: user._id, role: user.role }),
+      user: await sanitizeUser(user),
+    };
+  }
+
+  const email = decoded.email_verified && decoded.email ? decoded.email.toLowerCase() : null;
+  return {
+    isNewUser: true,
+    signupToken: signGoogleSignupToken({ googleId, email }),
+    // Prefill for the signup form; the client may change the name.
+    name: decoded.name ?? null,
+    email,
+  };
+};
+
+/** Finish registration for a phone proven by a verified OTP, or a verified Google account. */
 export const completeSignup = async ({ signupToken, name, role, email }) => {
-  const { phone } = verifySignupToken(signupToken);
+  const { phone, google } = verifySignupToken(signupToken);
 
   if (!["user", "service_provider"].includes(role)) {
     throw new AppError(400, "role must be 'user' or 'service_provider'");
@@ -151,13 +208,23 @@ export const completeSignup = async ({ signupToken, name, role, email }) => {
     throw new AppError(400, "name is required");
   }
 
-  const existing = await User.findOne({ phone });
+  const duplicate = phone
+    ? "an account already exists for this number"
+    : "an account already exists for this Google account";
+  const existing = await User.findOne(phone ? { phone } : { googleId: google.id });
   if (existing) {
-    throw new AppError(409, "an account already exists for this number");
+    throw new AppError(409, duplicate);
+  }
+
+  // A Google account keeps its verified Google email — unless another account already lists
+  // that address, in which case the new account simply goes without one (email is profile data
+  // here, never a credential).
+  if (google) {
+    email = google.email && !(await User.exists({ email: google.email })) ? google.email : undefined;
   }
 
   try {
-    const user = await provisionUser({ phone, name: name.trim(), role, email });
+    const user = await provisionUser({ phone, googleId: google?.id, name: name.trim(), role, email });
     return {
       token: signToken({ id: user._id, role: user.role }),
       user: await sanitizeUser(user),
@@ -168,7 +235,7 @@ export const completeSignup = async ({ signupToken, name, role, email }) => {
   } catch (err) {
     // Two concurrent completions race on the partial unique index; the loser gets a clean 409.
     if (err?.code === 11000) {
-      throw new AppError(409, "an account already exists for this number");
+      throw new AppError(409, duplicate);
     }
     throw err;
   }
