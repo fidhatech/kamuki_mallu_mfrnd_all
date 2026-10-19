@@ -1,6 +1,7 @@
 import 'package:get/get.dart';
 
 import '../core/analytics/meta_app_events_service.dart';
+import '../core/auth/apple_auth_service.dart';
 import '../core/network/api_client.dart';
 import '../core/network/api_exception.dart';
 import '../core/network/socket_service.dart';
@@ -122,10 +123,16 @@ class AuthController extends GetxController {
   /// Permanently deletes the signed-in account, then tears the session down
   /// exactly like a sign-out. A failure (e.g. a `409` for a pending
   /// withdrawal) is rethrown untouched and the session is left intact.
+  ///
+  /// An account made with Sign in with Apple also has its Apple tokens
+  /// revoked afterwards, as Apple requires — best effort, since the account is
+  /// already gone by then.
   Future<void> deleteAccount() async {
+    final viaApple = user.value?.signInMethod == 'apple';
     await _repo.deleteAccount();
     status.value = AuthStatus.unauthenticated;
     await _clearSession();
+    if (viaApple) await AppleAuthService.revoke();
   }
 
   /// Installed on [ApiClient] once a session exists: any `401` from an

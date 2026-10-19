@@ -78,6 +78,8 @@ dependencies:
   flutter_meta_appads_sdk: ^2.1.0+1
   firebase_auth: ^6.7.0
   google_sign_in: ^7.2.0
+  sign_in_with_apple: ^8.2.0
+  crypto: ^3.0.7
 
 dev_dependencies:
   flutter_test:

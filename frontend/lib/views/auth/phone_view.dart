@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 
 import '../../controllers/auth_controller.dart';
 import '../../controllers/otp_controller.dart';
+import '../../core/auth/apple_auth_service.dart';
 import '../../core/auth/google_auth_service.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/utils/auth_errors.dart';
@@ -15,6 +16,7 @@ import '../../core/widgets/gradient_button.dart';
 import 'complete_profile_view.dart';
 import 'onboarding_router.dart';
 import 'otp_view.dart';
+import 'widgets/apple_sign_in_button.dart';
 import 'widgets/auth_scaffold.dart';
 import 'widgets/google_sign_in_button.dart';
 
@@ -24,8 +26,9 @@ import 'widgets/google_sign_in_button.dart';
 /// answers identically for registered, unregistered and bypass numbers, so
 /// whether an account exists is only known after the code is verified — and
 /// that is what stops anyone enumerating the user base from an
-/// unauthenticated endpoint. "Continue with Google" (Android only) is the
-/// other way in and joins the same signup step for a new account.
+/// unauthenticated endpoint. "Continue with Apple" (iOS) and "Continue with
+/// Google" are the other ways in and join the same signup step for a new
+/// account.
 class PhoneView extends StatefulWidget {
   const PhoneView({super.key});
 
@@ -41,9 +44,9 @@ class _PhoneViewState extends State<PhoneView> {
   DialCode _dialCode = DialCode.india;
   String? _serverError;
 
-  /// Which button started the shared [OtpController.busy], so only that one
-  /// shows a spinner.
-  bool _googleBusy = false;
+  /// Which social button (`google` / `apple`) started the shared
+  /// [OtpController.busy], so only that one shows a spinner.
+  String? _socialBusy;
 
   @override
   void initState() {
@@ -91,14 +94,17 @@ class _PhoneViewState extends State<PhoneView> {
     }
   }
 
-  Future<void> _google() async {
+  Future<void> _social(
+    String which,
+    Future<OtpOutcome?> Function() signIn,
+  ) async {
     FocusScope.of(context).unfocus();
     setState(() {
       _serverError = null;
-      _googleBusy = true;
+      _socialBusy = which;
     });
     try {
-      final outcome = await _otp.signInWithGoogle();
+      final outcome = await signIn();
       if (!mounted || outcome == null) return;
       if (outcome == OtpOutcome.signedIn) {
         // Same as a returning phone account: resume whatever onboarding
@@ -114,7 +120,7 @@ class _PhoneViewState extends State<PhoneView> {
       if (!mounted) return;
       AppSnackbar.error(context, e.message);
     } finally {
-      if (mounted) setState(() => _googleBusy = false);
+      if (mounted) setState(() => _socialBusy = null);
     }
   }
 
@@ -136,11 +142,12 @@ class _PhoneViewState extends State<PhoneView> {
             () => GradientButton(
               label: 'Continue',
               trailingIcon: Icons.arrow_forward_rounded,
-              loading: _otp.busy.value && !_googleBusy,
+              loading: _otp.busy.value && _socialBusy == null,
               onPressed: _otp.busy.value ? null : _submit,
             ),
           ),
-          if (GoogleAuthService.isSupported) ...[
+          if (GoogleAuthService.isSupported ||
+              AppleAuthService.isSupported) ...[
             const SizedBox(height: 14),
             Row(
               children: [
@@ -152,13 +159,30 @@ class _PhoneViewState extends State<PhoneView> {
                 const Expanded(child: Divider()),
               ],
             ),
-            const SizedBox(height: 14),
-            Obx(
-              () => GoogleSignInButton(
-                loading: _otp.busy.value && _googleBusy,
-                onPressed: _otp.busy.value ? null : _google,
+            // Apple first on iOS: guideline 4.8 wants it at least as
+            // prominent as Google.
+            if (AppleAuthService.isSupported) ...[
+              const SizedBox(height: 14),
+              Obx(
+                () => AppleSignInButton(
+                  loading: _otp.busy.value && _socialBusy == 'apple',
+                  onPressed: _otp.busy.value
+                      ? null
+                      : () => _social('apple', _otp.signInWithApple),
+                ),
               ),
-            ),
+            ],
+            if (GoogleAuthService.isSupported) ...[
+              const SizedBox(height: 12),
+              Obx(
+                () => GoogleSignInButton(
+                  loading: _otp.busy.value && _socialBusy == 'google',
+                  onPressed: _otp.busy.value
+                      ? null
+                      : () => _social('google', _otp.signInWithGoogle),
+                ),
+              ),
+            ],
           ],
           const SizedBox(height: 12),
           Text(

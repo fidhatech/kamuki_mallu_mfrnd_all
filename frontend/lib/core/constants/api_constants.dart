@@ -24,6 +24,7 @@ class ApiConstants {
   static const String otpResend = '/api/auth/otp/resend';
   static const String otpChannels = '/api/auth/otp/channels';
   static const String googleSignIn = '/api/auth/google';
+  static const String appleSignIn = '/api/auth/apple';
   static const String signupComplete = '/api/auth/signup/complete';
   static const String me = '/api/auth/me';
 

@@ -13,20 +13,24 @@ import 'package:google_sign_in/google_sign_in.dart';
 /// signed out straight away, and the next sign-in shows the account picker
 /// again.
 ///
-/// Android only for now: on iPhone, App Store guideline 4.8 requires Sign in
-/// with Apple next to any Google sign-in, and that isn't built yet.
+/// Android and iOS. On iOS the client id comes from GoogleService-Info.plist
+/// (`CLIENT_ID`) and Google returns to the app through the `REVERSED_CLIENT_ID`
+/// URL scheme in Info.plist; App Store guideline 4.8 also needs Sign in with
+/// Apple beside it there — see [AppleAuthService].
 class GoogleAuthService {
   GoogleAuthService._();
 
-  static bool get isSupported => !kIsWeb && Platform.isAndroid;
+  static bool get isSupported =>
+      !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
   static Future<void>? _initialized;
 
   /// Returns the Firebase ID token, or `null` when the user closed the picker.
   /// Throws [GoogleSignInException] / [FirebaseAuthException] on real failures.
   static Future<String?> signIn() async {
-    // The Android plugin reads the web client id from `default_web_client_id`,
-    // which the google-services plugin generates from google-services.json.
+    // Android reads the web client id from `default_web_client_id`, which the
+    // google-services plugin generates from google-services.json; iOS reads
+    // CLIENT_ID from GoogleService-Info.plist.
     await (_initialized ??= GoogleSignIn.instance.initialize());
 
     final GoogleSignInAccount account;

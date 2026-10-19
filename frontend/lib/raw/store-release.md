@@ -2,7 +2,7 @@
 
 | | Android | iOS |
 |---|---|---|
-| App ID | `mallu.frnd.com` | `com.fidha.datingapp` (iOS IDs can't contain `_`) |
+| App ID | `mallu.frnd.com` | `mallu.frnd.com` (same as Android; registered in the Apple Developer account) |
 | App name | Mallu Frnd | Mallu Frnd |
 | Version | `version:` in `pubspec.yaml` (`1.0.0+1` = name 1.0.0, build 1) | same |
 
@@ -64,7 +64,8 @@ flutter build appbundle --release
 
 ### Set up in the project
 
-- Bundle ID `com.fidha.datingapp` (was `com.example.fidhaDatingApp`, which Apple rejects).
+- Bundle ID `mallu.frnd.com`, matching the identifier registered in the Apple Developer account
+  (was `mallu.frnd.com`, which isn't registered there, and before that `com.example.fidhaDatingApp`).
 - Team `458QM4YT95`, automatic signing.
 - `ITSAppUsesNonExemptEncryption = false` in `Info.plist`, so App Store Connect doesn't ask
   about export compliance on every build.
@@ -78,14 +79,14 @@ flutter build appbundle --release
    this Mac (`support@teamworkapac.com`) is rejected. If the team is different, change it in
    Runner → Signing & Capabilities.
 2. Open `ios/Runner.xcworkspace` → Runner → Signing & Capabilities: Xcode registers the
-   `com.fidha.datingapp` App ID. Check **Push Notifications** and **Background Modes → Voice over IP,
+   `mallu.frnd.com` App ID. Check **Push Notifications** and **Background Modes → Voice over IP,
    Remote notifications** are listed.
 3. **App Store Connect → My Apps → +:** platform iOS, name Mallu Frnd, bundle ID
-   `com.fidha.datingapp`, primary language, SKU (e.g. `mallufrnd-ios`).
-4. **Firebase iOS app** (push on iPhone): add an iOS app with bundle ID `com.fidha.datingapp`,
+   `mallu.frnd.com`, primary language, SKU (e.g. `mallufrnd-ios`).
+4. **Firebase iOS app** (push on iPhone): add an iOS app with bundle ID `mallu.frnd.com`,
    download `GoogleService-Info.plist` into `ios/Runner/` and add it to the Runner target in Xcode.
    Upload your APNs key (.p8) in Firebase → Cloud Messaging.
-5. **Backend VoIP push:** set `APNS_BUNDLE_ID=com.fidha.datingapp` in the production secrets
+5. **Backend VoIP push:** set `APNS_BUNDLE_ID=mallu.frnd.com` in the production secrets
    (plus `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` from the same .p8 key). The old value
    `com.example.fidhaDatingApp` will no longer reach the app.
 

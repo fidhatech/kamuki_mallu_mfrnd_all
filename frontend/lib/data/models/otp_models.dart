@@ -166,8 +166,8 @@ class OtpVerifyResult {
   final String? signupToken;
   final String? phone;
 
-  /// Google sign-in only: the Google profile name and verified email, to
-  /// prefill the signup form.
+  /// Google / Apple sign-in only: the profile name (always null for Apple)
+  /// and verified email, to prefill the signup form.
   final String? name;
   final String? email;
 

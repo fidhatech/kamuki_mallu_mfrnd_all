@@ -14,6 +14,19 @@
 		<string>voip</string>
 		<string>remote-notification</string>
 	</array>
+	<!-- Google sign-in returns to the app through this URL scheme: the REVERSED_CLIENT_ID
+	     from GoogleService-Info.plist. Re-copy it if that file is ever replaced. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.383817457207-6226bvclev58t4ei0s16m28m72pf32vp</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<!-- Only standard HTTPS/TLS and WebRTC encryption: answers App Store export compliance. -->

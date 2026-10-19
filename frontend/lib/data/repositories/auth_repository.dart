@@ -79,6 +79,15 @@ class AuthRepository {
     return OtpVerifyResult.fromJson(json);
   }
 
+  /// The same for a Firebase ID token from Sign in with Apple.
+  Future<OtpVerifyResult> appleSignIn({required String idToken}) async {
+    final json = await _api.post(
+      ApiConstants.appleSignIn,
+      body: {'idToken': idToken},
+    );
+    return OtpVerifyResult.fromJson(json);
+  }
+
   /// Finishes signing up a number that verified as new. [signupToken] proves
   /// control of the phone number; it is passed in the body, never as a bearer
   /// token.

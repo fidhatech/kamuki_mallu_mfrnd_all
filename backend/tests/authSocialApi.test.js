@@ -78,6 +78,7 @@ describe("POST /api/auth/google", () => {
     const user = await User.findById(res.body.user.id);
     expect(user.googleId).toBe(GOOGLE_ID);
     expect(user.phoneVerifiedAt).toBeUndefined();
+    expect(res.body.user.signInMethod).toBe("google");
     expect(await Wallet.exists({ userId: user._id })).toBeTruthy();
   });
 
@@ -162,5 +163,88 @@ describe("POST /api/auth/google", () => {
 
   it("leaves phone accounts requiring a phone", async () => {
     await expect(User.create({ name: "No phone", role: "user" })).rejects.toThrow(/phone is required/);
+  });
+});
+
+describe("POST /api/auth/apple", () => {
+  const APPLE_ID = "001234.abcdef0123456789.0420";
+  const appleClaims = (overrides = {}) => ({
+    uid: "firebase-uid-apple",
+    email: "x7k2@privaterelay.appleid.com",
+    email_verified: true,
+    firebase: { sign_in_provider: "apple.com", identities: { "apple.com": [APPLE_ID] } },
+    ...overrides,
+  });
+  const appleSignIn = (body = { idToken: "token" }) => request(app).post("/api/auth/apple").send(body);
+
+  beforeEach(() => {
+    verifyIdToken.mockResolvedValue(appleClaims());
+  });
+
+  it("creates a phoneless Apple account and signs it straight in next time", async () => {
+    const verified = await appleSignIn().expect(200);
+    expect(verified.body.isNewUser).toBe(true);
+    // Apple never puts the name in the token.
+    expect(verified.body.name).toBeNull();
+    expect(verified.body.email).toBe("x7k2@privaterelay.appleid.com");
+
+    const created = await complete(verified.body.signupToken).expect(201);
+    expect(created.body.user.phone).toBeNull();
+    expect(created.body.user.signInMethod).toBe("apple");
+    expect((await User.findById(created.body.user.id)).appleId).toBe(APPLE_ID);
+
+    const again = await appleSignIn().expect(200);
+    expect(again.body.isNewUser).toBe(false);
+    expect(again.body.user.id).toBe(created.body.user.id);
+  });
+
+  it("does not accept a Google token on the Apple endpoint, or the reverse", async () => {
+    verifyIdToken.mockResolvedValue(googleClaims());
+    await appleSignIn().expect(401);
+
+    verifyIdToken.mockResolvedValue(appleClaims());
+    await googleSignIn().expect(401);
+  });
+
+  it("keeps Google and Apple accounts with the same email apart", async () => {
+    verifyIdToken.mockResolvedValue(googleClaims({ email: "same@example.com" }));
+    const google = await complete((await googleSignIn().expect(200)).body.signupToken).expect(201);
+
+    verifyIdToken.mockResolvedValue(appleClaims({ email: "same@example.com" }));
+    const apple = await appleSignIn().expect(200);
+    expect(apple.body.isNewUser).toBe(true);
+    const created = await complete(apple.body.signupToken).expect(201);
+    expect(created.body.user.id).not.toBe(google.body.user.id);
+    expect(created.body.user.email).toBeNull();
+  });
+
+  it("refuses a second signup with the same Apple account", async () => {
+    const v1 = await appleSignIn().expect(200);
+    const v2 = await appleSignIn().expect(200);
+    await complete(v1.body.signupToken).expect(201);
+    await complete(v2.body.signupToken).expect(409);
+  });
+
+  it("lets a deleted Apple account sign up again as a new one", async () => {
+    const created = await complete((await appleSignIn().expect(200)).body.signupToken).expect(201);
+    await request(app)
+      .delete("/api/auth/me")
+      .set("Authorization", `Bearer ${created.body.token}`)
+      .expect(204);
+
+    expect((await appleSignIn().expect(200)).body.isNewUser).toBe(true);
+  });
+
+  it("still accepts a Google signup token in the pre-Apple format", async () => {
+    const auth = await import("../src/services/authService.js");
+    const jwt = (await import("jsonwebtoken")).default;
+    const legacy = jwt.sign(
+      { google: { id: "legacy-google-id", email: null }, purpose: "signup" },
+      process.env.JWT_SECRET,
+      { expiresIn: "15m" }
+    );
+    expect(auth.verifySignupToken(legacy).social.provider).toBe("google");
+    const created = await complete(legacy).expect(201);
+    expect(created.body.user.signInMethod).toBe("google");
   });
 });

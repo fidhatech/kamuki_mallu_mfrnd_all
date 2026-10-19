@@ -7,6 +7,7 @@ import { availableChannels, DEFAULT_CHANNEL } from "../services/otp/channels/ind
 import {
   resolveVerifiedPhone,
   resolveGoogleSignIn,
+  resolveAppleSignIn,
   completeSignup,
   loginAdmin,
   sanitizeUser,
@@ -52,6 +53,11 @@ export const verifyOtp = async (req, res) => {
 
 export const googleSignIn = async (req, res) => {
   const result = await resolveGoogleSignIn({ idToken: req.body?.idToken });
+  res.status(200).json(result);
+};
+
+export const appleSignIn = async (req, res) => {
+  const result = await resolveAppleSignIn({ idToken: req.body?.idToken });
   res.status(200).json(result);
 };
 

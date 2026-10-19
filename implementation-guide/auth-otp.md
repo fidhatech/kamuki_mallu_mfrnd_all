@@ -82,7 +82,7 @@ Failures: `401` wrong code (the message tells the user how many attempts remain;
 
 `201 Created` → `{ token, user }`. A `Wallet` is provisioned, plus a `ServiceProviderProfile` if the role is `service_provider`. Returns `409` if the number got registered in the meantime.
 
-## Google sign-in (the other way in)
+## Google and Apple sign-in (the other ways in)
 
 ```
 Google account picker → Firebase Auth signInWithCredential → Firebase ID token
@@ -96,7 +96,17 @@ POST /api/auth/google        { idToken }               → session  OR  signupTo
 - Accounts are matched on the Google account id only, never on email — a phone account that listed the same address is a different account. A Google account has `phone: null`.
 - `name` and `email` on a new account are for prefilling the signup form. A Google signup keeps its verified Google email; any `email` sent to `/signup/complete` is ignored.
 - Errors: `400` no `idToken`, `401` invalid / expired / other-project / not-Google token, `503` not configured. `/signup/complete` answers `409` for an already registered Google account.
-- iOS: App Store guideline 4.8 requires Sign in with Apple beside Google sign-in, so the member app shows the Google button on Android only.
+- `user.signInMethod` on every account response is `phone`, `google` or `apple`.
+
+### Sign in with Apple (iOS)
+
+`POST /api/auth/apple { idToken }` — the same contract as `/api/auth/google`, for a Firebase ID token from a Sign in with Apple sign-in (native Apple sheet with a SHA-256 nonce → `AppleAuthProvider.credentialWithIDToken` → `signInWithCredential`). Accounts are matched on Apple's user id.
+
+- `name` is always `null`: Apple never puts it in the token, and gives it to the app only on the very first sign-in. Prefill from Apple's own credential (`givenName` / `familyName`).
+- `email` may be an `@privaterelay.appleid.com` address. It's verified and delivers mail; don't show it to the user as "their" email.
+- App Store guideline 4.8: offer it beside Google sign-in on iOS, at least as prominently.
+- **Deleting an `apple` account must revoke its Apple tokens** (Apple requirement): after `DELETE /api/auth/me`, get a fresh Apple authorization code and call `FirebaseAuth.revokeTokenWithAuthorizationCode`. That needs the Apple provider in Firebase Authentication to have the Apple Team ID, Key ID and private key filled in.
+- The iOS app needs the Sign in with Apple capability (entitlement + the App ID's capability at developer.apple.com) and, for Google on iOS, the `REVERSED_CLIENT_ID` URL scheme in `Info.plist`.
 
 ## The WhatsApp fallback
 

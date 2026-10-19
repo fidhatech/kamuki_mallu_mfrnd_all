@@ -5,6 +5,7 @@ import {
   resendOtp,
   verifyOtp,
   googleSignIn,
+  appleSignIn,
   signupComplete,
   login,
   logout,
@@ -228,9 +229,42 @@ router.post("/google", googleSignIn);
 
 /**
  * @swagger
+ * /api/auth/apple:
+ *   post:
+ *     summary: Sign in with Apple
+ *     description: >
+ *       Same contract as /api/auth/google, for a Firebase ID token from a Sign in with Apple
+ *       sign-in. Accounts are matched on Apple's user id. Apple never puts the user's name in the
+ *       token, so `name` is always null here — the app prefills it from Apple's own sign-in
+ *       result, which carries it on the first sign-in only. The email may be an Apple private
+ *       relay address.
+ *     tags: [Auth]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [idToken]
+ *             properties:
+ *               idToken: { type: string, description: Firebase Auth ID token from a Sign in with Apple sign-in. }
+ *     responses:
+ *       200:
+ *         description: Verified — either a session or a signup token (same shapes as /api/auth/google).
+ *       400:
+ *         description: idToken missing.
+ *       401:
+ *         description: The token is invalid, expired, from another Firebase project, or not an Apple sign-in.
+ *       503:
+ *         description: Firebase credentials aren't configured on the backend.
+ */
+router.post("/apple", appleSignIn);
+
+/**
+ * @swagger
  * /api/auth/signup/complete:
  *   post:
- *     summary: Finish registration for a phone verified by OTP, or a Google account
+ *     summary: Finish registration for a phone verified by OTP, or a Google / Apple account
  *     tags: [Auth]
  *     requestBody:
  *       required: true
@@ -240,10 +274,10 @@ router.post("/google", googleSignIn);
  *             type: object
  *             required: [signupToken, name, role]
  *             properties:
- *               signupToken: { type: string, description: From /api/auth/otp/verify or /api/auth/google. }
+ *               signupToken: { type: string, description: From /api/auth/otp/verify, /api/auth/google or /api/auth/apple. }
  *               name: { type: string }
  *               role: { type: string, enum: [user, service_provider] }
- *               email: { type: string, format: email, description: "Optional profile data, not a credential. Ignored for a Google signup, which keeps its verified Google email." }
+ *               email: { type: string, format: email, description: "Optional profile data, not a credential. Ignored for a Google / Apple signup, which keeps its verified provider email." }
  *     responses:
  *       201:
  *         description: Account created; returns a session token. Wallet (and provider profile) are provisioned.
@@ -252,7 +286,7 @@ router.post("/google", googleSignIn);
  *       401:
  *         description: Invalid or expired signup token.
  *       409:
- *         description: An account already exists for this number or Google account.
+ *         description: An account already exists for this number or Google / Apple account.
  */
 router.post("/signup/complete", signupComplete);
 

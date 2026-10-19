@@ -6,8 +6,10 @@ import 'package:get/get.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../core/analytics/meta_app_events_service.dart';
+import '../core/auth/apple_auth_service.dart';
 import '../core/auth/google_auth_service.dart';
 import '../core/constants/auth_constants.dart';
 import '../core/media/upload_service.dart';
@@ -27,8 +29,9 @@ import '../views/home/widgets/welcome_gift_sheet.dart';
 enum OtpOutcome { signedIn, needsProfile }
 
 /// Drives the one-entry-point sign-in: phone → code → (only for a number the
-/// server reports as new) name + role. Google sign-in is the other way in: it
-/// replaces the phone and code steps and joins the same signup step.
+/// server reports as new) name + role. Google and Apple sign-in are the other
+/// ways in: they replace the phone and code steps and join the same signup
+/// step.
 ///
 /// Every method here throws [AuthFlowException] with copy that is safe to put
 /// in front of a user, and an [AuthErrorAction] saying where the flow should
@@ -71,15 +74,17 @@ class OtpController extends GetxController {
   /// not a session token and never touches disk.
   String? _signupToken;
 
-  /// Set while a signup that started from Google sign-in is in progress: the
-  /// Google profile name and verified email, for the signup form to show.
-  bool _viaGoogle = false;
-  String? _googleName;
-  String? _googleEmail;
+  /// Set while a signup that started from Google / Apple sign-in is in
+  /// progress: `Google` or `Apple`, plus the profile name and verified email
+  /// for the signup form to show.
+  String? _socialProvider;
+  String? _socialName;
+  String? _socialEmail;
 
-  bool get viaGoogle => _viaGoogle;
-  String? get googleName => _googleName;
-  String? get googleEmail => _googleEmail;
+  String? get socialProvider => _socialProvider;
+  bool get viaSocial => _socialProvider != null;
+  String? get socialName => _socialName;
+  String? get socialEmail => _socialEmail;
 
   Timer? _ticker;
 
@@ -180,37 +185,82 @@ class OtpController extends GetxController {
 
   /// The Google way in. Returns `null` when the user closed the Google
   /// account picker, so the caller can quietly stay on the sign-in screen.
-  Future<OtpOutcome?> signInWithGoogle() async {
+  Future<OtpOutcome?> signInWithGoogle() {
+    return _socialSignIn(
+      provider: 'Google',
+      providerToken: () async {
+        try {
+          final idToken = await GoogleAuthService.signIn();
+          return idToken == null ? null : (idToken: idToken, name: null);
+        } on GoogleSignInException catch (e) {
+          debugPrint('Google sign-in failed: ${e.code} ${e.description}');
+          throw const AuthFlowException(
+            'Google sign-in didn\'t work. Please try again.',
+          );
+        }
+      },
+      exchange: (idToken) => _repo.googleSignIn(idToken: idToken),
+    );
+  }
+
+  /// The Apple way in (iOS). Returns `null` when the user closed Apple's
+  /// sheet.
+  Future<OtpOutcome?> signInWithApple() {
+    return _socialSignIn(
+      provider: 'Apple',
+      providerToken: () async {
+        try {
+          final result = await AppleAuthService.signIn();
+          return result == null
+              ? null
+              : (idToken: result.idToken, name: result.name);
+        } on SignInWithAppleException catch (e) {
+          debugPrint('Apple sign-in failed: $e');
+          throw const AuthFlowException(
+            'Apple sign-in didn\'t work. Please try again.',
+          );
+        }
+      },
+      exchange: (idToken) => _repo.appleSignIn(idToken: idToken),
+    );
+  }
+
+  /// Shared by Google and Apple: get a Firebase ID token from the provider,
+  /// exchange it for a session or a signup token, and remember what the
+  /// signup form needs. [providerToken] may hand back a name of its own
+  /// (Apple shares it only with the app, never in the token).
+  Future<OtpOutcome?> _socialSignIn({
+    required String provider,
+    required Future<({String idToken, String? name})?> Function() providerToken,
+    required Future<OtpVerifyResult> Function(String idToken) exchange,
+  }) {
     return _run(() async {
-      final String? idToken;
+      final ({String idToken, String? name})? token;
       try {
-        idToken = await GoogleAuthService.signIn();
-      } on GoogleSignInException catch (e) {
-        debugPrint('Google sign-in failed: ${e.code} ${e.description}');
-        throw const AuthFlowException(
-            'Google sign-in didn\'t work. Please try again.');
+        token = await providerToken();
       } on FirebaseAuthException catch (e) {
         debugPrint('Firebase sign-in failed: ${e.code} ${e.message}');
-        throw const AuthFlowException(
-            'Google sign-in didn\'t work. Please try again.');
+        throw AuthFlowException(
+          '$provider sign-in didn\'t work. Please try again.',
+        );
       }
-      if (idToken == null) return null;
+      if (token == null) return null;
 
       try {
-        final result = await _repo.googleSignIn(idToken: idToken);
+        final result = await exchange(token.idToken);
         if (result.isNewUser) {
           await reset();
           _signupToken = result.signupToken;
-          _viaGoogle = true;
-          _googleName = result.name;
-          _googleEmail = result.email;
+          _socialProvider = provider;
+          _socialName = result.name ?? token.name;
+          _socialEmail = result.email;
           return OtpOutcome.needsProfile;
         }
         await _auth.applySession(result.session!);
         _finish();
         return OtpOutcome.signedIn;
       } on ApiException catch (e) {
-        throw AuthErrors.google(e);
+        throw AuthErrors.social(e, provider);
       }
     });
   }
@@ -228,8 +278,10 @@ class OtpController extends GetxController {
 
     await _run(() async {
       try {
-        final result =
-            await _repo.resendCode(challenge: current, channel: channel);
+        final result = await _repo.resendCode(
+          challenge: current,
+          channel: channel,
+        );
         _adopt(result);
       } on ApiException catch (e) {
         final mapped = AuthErrors.resend(e);
@@ -260,7 +312,7 @@ class OtpController extends GetxController {
     String? email,
   }) async {
     final token = _signupToken;
-    final viaGoogle = _viaGoogle;
+    final provider = _socialProvider;
     if (token == null || token.isEmpty) {
       throw const AuthFlowException(
         'That took a little too long. Let\'s verify your number again.',
@@ -291,12 +343,12 @@ class OtpController extends GetxController {
             gender: gender,
           );
           await MetaAppEventsService.logCompletedRegistration(
-            method: viaGoogle ? 'google' : 'phone',
+            method: provider?.toLowerCase() ?? 'phone',
             role: role,
           );
         }());
       } on ApiException catch (e) {
-        throw AuthErrors.signup(e, google: viaGoogle);
+        throw AuthErrors.signup(e, provider: provider);
       }
 
       // Best effort, and deliberately after the session is live: a gender
@@ -337,8 +389,10 @@ class OtpController extends GetxController {
   Future<void> setPhoto(File photo) async {
     await _run(() async {
       try {
-        final mediaId =
-            await _uploads.upload(file: photo, kind: MediaKind.profilePhoto);
+        final mediaId = await _uploads.upload(
+          file: photo,
+          kind: MediaKind.profilePhoto,
+        );
         final account = await _repo.updateProfile(profilePhotoId: mediaId);
         await _auth.adoptUser(account);
       } on ApiException catch (e) {
@@ -355,7 +409,7 @@ class OtpController extends GetxController {
     _stopTicker();
     challenge.value = null;
     _signupToken = null;
-    _clearGoogle();
+    _clearSocial();
     resendIn.value = 0;
     await _challenges.clear();
   }
@@ -374,14 +428,14 @@ class OtpController extends GetxController {
     _stopTicker();
     challenge.value = null;
     _signupToken = null;
-    _clearGoogle();
+    _clearSocial();
     resendIn.value = 0;
   }
 
-  void _clearGoogle() {
-    _viaGoogle = false;
-    _googleName = null;
-    _googleEmail = null;
+  void _clearSocial() {
+    _socialProvider = null;
+    _socialName = null;
+    _socialEmail = null;
   }
 
   /// The server's cooldown is authoritative; we only render it. Recomputing

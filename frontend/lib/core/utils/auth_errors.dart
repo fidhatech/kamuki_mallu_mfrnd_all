@@ -136,38 +136,40 @@ class AuthErrors {
     }
   }
 
-  /// `POST /api/auth/google`
-  static AuthFlowException google(ApiException e) {
+  /// `POST /api/auth/google` and `/api/auth/apple`. [provider] is the name
+  /// shown to the user: `Google` or `Apple`.
+  static AuthFlowException social(ApiException e, String provider) {
     if (e.isNetwork) return const AuthFlowException(_network);
     switch (e.statusCode) {
       case 503:
-        return const AuthFlowException(
-          'Google sign-in isn\'t available right now. Please use your phone number.',
+        return AuthFlowException(
+          '$provider sign-in isn\'t available right now. Please use your phone number.',
         );
       default:
-        return const AuthFlowException(
-          'Google sign-in didn\'t work. Please try again.',
+        return AuthFlowException(
+          '$provider sign-in didn\'t work. Please try again.',
         );
     }
   }
 
-  /// `POST /api/auth/signup/complete`. [google] when the signup started from
-  /// Google sign-in rather than a phone number, for the wording.
-  static AuthFlowException signup(ApiException e, {bool google = false}) {
+  /// `POST /api/auth/signup/complete`. [provider] (`Google` / `Apple`) when
+  /// the signup started from that sign-in rather than a phone number, for the
+  /// wording.
+  static AuthFlowException signup(ApiException e, {String? provider}) {
     if (e.isNetwork) return const AuthFlowException(_network);
     switch (e.statusCode) {
       case 401:
         // The signup token is only good for 15 minutes.
         return AuthFlowException(
-          google
-              ? 'That took a little too long. Let\'s sign in with Google again.'
+          provider != null
+              ? 'That took a little too long. Let\'s sign in with $provider again.'
               : 'That took a little too long. Let\'s verify your number again.',
           action: AuthErrorAction.restart,
         );
       case 409:
         return AuthFlowException(
-          google
-              ? 'That Google account is already registered. Sign in again and you\'ll go straight in.'
+          provider != null
+              ? 'That $provider account is already registered. Sign in again and you\'ll go straight in.'
               : 'That number is already registered. Sign in again and you\'ll go straight in.',
           action: AuthErrorAction.restart,
         );

@@ -7,5 +7,11 @@
 	     archive is exported for TestFlight / the App Store. -->
 	<key>aps-environment</key>
 	<string>development</string>
+	<!-- Sign in with Apple: required beside Google sign-in on iOS (App Store guideline 4.8).
+	     The App ID mallu.frnd.com needs the same capability ticked at developer.apple.com. -->
+	<key>com.apple.developer.applesignin</key>
+	<array>
+		<string>Default</string>
+	</array>
 </dict>
 </plist>

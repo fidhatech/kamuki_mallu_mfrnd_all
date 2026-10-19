@@ -44,19 +44,22 @@ class _CompleteProfileViewState extends State<CompleteProfileView> {
   @override
   void initState() {
     super.initState();
-    // A Google signup arrives with the Google profile name to start from.
-    _name.text = _otp.googleName ?? '';
+    // A Google / Apple signup arrives with the profile name to start from.
+    _name.text = _otp.socialName ?? '';
   }
 
-  /// A Google signup keeps its verified Google email (the backend ignores a
+  /// A Google / Apple signup keeps its verified email (the backend ignores a
   /// typed one), so the email field is hidden for it.
-  bool get _hasGoogleEmail => _otp.viaGoogle && _otp.googleEmail != null;
+  bool get _hasSocialEmail => _otp.viaSocial && _otp.socialEmail != null;
 
   String? get _subtitle {
-    if (_otp.viaGoogle) {
-      return _otp.googleEmail == null
-          ? 'Signed in with Google'
-          : 'Signed in as ${_otp.googleEmail}';
+    if (_otp.viaSocial) {
+      // An Apple private relay address means nothing to the user; name the
+      // provider instead.
+      final email = _otp.socialEmail;
+      return email == null || email.endsWith('@privaterelay.appleid.com')
+          ? 'Signed in with ${_otp.socialProvider}'
+          : 'Signed in as $email';
     }
     return _otp.phone.isEmpty ? null : 'Verified ${_otp.phone}';
   }
@@ -134,7 +137,7 @@ class _CompleteProfileViewState extends State<CompleteProfileView> {
           TextButton(
             onPressed: _startOver,
             child: Text(
-              _otp.viaGoogle
+              _otp.viaSocial
                   ? 'Use a different account'
                   : 'Use a different number',
               style: AppTextStyles.link,
@@ -183,7 +186,7 @@ class _CompleteProfileViewState extends State<CompleteProfileView> {
                 ),
               ],
             ),
-            if (!_hasGoogleEmail) ...[
+            if (!_hasSocialEmail) ...[
               const SizedBox(height: 18),
               // Optional profile data only — it is not a credential and
               // cannot be used to sign in.

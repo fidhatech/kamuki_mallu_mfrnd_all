@@ -14,6 +14,7 @@ class UserModel {
     this.profilePhotoId,
     this.dateOfBirth,
     this.profileComplete = true,
+    this.signInMethod = 'phone',
   });
 
   final String id;
@@ -42,6 +43,10 @@ class UserModel {
   /// gates into the wizard or the home shell.
   final bool profileComplete;
 
+  /// `phone`, `google` or `apple` — how this account signs in. Deleting an
+  /// `apple` account also revokes its Sign in with Apple tokens.
+  final String signInMethod;
+
   factory UserModel.fromJson(Map<String, dynamic> json) {
     final email = json['email'];
     return UserModel(
@@ -53,6 +58,7 @@ class UserModel {
       profilePhotoId: json['profilePhotoId']?.toString(),
       dateOfBirth: json['dateOfBirth']?.toString(),
       profileComplete: json['profileComplete'] as bool? ?? true,
+      signInMethod: (json['signInMethod'] ?? 'phone').toString(),
     );
   }
 
@@ -70,6 +76,7 @@ class UserModel {
         profilePhotoId: profilePhotoId ?? this.profilePhotoId,
         dateOfBirth: dateOfBirth ?? this.dateOfBirth,
         profileComplete: profileComplete ?? this.profileComplete,
+        signInMethod: signInMethod,
       );
 
   Map<String, dynamic> toJson() => {
@@ -81,6 +88,7 @@ class UserModel {
         if (profilePhotoId != null) 'profilePhotoId': profilePhotoId,
         if (dateOfBirth != null) 'dateOfBirth': dateOfBirth,
         'profileComplete': profileComplete,
+        'signInMethod': signInMethod,
       };
 
   bool get isServiceProvider => role == 'service_provider';
