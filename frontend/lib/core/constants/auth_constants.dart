@@ -24,8 +24,9 @@ class AuthConstants {
   static const String genderFemale = 'female';
   static const String genderMale = 'male';
 
-  /// **This is the member app.** Signup asks for gender, but either answer
-  /// makes a member (`user`) who browses hosts. Hosts (`service_provider`)
+  /// **This is the member app.** Signup doesn't ask for gender (every member
+  /// is [genderMale]); the account is always a member (`user`) who browses
+  /// hosts. Hosts (`service_provider`)
   /// sign up on the separate M FRND HOST app, so nothing here creates one.
   static String roleForGender(String gender) => roleUser;
 
