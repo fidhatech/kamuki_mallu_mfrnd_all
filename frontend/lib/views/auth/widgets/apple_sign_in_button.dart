@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text_styles.dart';
 
-/// "Continue with Apple" — Apple's own button (its artwork and wording are
-/// what review expects), sized to match [GoogleSignInButton]. Black on the
-/// light theme, white on the dark one, as Apple's guidelines ask.
+/// "Continue with Apple" — drawn to match [GoogleSignInButton] (same height,
+/// radius and label size) rather than the plugin's own button, which scales
+/// its text to the button height and comes out far larger than ours. Black on
+/// the light theme and white on the dark one, with the Apple logo, as Apple's
+/// guidelines ask of a custom button.
 class AppleSignInButton extends StatelessWidget {
   const AppleSignInButton({
     super.key,
@@ -18,32 +20,46 @@ class AppleSignInButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = AppColors.dark
-        ? SignInWithAppleButtonStyle.white
-        : SignInWithAppleButtonStyle.black;
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        Opacity(
-          opacity: onPressed == null && !loading ? 0.55 : 1,
-          child: SignInWithAppleButton(
-            text: 'Continue with Apple',
-            height: 56,
-            style: style,
+    final background = AppColors.dark ? Colors.white : Colors.black;
+    final foreground = AppColors.dark ? Colors.black : Colors.white;
+
+    return SizedBox(
+      height: 56,
+      child: FilledButton(
+        onPressed: loading ? null : onPressed,
+        style: FilledButton.styleFrom(
+          backgroundColor: background,
+          foregroundColor: foreground,
+          disabledBackgroundColor: background.withValues(alpha: 0.55),
+          disabledForegroundColor: foreground,
+          shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            onPressed: loading ? null : onPressed,
           ),
         ),
-        if (loading)
-          SizedBox(
-            width: 22,
-            height: 22,
-            child: CircularProgressIndicator(
-              strokeWidth: 2.4,
-              color: AppColors.dark ? Colors.black : Colors.white,
-            ),
-          ),
-      ],
+        child: loading
+            ? SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.4,
+                  color: foreground,
+                ),
+              )
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.apple, size: 22, color: foreground),
+                  const SizedBox(width: 10),
+                  Text(
+                    'Continue with Apple',
+                    style: AppTextStyles.body.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: foreground,
+                    ),
+                  ),
+                ],
+              ),
+      ),
     );
   }
 }
