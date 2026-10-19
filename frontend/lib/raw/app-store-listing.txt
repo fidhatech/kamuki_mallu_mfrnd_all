@@ -1,0 +1,95 @@
+MALLU FRND - APP STORE (iOS) LISTING
+====================================
+Paste each block into App Store Connect > your app > App Store tab.
+The text between the ----- lines is what you paste. Character counts are
+checked against Apple's limits.
+
+
+APP NAME (30 max)
+-----
+Mallu Frnd
+-----
+
+
+SUBTITLE (30 max)
+-----
+Talk & video call Malayalis
+-----
+
+
+PROMOTIONAL TEXT (170 max)
+You can change this any time without sending a new build for review.
+-----
+Someone to talk to, any time. Voice call, video call or chat with friendly Malayali hosts in Malayalam or English. New members get welcome bonus coins.
+-----
+
+
+KEYWORDS (100 max, comma separated, no spaces after commas)
+Don't repeat words from the app name or subtitle; Apple already indexes those.
+-----
+malayalam,malayali,kerala,voice,audio,live,chat,friend,kochi,talk to someone,companion,online,tvm
+-----
+
+
+DESCRIPTION (4000 max)
+-----
+Mallu Frnd lets you talk, chat and video call friendly Malayali hosts whenever you want someone to talk to — in Malayalam, English or the language you're most comfortable in.
+
+AUDIO AND VIDEO CALLS
+Call a host who's online with one tap. Calls are clear and run in real time, and you only pay for the time you talk. Incoming calls ring even when the app is closed, so you never miss one.
+
+LIVE CHAT
+Prefer typing? Start a chat session, share photos, and keep the conversation going. Photos sent in chat disappear after 24 hours.
+
+DISCOVER HOSTS
+Browse host profiles with photos, bios, languages and interests, see who's online right now, and find people you click with.
+
+POSTS AND SUBSCRIPTIONS
+Follow your favourite hosts' posts. Subscribe to a host to unlock their subscriber-only posts, calls and chats, or unlock a single post you like.
+
+SIMPLE COIN WALLET
+Use coins to pay for calls, chats, subscriptions and posts. Your balance and every transaction are always visible in your wallet. New members get welcome bonus coins.
+
+PRIVATE AND SAFE
+• Sign in with your mobile number and a one-time code — no passwords.
+• Hosts never see your phone number.
+• Calls are never recorded.
+• Block or report anyone, any time. Our team reviews reports and removes accounts that break the rules.
+• Delete your account from the app whenever you want.
+
+WHO IT'S FOR
+Mallu Frnd is only for adults aged 18 and over.
+
+Privacy policy: https://13-207-173-124.sslip.io/privacy/
+Questions or feedback: mallufrndsupport@gmail.com
+
+Mallu Frnd is made by Fidha Technologies Private Limited, Ernakulam, Kerala.
+-----
+
+
+OTHER FIELDS ON THE SAME PAGE
+-----
+Support URL:        https://13-207-173-124.sslip.io/privacy/
+Marketing URL:      (leave empty)
+Privacy Policy URL: https://13-207-173-124.sslip.io/privacy/
+Copyright:          2026 Fidha Technologies Private Limited
+Category:           Primary: Social Networking   Secondary: Lifestyle
+Age rating:         18+ (answer "Frequent/Intense" only where true; user-to-user
+                    calls and chat = "Unrestricted web access: No",
+                    "User-generated content: Yes")
+-----
+
+
+CHECK BEFORE SUBMITTING
+- Payments: Apple requires In-App Purchase for coins on iPhone (guideline
+  3.1.1). That's why this text says "use coins" and does not mention
+  Razorpay, UPI or cards. Don't add them back.
+- Don't mention Android or Google Play anywhere in the iOS listing; Apple
+  rejects that.
+- Welcome bonus: remove both welcome bonus sentences (promotional text and
+  description) if the bonus is set to 0 in the admin console.
+- Block / report: keep that bullet only if the member app has a report
+  button; otherwise keep just "Block anyone, any time."
+- Support URL: Apple wants a page where users can contact you. The privacy
+  page works because it lists the support email; a dedicated contact page is
+  better if you make one.

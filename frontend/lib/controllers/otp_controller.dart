@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:get/get.dart';
 
+import '../core/analytics/meta_app_events_service.dart';
 import '../core/constants/auth_constants.dart';
 import '../core/media/upload_service.dart';
 import '../core/network/api_exception.dart';
@@ -227,6 +228,19 @@ class OtpController extends GetxController {
         // Celebrated once the home screen is up, after onboarding.
         WelcomeGift.pending = session.welcomeBonus;
         _finish();
+        // The account exists now, and only a new number gets here — this is
+        // the one place a Meta registration is counted. Gender is added on
+        // top of what the session start already identified.
+        unawaited(() async {
+          await MetaAppEventsService.identify(
+            userId: session.user.id,
+            gender: gender,
+          );
+          await MetaAppEventsService.logCompletedRegistration(
+            method: 'phone',
+            role: role,
+          );
+        }());
       } on ApiException catch (e) {
         throw AuthErrors.signup(e);
       }

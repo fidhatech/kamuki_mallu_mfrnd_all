@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Meta (Facebook) App Events. A separate Meta App for Mallu Frnd under the
+         same Business portfolio and ad account as Fidha (developers.facebook.com):
+         App ID: top of the dashboard; client token: Settings > Advanced > Security;
+         install referrer key: Settings > Basic, Android platform section. -->
+    <string name="facebook_app_id">1094162006749312</string>
+    <string name="facebook_client_token">595a483967bb14380bd29ad46b1a1956</string>
+    <string name="facebook_install_referrer_decryption_key">6a1639cb36333c015fd0b14dbac85a422f4732c4f365a7757c2e329f7b1acac6</string>
+</resources>

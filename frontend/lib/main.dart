@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import 'core/analytics/meta_app_events_service.dart';
 import 'core/di/app_binding.dart';
 import 'core/motion/fade_through.dart';
 import 'core/motion/theme_reveal.dart';
@@ -16,6 +17,9 @@ Future<void> main() async {
   // Before runApp: registers FCM's background handler, and reads which
   // notification (if any) cold-started the app so the shell can open it.
   await PushService.instance.init();
+  // Install / app-open attribution for Meta ads. Never throws.
+  await MetaAppEventsService.init();
+  await MetaAppEventsService.logAppOpened();
   // Before the first frame, so the saved theme is the one that paints.
   await Get.put(ThemeController(), permanent: true).load();
   runApp(const MalluFriendApp());

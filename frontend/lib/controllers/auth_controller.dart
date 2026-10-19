@@ -1,5 +1,6 @@
 import 'package:get/get.dart';
 
+import '../core/analytics/meta_app_events_service.dart';
 import '../core/network/api_client.dart';
 import '../core/network/api_exception.dart';
 import '../core/network/socket_service.dart';
@@ -145,6 +146,15 @@ class AuthController extends GetxController {
     _connectRealtime(token);
     // Not awaited: registering a push token must never hold up sign-in.
     PushService.instance.register(_api, isCreator: account.isServiceProvider);
+    // Meta advanced matching, so this session's events are attributed to the
+    // account. Not awaited, for the same reason.
+    MetaAppEventsService.identify(
+      userId: account.id,
+      phone: account.phone,
+      email: account.email,
+      name: account.name,
+      dateOfBirth: account.dateOfBirth,
+    );
     // The Profile → Notifications badge for this account.
     if (Get.isRegistered<NotificationsController>()) {
       Get.find<NotificationsController>().refreshUnread();
