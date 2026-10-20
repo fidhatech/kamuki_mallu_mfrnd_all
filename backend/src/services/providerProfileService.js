@@ -6,6 +6,7 @@ import WalletTransaction from "../models/WalletTransaction.js";
 import { requireUsableMedia } from "./storageService.js";
 import { blocksOf, creatorShare, periodDaysOf, platformDefaultsForNewProfile } from "./platformPricingService.js";
 import { AppError } from "../utils/AppError.js";
+import { announceCreatorsChanged } from "../realtime/discoveryEvents.js";
 import { acceptsAudioCalls, acceptsVideoCalls, serializeAvailability } from "../utils/availability.js";
 import { paginate, parseLimit } from "../utils/cursor.js";
 import { requireObjectId } from "../utils/objectId.js";
@@ -175,6 +176,9 @@ export const updateProfile = async (userId, body) => {
     returnDocument: "after",
     runValidators: true,
   });
+  // Switching everything off takes a creator out of discovery, and switching one back on
+  // returns them — users' lists refresh on this rather than on their next pull.
+  announceCreatorsChanged(userId);
 
   return serializeOwnProfile(profile, await User.findById(userId));
 };
@@ -199,6 +203,9 @@ export const updateAccess = async (userId, body) => {
     returnDocument: "after",
     runValidators: true,
   });
+  // Switching everything off takes a creator out of discovery, and switching one back on
+  // returns them — users' lists refresh on this rather than on their next pull.
+  announceCreatorsChanged(userId);
 
   return serializeOwnProfile(profile, await User.findById(userId));
 };
@@ -242,6 +249,9 @@ export const updateAvailability = async (userId, body) => {
     returnDocument: "after",
     runValidators: true,
   });
+  // Switching everything off takes a creator out of discovery, and switching one back on
+  // returns them — users' lists refresh on this rather than on their next pull.
+  announceCreatorsChanged(userId);
 
   return serializeOwnProfile(profile, await User.findById(userId));
 };

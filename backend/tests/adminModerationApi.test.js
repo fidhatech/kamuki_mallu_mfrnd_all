@@ -34,6 +34,7 @@ const { hashPassword, provisionUser, signToken } = await import(
   "../src/services/authService.js"
 );
 const { applyTransaction } = await import("../src/services/walletService.js");
+const { markOnline, clearAll: clearPresence } = await import("../src/realtime/presence.js");
 
 const app = createApp();
 const BASE = "/api/admin";
@@ -76,6 +77,8 @@ const makeCreator = async () => {
     },
     { upsert: true }
   );
+  // Discovery lists only online creators.
+  markOnline(account._id.toString(), `socket-${account._id}`);
   return { account, photo, sample };
 };
 
@@ -98,6 +101,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  clearPresence();
   await clearTestDb();
 });
 

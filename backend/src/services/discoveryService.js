@@ -15,16 +15,27 @@ import { requireObjectId } from "../utils/objectId.js";
 
 // Sorts are keyset-paginated, so each one needs a stable field ON the document.
 //
-// The spec also lists an "online" sort. Presence lives in this process's memory, not in
-// Mongo, so it cannot be a pagination key at all — `sort=online` is therefore treated as
-// "online creators only, most popular first", which is what the sort was for. `?online=true`
-// does the same thing on any sort.
+// Discovery lists only creators who are online right now, whatever the sort, so `online`
+// survives purely so older app builds that send `sort=online` keep working. Presence lives
+// in this process's memory, not in Mongo, so it is a filter here and never a pagination key.
 const SORTS = {
   popular: { field: "stats.subscriberCount", direction: -1 },
   new: { field: "_id", direction: -1 },
   price: { field: "pricing.audioPerMinute", direction: 1 },
-  online: { field: "stats.subscriberCount", direction: -1, onlineOnly: true },
+  online: { field: "stats.subscriberCount", direction: -1 },
 };
+
+// A creator is discoverable only while at least one of audio, video or chat is switched on;
+// with all three off they vanish, even while connected. Mirrors utils/availability.js,
+// including the fallback to the legacy `acceptingCalls` for a profile saved before the
+// audio/video split.
+const ACCEPTING_SOMETHING = [
+  { "availability.acceptingChats": true },
+  { "availability.acceptingAudioCalls": true },
+  { "availability.acceptingVideoCalls": true },
+  { "availability.acceptingAudioCalls": { $exists: false }, "availability.acceptingCalls": true },
+  { "availability.acceptingVideoCalls": { $exists: false }, "availability.acceptingCalls": true },
+];
 
 const PREVIEW_CONTENT_LIMIT = 6;
 
@@ -118,13 +129,15 @@ export const listCreators = async (viewerId, query = {}, viewerRole = "user") =>
   excluded.push(new mongoose.Types.ObjectId(String(viewerId)));
   filter.userId = { $nin: excluded };
 
-  if (sort.onlineOnly || query.online === "true") {
-    const online = getOnlineUserIds().filter((id) => mongoose.Types.ObjectId.isValid(id));
-    filter.userId = {
-      ...filter.userId,
-      $in: online.map((id) => new mongoose.Types.ObjectId(id)),
-    };
-  }
+  // Offline creators are never listed — `?online=true` is now simply always on.
+  const online = getOnlineUserIds().filter((id) => mongoose.Types.ObjectId.isValid(id));
+  filter.userId = {
+    ...filter.userId,
+    $in: online.map((id) => new mongoose.Types.ObjectId(id)),
+  };
+  // Under $and, not as a bare $or: the cursor's keyset filter is its own $or, spread over
+  // this object, and would overwrite this one from page two on.
+  filter.$and = [{ $or: ACCEPTING_SOMETHING }];
 
   if (query.language) filter.languages = String(query.language).trim().toLowerCase();
   if (query.category) filter.categories = String(query.category).trim().toLowerCase();

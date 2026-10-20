@@ -36,7 +36,8 @@ const uniquePhone = () => `+9191${String(10000000 + (phoneSeq += 1)).slice(0, 8)
 let user;
 let userToken;
 
-const makeCreator = async (profile = {}) => {
+// Online by default: discovery lists nobody else, so a creator a test means to find must be.
+const makeCreator = async (profile = {}, { online = true } = {}) => {
   const account = await provisionUser({
     phone: uniquePhone(),
     name: "Creator",
@@ -55,6 +56,7 @@ const makeCreator = async (profile = {}) => {
     },
     { upsert: true }
   );
+  if (online) markOnline(account._id.toString(), `socket-${account._id}`);
   return account;
 };
 
@@ -90,7 +92,7 @@ describe("GET /api/creators", () => {
     expect(res.body.creators[0]).toMatchObject({
       id: creator._id.toString(),
       displayName: "Aria",
-      online: false,
+      online: true,
     });
     expect(res.body.creators[0].pricing.audioPerMinute).toBe(10);
   });
@@ -113,22 +115,58 @@ describe("GET /api/creators", () => {
     expect(res.body.creators).toHaveLength(1);
   });
 
-  it("reports online state from live presence", async () => {
-    const creator = await makeCreator();
-    markOnline(creator._id.toString(), "socket-1");
+  it.each([undefined, "popular", "new", "price", "online"])(
+    "never lists an offline creator (sort %s)",
+    async (sort) => {
+      const online = await makeCreator();
+      await makeCreator({}, { online: false });
+
+      const res = await asUser(request(app).get(sort ? `${BASE}?sort=${sort}` : BASE));
+      expect(res.body.creators.map((c) => c.id)).toEqual([online._id.toString()]);
+    }
+  );
+
+  it("hides an online creator with audio, video and chat all switched off", async () => {
+    await makeCreator({
+      "availability.acceptingAudioCalls": false,
+      "availability.acceptingVideoCalls": false,
+      "availability.acceptingCalls": false,
+      "availability.acceptingChats": false,
+    });
 
     const res = await asUser(request(app).get(BASE));
-    expect(res.body.creators[0].online).toBe(true);
+    expect(res.body.creators).toEqual([]);
   });
 
-  it("filters to online creators only", async () => {
-    const online = await makeCreator();
-    await makeCreator();
-    markOnline(online._id.toString(), "socket-1");
+  it.each([
+    ["audio", { "availability.acceptingAudioCalls": true }],
+    ["video", { "availability.acceptingVideoCalls": true }],
+    ["chat", { "availability.acceptingChats": true }],
+  ])("lists an online creator with only %s switched on", async (_name, on) => {
+    await makeCreator({
+      "availability.acceptingAudioCalls": false,
+      "availability.acceptingVideoCalls": false,
+      "availability.acceptingCalls": false,
+      "availability.acceptingChats": false,
+      ...on,
+    });
 
-    const res = await asUser(request(app).get(`${BASE}?online=true`));
+    const res = await asUser(request(app).get(BASE));
     expect(res.body.creators).toHaveLength(1);
-    expect(res.body.creators[0].id).toBe(online._id.toString());
+  });
+
+  it("reads a pre-split profile's legacy acceptingCalls flag", async () => {
+    const creator = await makeCreator({ "availability.acceptingChats": false });
+    await ServiceProviderProfile.updateOne(
+      { userId: creator._id },
+      {
+        $unset: { "availability.acceptingAudioCalls": 1, "availability.acceptingVideoCalls": 1 },
+        $set: { "availability.acceptingCalls": true },
+      }
+    );
+
+    const res = await asUser(request(app).get(BASE));
+    expect(res.body.creators).toHaveLength(1);
   });
 
   it("filters by language and category", async () => {
@@ -185,6 +223,15 @@ describe("GET /api/creators", () => {
 
   it("pages with a cursor and never repeats a creator", async () => {
     for (let i = 0; i < 3; i += 1) await makeCreator({ "stats.subscriberCount": i });
+    // Page two's keyset filter must not displace the online and switched-on rules.
+    await makeCreator({ "stats.subscriberCount": -1 }, { online: false });
+    await makeCreator({
+      "stats.subscriberCount": -2,
+      "availability.acceptingAudioCalls": false,
+      "availability.acceptingVideoCalls": false,
+      "availability.acceptingCalls": false,
+      "availability.acceptingChats": false,
+    });
 
     const page1 = await asUser(request(app).get(`${BASE}?limit=2&sort=popular`));
     expect(page1.body.creators).toHaveLength(2);

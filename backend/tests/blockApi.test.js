@@ -21,6 +21,7 @@ const { default: ServiceProviderProfile } = await import(
   "../src/models/ServiceProviderProfile.js"
 );
 const { provisionUser, signToken } = await import("../src/services/authService.js");
+const { markOnline, clearAll: clearPresence } = await import("../src/realtime/presence.js");
 
 const app = createApp();
 const BASE = "/api/blocks";
@@ -44,6 +45,8 @@ const makeCreator = async () => {
     { "verification.state": "approved", displayName: "Aria" },
     { upsert: true }
   );
+  // Discovery lists only online creators.
+  markOnline(account._id.toString(), `socket-${account._id}`);
   return account;
 };
 
@@ -60,6 +63,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  clearPresence();
   await clearTestDb();
 });
 
