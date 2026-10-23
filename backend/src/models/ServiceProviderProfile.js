@@ -91,6 +91,13 @@ const serviceProviderProfileSchema = new mongoose.Schema(
       acceptingAudioCalls: { type: Boolean },
       acceptingVideoCalls: { type: Boolean },
       acceptingChats: { type: Boolean, default: true },
+      // Rings in a row this creator let go unanswered (missed, declined, or dropped by their
+      // phone). At missedCallService's limit every switch above goes off; answering a call or
+      // touching a switch resets it.
+      missedCallStreak: { type: Number, default: 0, min: 0 },
+      // When that limit last switched them off, for the app's "you were set offline" notice.
+      // Cleared the next time they change their availability.
+      autoOfflineAt: { type: Date },
     },
 
     // Default-allow: a creator is live as soon as they sign up. `unverified` and `pending`

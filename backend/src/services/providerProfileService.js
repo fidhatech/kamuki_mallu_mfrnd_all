@@ -79,7 +79,12 @@ export const serializeOwnProfile = (profile, user) => ({
     video: profile.access.video,
     chat: profile.access.chat,
   },
-  availability: serializeAvailability(profile.availability),
+  // Only the creator's own view carries the auto-offline bookkeeping.
+  availability: {
+    ...serializeAvailability(profile.availability),
+    missedCallStreak: profile.availability?.missedCallStreak ?? 0,
+    autoOfflineAt: profile.availability?.autoOfflineAt ?? null,
+  },
   verification: {
     state: profile.verification.state,
     voiceSampleId: profile.verification.voiceSampleId
@@ -244,11 +249,15 @@ export const updateAvailability = async (userId, body) => {
     "availability.acceptingCalls": audio || video,
   };
   if (body.acceptingChats !== undefined) update["availability.acceptingChats"] = body.acceptingChats;
+  // A creator touching a switch is at their phone: the unanswered-call count starts over,
+  // and the "you were set offline" notice has been seen.
+  update["availability.missedCallStreak"] = 0;
 
-  const profile = await ServiceProviderProfile.findOneAndUpdate({ userId }, update, {
-    returnDocument: "after",
-    runValidators: true,
-  });
+  const profile = await ServiceProviderProfile.findOneAndUpdate(
+    { userId },
+    { $set: update, $unset: { "availability.autoOfflineAt": 1 } },
+    { returnDocument: "after", runValidators: true }
+  );
   // Switching everything off takes a creator out of discovery, and switching one back on
   // returns them — users' lists refresh on this rather than on their next pull.
   announceCreatorsChanged(userId);

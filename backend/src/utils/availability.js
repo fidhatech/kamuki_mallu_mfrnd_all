@@ -20,3 +20,7 @@ export const serializeAvailability = (availability) => {
     acceptingChats: availability?.acceptingChats ?? false,
   };
 };
+
+/** Is the creator taking anything at all — a call of either type, or chat? */
+export const acceptsAnything = (availability) =>
+  acceptsAudioCalls(availability) || acceptsVideoCalls(availability) || Boolean(availability?.acceptingChats);

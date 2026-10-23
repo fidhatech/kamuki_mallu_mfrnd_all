@@ -521,3 +521,103 @@ describe("ring races", () => {
     providerClient.close();
   });
 });
+
+describe("going offline after unanswered calls", () => {
+  // Rings the creator once and lets `answer` decide what happens; resolves once it is over.
+  const ringOnce = async (callerClient, providerClient, provider, answer) => {
+    const ringPromise = waitFor(providerClient, "call:ring");
+    callerClient.emit("call:initiate", { providerId: provider.id, callType: "audio" });
+    const { callId } = await ringPromise;
+    if (answer === "reject") {
+      const rejected = waitFor(callerClient, "call:rejected");
+      providerClient.emit("call:reject", { callId });
+      await rejected;
+    } else {
+      const accepted = waitFor(callerClient, "call:accepted");
+      providerClient.emit("call:accept", { callId });
+      await accepted;
+      const ended = waitFor(callerClient, "call:ended");
+      callerClient.emit("call:end", { callId });
+      await ended;
+    }
+    // The count is written after the caller hears back; let it land.
+    await new Promise((r) => setTimeout(r, 50));
+  };
+
+  const availabilityOf = async (provider) =>
+    (await ServiceProviderProfile.findOne({ userId: provider.id })).availability;
+
+  it("switches every toggle off after three cut calls in a row and tells the creator's app", async () => {
+    const caller = await makeUser("user", { balance: 1000 });
+    const provider = await makeUser("service_provider", { ratePerMinute: 0 });
+    const callerClient = await connectClient(caller.token);
+    const providerClient = await connectClient(provider.token);
+
+    await ringOnce(callerClient, providerClient, provider, "reject");
+    await ringOnce(callerClient, providerClient, provider, "reject");
+    expect((await availabilityOf(provider)).missedCallStreak).toBe(2);
+    expect((await availabilityOf(provider)).acceptingCalls).toBe(true);
+
+    const changed = waitFor(providerClient, "availability:changed");
+    await ringOnce(callerClient, providerClient, provider, "reject");
+    const event = await changed;
+    expect(event).toMatchObject({
+      reason: "missed_calls",
+      missedCalls: 3,
+      availability: { acceptingCalls: false, acceptingAudioCalls: false, acceptingVideoCalls: false, acceptingChats: false },
+    });
+
+    const availability = await availabilityOf(provider);
+    expect(availability).toMatchObject({
+      acceptingAudioCalls: false,
+      acceptingVideoCalls: false,
+      acceptingChats: false,
+      missedCallStreak: 0,
+    });
+    expect(availability.autoOfflineAt).toBeInstanceOf(Date);
+
+    // And they are no longer callable.
+    const error = waitFor(callerClient, "call:error");
+    callerClient.emit("call:initiate", { providerId: provider.id, callType: "audio" });
+    expect((await error).code).toBe("creator_unavailable");
+
+    callerClient.close();
+    providerClient.close();
+  });
+
+  it("starts the count over when the creator answers", async () => {
+    const caller = await makeUser("user", { balance: 1000 });
+    const provider = await makeUser("service_provider", { ratePerMinute: 0 });
+    const callerClient = await connectClient(caller.token);
+    const providerClient = await connectClient(provider.token);
+
+    await ringOnce(callerClient, providerClient, provider, "reject");
+    await ringOnce(callerClient, providerClient, provider, "reject");
+    await ringOnce(callerClient, providerClient, provider, "accept");
+    expect((await availabilityOf(provider)).missedCallStreak).toBe(0);
+    await ringOnce(callerClient, providerClient, provider, "reject");
+
+    expect(await availabilityOf(provider)).toMatchObject({ acceptingCalls: true, missedCallStreak: 1 });
+
+    callerClient.close();
+    providerClient.close();
+  });
+
+  it("counts a ring that times out unanswered", async () => {
+    const caller = await makeUser("user", { balance: 1000 });
+    const provider = await makeUser("service_provider", { ratePerMinute: 0 });
+    const callerClient = await connectClient(caller.token);
+    const providerClient = await connectClient(provider.token);
+
+    const ringPromise = waitFor(providerClient, "call:ring");
+    callerClient.emit("call:initiate", { providerId: provider.id, callType: "audio" });
+    await ringPromise;
+    await waitFor(callerClient, "call:missed");
+    await new Promise((r) => setTimeout(r, 50));
+
+    expect((await availabilityOf(provider)).missedCallStreak).toBe(1);
+
+    callerClient.close();
+    providerClient.close();
+  });
+});

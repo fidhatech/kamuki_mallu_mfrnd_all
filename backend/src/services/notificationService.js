@@ -14,6 +14,7 @@ export const INBOX_TYPES = new Set([
   "coins_granted",
   "coins_deducted",
   "payment_update",
+  "availability_off",
   "test",
 ]);
 

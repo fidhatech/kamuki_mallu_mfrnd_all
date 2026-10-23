@@ -36,6 +36,7 @@ export const TYPES = [
   "coins_granted",
   "coins_deducted",
   "payment_update",
+  "availability_off",
   "test",
 ];
 
@@ -65,6 +66,20 @@ export const registerDevice = async (userId, { token, platform } = {}) => {
 export const unregisterDevice = async (userId, token) => {
   if (typeof token !== "string" || !token) throw new AppError(400, "token is required");
   await Device.deleteOne({ token, userId });
+};
+
+/**
+ * Which of these accounts a push can plausibly reach — canWake for many at once. Discovery
+ * uses it to keep listing a creator whose app is killed but whose phone will still ring.
+ */
+export const wakeableUserIds = async (userIds) => {
+  if (!userIds.length) return [];
+  const platforms = [];
+  if (provider.isConfigured()) platforms.push(...PLATFORMS.filter((p) => p !== VOIP_PLATFORM));
+  if (voipProvider.isConfigured()) platforms.push(VOIP_PLATFORM);
+  if (!platforms.length) return [];
+  const ids = await Device.distinct("userId", { userId: { $in: userIds }, platform: { $in: platforms } });
+  return ids.map(String);
 };
 
 /** Can a push plausibly reach this account? Used to ring a creator whose socket is gone. */
@@ -281,6 +296,24 @@ export const notifyCallEnded = ({ callId, providerId, reason, callerName, callTy
               body: callerName,
             }
           : {}),
+      },
+    })
+  );
+
+/**
+ * The creator let too many calls in a row go unanswered and was switched offline
+ * (missedCallService). Lands in their notification list too, so a phone that was away from
+ * them still says why they stopped getting calls.
+ */
+export const notifyAutoOffline = ({ creatorId, missedCalls }) =>
+  dispatch("availability_off", () =>
+    sendToUsers([creatorId], {
+      type: "availability_off",
+      priority: "high",
+      data: {
+        missedCalls: String(missedCalls),
+        title: "You're offline now",
+        body: `You missed ${missedCalls} calls in a row, so calls and chat were switched off. Turn them back on when you're ready.`,
       },
     })
   );

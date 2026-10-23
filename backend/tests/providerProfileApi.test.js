@@ -87,6 +87,8 @@ describe("GET /api/provider/me", () => {
       acceptingAudioCalls: true,
       acceptingVideoCalls: true,
       acceptingChats: true,
+      missedCallStreak: 0,
+      autoOfflineAt: null,
     });
     // Default-allow: a creator is live from signup.
     expect(res.body.verification.state).toBe("approved");
@@ -243,7 +245,29 @@ describe("PATCH /api/provider/me/availability", () => {
       acceptingAudioCalls: false,
       acceptingVideoCalls: false,
       acceptingChats: true,
+      missedCallStreak: 0,
+      autoOfflineAt: null,
     });
+  });
+
+  it("starts the unanswered-call count over and clears the auto-offline notice", async () => {
+    await ServiceProviderProfile.updateOne(
+      { userId: creator._id },
+      {
+        "availability.acceptingAudioCalls": false,
+        "availability.acceptingVideoCalls": false,
+        "availability.acceptingChats": false,
+        "availability.missedCallStreak": 2,
+        "availability.autoOfflineAt": new Date(),
+      }
+    );
+
+    const res = await asCreator(request(app).patch("/api/provider/me/availability")).send({
+      acceptingAudioCalls: true,
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.availability).toMatchObject({ acceptingAudioCalls: true, missedCallStreak: 0, autoOfflineAt: null });
   });
 
   it("turns video off on its own and keeps acceptingCalls true while audio is on", async () => {

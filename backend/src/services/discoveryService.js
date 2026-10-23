@@ -10,12 +10,15 @@ import { ageFrom } from "./providerProfileService.js";
 import { blocksOf, periodDaysOf } from "./platformPricingService.js";
 import { AppError } from "../utils/AppError.js";
 import { paginate, parseLimit } from "../utils/cursor.js";
-import { serializeAvailability } from "../utils/availability.js";
+import { acceptsAnything, serializeAvailability } from "../utils/availability.js";
+import { canWake, wakeableUserIds } from "./pushService.js";
 import { requireObjectId } from "../utils/objectId.js";
 
 // Sorts are keyset-paginated, so each one needs a stable field ON the document.
 //
-// Discovery lists only creators who are online right now, whatever the sort, so `online`
+// Discovery lists only creators who are online right now, whatever the sort — "online" being
+// a live socket, OR a switch on and a phone a push can wake (the app backgrounded, swiped
+// away or killed still rings; missedCallService switches off whoever stops answering) — so `online`
 // survives purely so older app builds that send `sort=online` keep working. Presence lives
 // in this process's memory, not in Mongo, so it is a filter here and never a pagination key.
 const SORTS = {
@@ -65,7 +68,11 @@ const forViewer = (card, viewerRole) => {
   return rest;
 };
 
-const serializeCard = async (profile, user, viewerId) => ({
+/** Online for a caller: a live socket, or taking something with a phone a push can ring. */
+const isReachable = async (profile) =>
+  isOnline(profile.userId) || (acceptsAnything(profile.availability) && (await canWake(profile.userId)));
+
+const serializeCard = async (profile, user, viewerId, online) => ({
   id: profile.userId.toString(),
   name: user?.name ?? null,
   displayName: profile.displayName ?? user?.name ?? null,
@@ -74,7 +81,7 @@ const serializeCard = async (profile, user, viewerId) => ({
   age: ageFrom(profile.dateOfBirth),
   languages: profile.languages ?? [],
   categories: profile.categories ?? [],
-  online: isOnline(profile.userId),
+  online,
   profilePhotoUrl: await photoUrl(profile.profilePhotoId, viewerId),
   pricing: {
     audioPerMinute: profile.pricing.audioPerMinute ?? null,
@@ -129,11 +136,20 @@ export const listCreators = async (viewerId, query = {}, viewerRole = "user") =>
   excluded.push(new mongoose.Types.ObjectId(String(viewerId)));
   filter.userId = { $nin: excluded };
 
-  // Offline creators are never listed — `?online=true` is now simply always on.
-  const online = getOnlineUserIds().filter((id) => mongoose.Types.ObjectId.isValid(id));
+  // Offline creators are never listed — `?online=true` is now simply always on. A creator
+  // whose socket is gone still counts while a push can ring them; the accepting-something
+  // filter below keeps that to creators with a switch on.
+  const connected = getOnlineUserIds().filter((id) => mongoose.Types.ObjectId.isValid(id));
+  const wakeable = await wakeableUserIds(
+    await ServiceProviderProfile.distinct("userId", {
+      "verification.state": "approved",
+      $or: ACCEPTING_SOMETHING,
+    })
+  );
+  const reachable = new Set([...connected, ...wakeable]);
   filter.userId = {
     ...filter.userId,
-    $in: online.map((id) => new mongoose.Types.ObjectId(id)),
+    $in: [...reachable].map((id) => new mongoose.Types.ObjectId(id)),
   };
   // Under $and, not as a bare $or: the cursor's keyset filter is its own $or, spread over
   // this object, and would overwrite this one from page two on.
@@ -170,7 +186,7 @@ export const listCreators = async (viewerId, query = {}, viewerRole = "user") =>
 
   const creators = await Promise.all(
     page.rows.map((profile) =>
-      serializeCard(profile, userById.get(profile.userId.toString()), viewerId)
+      serializeCard(profile, userById.get(profile.userId.toString()), viewerId, true)
     )
   );
 
@@ -206,7 +222,7 @@ export const getCreatorProfile = async (creatorId, viewerId, viewerRole = "user"
     throw new AppError(access.content.reason === "blocked" ? 403 : 404, access.content.reason);
   }
 
-  const card = await serializeCard(profile, creator, viewerId);
+  const card = await serializeCard(profile, creator, viewerId, await isReachable(profile));
   const { content } = await listCreatorContent(creatorId, {
     viewerId,
     limit: PREVIEW_CONTENT_LIMIT,

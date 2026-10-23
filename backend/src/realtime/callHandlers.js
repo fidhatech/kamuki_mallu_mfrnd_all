@@ -14,6 +14,7 @@ import { canAccess } from "../services/accessService.js";
 import { commissionFor, creatorShare } from "../services/platformPricingService.js";
 import { startBilling, stopBilling } from "../services/sessionBillingService.js";
 import { canWake, notifyIncomingCall, notifyCallEnded } from "../services/pushService.js";
+import { recordUnansweredCall, resetMissedCalls } from "../services/missedCallService.js";
 
 const RING_TIMEOUT_MS = Number(process.env.RING_TIMEOUT_MS) || 30_000;
 
@@ -77,6 +78,8 @@ export const rejectCall = async (io, callId, providerId) => {
   removeCall(callId);
   await Call.findByIdAndUpdate(callId, { status: "rejected" });
   io?.to(getSocketId(entry.callerId)).emit("call:rejected", { callId });
+  // Cutting a ring counts toward going offline exactly like letting it ring out.
+  recordUnansweredCall(io, entry.providerId);
   return true;
 };
 
@@ -149,6 +152,7 @@ export const registerCallHandlers = (io, socket) => {
       // The creator's in-app ring screen was never told, and sat there after the caller had
       // long been shown "No answer".
       io.to(getSocketId(entry.providerId)).emit("call:missed", { callId });
+      recordUnansweredCall(io, entry.providerId);
     }, RING_TIMEOUT_MS);
     setTimeoutHandle(callId, timeoutHandle);
 
@@ -174,6 +178,7 @@ export const registerCallHandlers = (io, socket) => {
     clearRing(callId, entry, "answered");
     clearTimeout(entry.timeoutHandle);
     setStatus(callId, "ongoing");
+    resetMissedCalls(userId);
     const call = await Call.findByIdAndUpdate(
       callId,
       { status: "ongoing", startedAt: new Date() },
@@ -282,6 +287,8 @@ export const registerCallHandlers = (io, socket) => {
       await Call.findByIdAndUpdate(callId, { status: isCaller ? "cancelled" : "missed" });
       io.to(getSocketId(otherUserId)).emit(isCaller ? "call:cancelled" : "call:missed", { callId });
       removeCall(callId);
+      // The creator's own phone dropping the ring is one more call they didn't take.
+      if (!isCaller) recordUnansweredCall(io, userId);
     } else {
       await endCall(io, callId, entry, "ended_by_participant");
     }

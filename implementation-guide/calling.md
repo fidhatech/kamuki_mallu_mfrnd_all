@@ -131,6 +131,26 @@ Notes:
 - The 30s window is a server-side constant (`RING_TIMEOUT_MS`, default 30000ms) — not configurable per-call and not something the client controls or should try to reproduce.
 - **`call:missed` always means "the caller specifically" is being told the call went unanswered** — whether from an actual timeout or from the provider disconnecting while the call was still ringing (see next section). Don't build separate handling for "timed out" vs "provider vanished" — from the frontend's perspective they're the same event with the same meaning.
 
+## Going offline after unanswered calls (creator app)
+
+A creator with any switch on is listed as **online** even when their app is backgrounded, swiped
+away or killed — as long as a push can ring their phone (a registered FCM device, or a PushKit
+token on iOS). Discovery's `online` flag and list both use that rule.
+
+The counterweight: every ring the creator does not take — it **times out** (`missed`), they
+**decline** it (`call:reject` or `POST /api/calls/:id/reject`), or their own phone **drops the
+socket** mid-ring with no device to fall back on — adds one to `availability.missedCallStreak`.
+At **3 in a row** the server switches audio, video and chat all off, takes them out of discovery,
+and tells the creator:
+
+- over the socket, if connected — `availability:changed`:
+  `{ reason: "missed_calls", missedCalls: 3, availability: { acceptingCalls, acceptingAudioCalls, acceptingVideoCalls, acceptingChats }, autoOfflineAt }`
+- by push, type `availability_off` (with `title` / `body`; also lands in the notification list).
+
+Answering a call resets the count, and so does any `PATCH /api/provider/me/availability`, which
+also clears `availability.autoOfflineAt`. Both fields appear only on the creator's own profile
+(`GET /api/provider/me`). A caller hanging up while it rings (`cancelled`) does not count.
+
 ## Disconnect / cleanup behavior
 
 Socket.IO's `disconnect` event on either side is handled server-side as if that user had taken the equivalent explicit action, so **the frontend needs no special-case logic for "the other side dropped" vs. "the other side clicked a button"** — the same events fire either way:
