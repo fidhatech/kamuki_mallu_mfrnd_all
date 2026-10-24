@@ -10,6 +10,7 @@ import swaggerSpec from "./config/swagger.js";
 import appLogger from "./utils/appLogger.js";
 import apiRoutes from "./routes/index.js";
 import seedRoutes from "./routes/seed.route.js";
+import downloadRoutes from "./routes/download.route.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -40,6 +41,9 @@ export const createApp = () => {
   app.use("/privacy", express.static(path.join(__dirname, "..", "public", "privacy")));
   app.use("/delete-account", express.static(path.join(__dirname, "..", "public", "delete-account")));
   app.use("/child-safety", express.static(path.join(__dirname, "..", "public", "child-safety")));
+
+  // Ad "Download" link: sends each phone to its app store (see appLinkService).
+  app.use("/download", downloadRoutes);
 
   app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
