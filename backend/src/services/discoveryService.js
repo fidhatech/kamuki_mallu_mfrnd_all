@@ -119,6 +119,40 @@ const blockedIds = async (viewerId) => {
   );
 };
 
+// A cursor into the busy phase is prefixed; a bare cursor (and every cursor an older build
+// holds) is the free phase. "busy." alone means the busy phase from its first row.
+const BUSY_PHASE = "busy.";
+
+const pageFreeThenBusy = async (filter, { freeIds, busyIds, cursor, limit, sort }) => {
+  const opts = { sortField: sort.field, direction: sort.direction };
+  const phaseFilter = (ids) => ({ ...filter, userId: { ...filter.userId, $in: ids } });
+  const pageBusy = (busyCursor, busyLimit) =>
+    paginate(ServiceProviderProfile, phaseFilter(busyIds), {
+      ...opts,
+      cursor: busyCursor || undefined,
+      limit: busyLimit,
+    });
+
+  if (typeof cursor === "string" && cursor.startsWith(BUSY_PHASE)) {
+    const page = await pageBusy(cursor.slice(BUSY_PHASE.length), limit);
+    return { rows: page.rows, nextCursor: page.nextCursor && BUSY_PHASE + page.nextCursor };
+  }
+
+  const free = await paginate(ServiceProviderProfile, phaseFilter(freeIds), { ...opts, cursor, limit });
+  if (free.nextCursor) return free;
+
+  const remaining = limit - free.rows.length;
+  if (remaining === 0) {
+    const anyBusy = await ServiceProviderProfile.exists(phaseFilter(busyIds));
+    return { rows: free.rows, nextCursor: anyBusy ? BUSY_PHASE : null };
+  }
+  const busy = await pageBusy(null, remaining);
+  return {
+    rows: [...free.rows, ...busy.rows],
+    nextCursor: busy.nextCursor && BUSY_PHASE + busy.nextCursor,
+  };
+};
+
 export const listCreators = async (viewerId, query = {}, viewerRole = "user") => {
   const limit = parseLimit(query.limit);
   const sortKey = query.sort ?? "popular";
@@ -150,11 +184,13 @@ export const listCreators = async (viewerId, query = {}, viewerRole = "user") =>
       $or: ACCEPTING_SOMETHING,
     })
   );
-  const reachable = new Set([...connected, ...wakeable]);
-  filter.userId = {
-    ...filter.userId,
-    $in: [...reachable].map((id) => new mongoose.Types.ObjectId(id)),
-  };
+  const reachable = [...new Set([...connected, ...wakeable])];
+  // Creators on another call are listed after everyone free to take one. Busy lives in
+  // memory, like presence, so it cannot be a sort key: the list is paged in two phases,
+  // free creators then busy ones, and the cursor says which phase it is in.
+  const toIds = (ids) => ids.map((id) => new mongoose.Types.ObjectId(id));
+  const freeIds = toIds(reachable.filter((id) => !isUserBusy(id)));
+  const busyIds = toIds(reachable.filter((id) => isUserBusy(id)));
   // Under $and, not as a bare $or: the cursor's keyset filter is its own $or, spread over
   // this object, and would overwrite this one from page two on.
   filter.$and = [{ $or: ACCEPTING_SOMETHING }];
@@ -178,12 +214,7 @@ export const listCreators = async (viewerId, query = {}, viewerRole = "user") =>
 
   if (query.hasContent === "true") filter["stats.contentCount"] = { $gt: 0 };
 
-  const page = await paginate(ServiceProviderProfile, filter, {
-    cursor: query.cursor,
-    limit,
-    sortField: sort.field,
-    direction: sort.direction,
-  });
+  const page = await pageFreeThenBusy(filter, { freeIds, busyIds, cursor: query.cursor, limit, sort });
 
   const users = await User.find({ _id: { $in: page.rows.map((p) => p.userId) } });
   const userById = new Map(users.map((u) => [u._id.toString(), u]));

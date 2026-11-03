@@ -117,6 +117,44 @@ describe("GET /api/creators", () => {
     expect(res.body.creators[0].busy).toBe(false);
   });
 
+  it("lists busy creators after every free one, across pages", async () => {
+    const other = await provisionUser({ phone: uniquePhone(), name: "Other", role: "user" });
+    const busyCreator = await makeCreator({ "stats.subscriberCount": 100 });
+    const free1 = await makeCreator({ "stats.subscriberCount": 5 });
+    const free2 = await makeCreator({ "stats.subscriberCount": 1 });
+    registerCall("call-b", { callerId: other._id, providerId: busyCreator._id, callerName: "Other", callType: "audio" });
+
+    let res = await asUser(request(app).get(BASE));
+    expect(res.body.creators.map((c) => c.id)).toEqual([
+      free1._id.toString(),
+      free2._id.toString(),
+      busyCreator._id.toString(),
+    ]);
+
+    const seen = [];
+    let cursor;
+    for (let i = 0; i < 5; i += 1) {
+      const url = cursor ? `${BASE}?limit=2&cursor=${encodeURIComponent(cursor)}` : `${BASE}?limit=2`;
+      res = await asUser(request(app).get(url));
+      expect(res.status).toBe(200);
+      seen.push(...res.body.creators.map((c) => c.id));
+      cursor = res.body.nextCursor;
+      if (!cursor) break;
+    }
+    expect(seen).toEqual([free1._id.toString(), free2._id.toString(), busyCreator._id.toString()]);
+
+    // A page that ends exactly on the last free creator still leads on to the busy ones.
+    res = await asUser(request(app).get(`${BASE}?limit=1`));
+    res = await asUser(request(app).get(`${BASE}?limit=1&cursor=${encodeURIComponent(res.body.nextCursor)}`));
+    expect(res.body.creators.map((c) => c.id)).toEqual([free2._id.toString()]);
+    expect(res.body.nextCursor).toBeTruthy();
+    res = await asUser(request(app).get(`${BASE}?limit=1&cursor=${encodeURIComponent(res.body.nextCursor)}`));
+    expect(res.body.creators.map((c) => c.id)).toEqual([busyCreator._id.toString()]);
+    expect(res.body.nextCursor).toBeNull();
+
+    removeCall("call-b");
+  });
+
   it.each(["unverified", "pending", "rejected"])("hides a creator in state %s", async (state) => {
     await makeCreator({ "verification.state": state });
     const res = await asUser(request(app).get(BASE));
