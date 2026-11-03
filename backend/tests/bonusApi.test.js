@@ -10,6 +10,8 @@ const { default: CoinGrant } = await import("../src/models/CoinGrant.js");
 const { hashPassword, provisionUser, signToken } = await import("../src/services/authService.js");
 const { applyTransaction } = await import("../src/services/walletService.js");
 const { markInterruptedGrants } = await import("../src/services/bonusService.js");
+const { deleteOwnAccount } = await import("../src/services/accountService.js");
+const { default: SignupBonusClaim } = await import("../src/models/SignupBonusClaim.js");
 
 // Free coins: a welcome bonus for new accounts, admin grants to one account / a list / a role /
 // a segment, and removals with a reason. All of it through the ledger, none of it twice.
@@ -67,6 +69,49 @@ describe("welcome bonus", () => {
     expect(row).toMatchObject({ type: "signup_bonus", amount: 100, note: "Welcome to the club" });
     // Existing accounts are never back-filled.
     expect(await balanceOf(before._id)).toBe(0);
+  });
+
+  it("is paid once per phone number: deleting the account and signing up again pays nothing", async () => {
+    await asAdmin(request(app).patch("/api/admin/bonus/settings")).send({ signupBonus: { user: 100, service_provider: 50 } });
+    const number = phone();
+    const first = await provisionUser({ phone: number, name: "First", role: "user" });
+    expect(first.welcomeBonus).toBe(100);
+    // Only a hash is kept, never the number itself.
+    const claim = await SignupBonusClaim.findOne({ userId: first._id }).lean();
+    expect(claim.identityHash).not.toContain(number.slice(1));
+
+    await deleteOwnAccount(first._id);
+    const again = await provisionUser({ phone: number, name: "Again", role: "user" });
+    expect(again.welcomeBonus).toBe(0);
+    expect(await balanceOf(again._id)).toBe(0);
+    expect(await WalletTransaction.countDocuments({ userId: again._id, type: "signup_bonus" })).toBe(0);
+
+    // Coming back in the other role doesn't pay either; a different number still does.
+    await deleteOwnAccount(again._id);
+    const asCreator = await provisionUser({ phone: number, name: "Host", role: "service_provider" });
+    expect(asCreator.welcomeBonus).toBe(0);
+    expect((await makeUser()).welcomeBonus).toBe(100);
+  });
+
+  it("remembers accounts paid before claims existed, when they are deleted", async () => {
+    await asAdmin(request(app).patch("/api/admin/bonus/settings")).send({ signupBonus: { user: 100 } });
+    const number = phone();
+    const old = await provisionUser({ phone: number, name: "Old", role: "user" });
+    await SignupBonusClaim.deleteMany({}); // as if paid before this change shipped
+
+    await deleteOwnAccount(old._id);
+    expect(await SignupBonusClaim.countDocuments()).toBe(1);
+    const again = await provisionUser({ phone: number, name: "Again", role: "user" });
+    expect(again.welcomeBonus).toBe(0);
+  });
+
+  it("is paid once per Google account too", async () => {
+    await asAdmin(request(app).patch("/api/admin/bonus/settings")).send({ signupBonus: { user: 100 } });
+    const first = await provisionUser({ googleId: "g-123", name: "G", role: "user" });
+    expect(first.welcomeBonus).toBe(100);
+    await deleteOwnAccount(first._id);
+    const again = await provisionUser({ googleId: "g-123", name: "G", role: "user" });
+    expect(again.welcomeBonus).toBe(0);
   });
 
   it("rejects bad amounts", async () => {

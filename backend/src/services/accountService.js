@@ -5,6 +5,8 @@ import Media from "../models/Media.js";
 import Device from "../models/Device.js";
 import PayoutMethod from "../models/PayoutMethod.js";
 import WithdrawalRequest from "../models/WithdrawalRequest.js";
+import WalletTransaction from "../models/WalletTransaction.js";
+import { recordSignupBonusClaim } from "./bonusService.js";
 import { deleteObject, isConfigured as storageConfigured } from "./storage/providers/s3.js";
 import { isUserBusy } from "../realtime/callRegistry.js";
 import { findSessionsForUser } from "../realtime/chatRegistry.js";
@@ -28,6 +30,8 @@ export const DELETED_NAME = "Deleted user";
  *   - their posts and uploaded media are soft-deleted (hidden everywhere at once) and the
  *     S3 objects removed in the background.
  *   - push devices and payout methods (sealed bank / UPI details) are deleted outright.
+ *   - a hash of the phone / Google / Apple id is kept if the account had a welcome bonus,
+ *     so signing up again on the same identity doesn't pay the bonus twice.
  *
  * Wallet balance and ledger rows are kept, unowned, as financial records. Any remaining
  * balance is forfeited — the app warns about that before calling this.
@@ -52,6 +56,14 @@ export const deleteOwnAccount = async (userId, { ip } = {}) => {
 
   const now = new Date();
   const media = await Media.find({ ownerId: userId, deletedAt: null }).select("s3Key").lean();
+
+  // The phone / Google / Apple id is about to be freed for a new signup. If this account was
+  // paid a welcome bonus, remember (hashed) that the identity had it, so signing up again
+  // doesn't pay it twice. Accounts paid since claims existed already have one; this covers
+  // the ones paid before.
+  if (await WalletTransaction.exists({ userId: user._id, type: "signup_bonus" })) {
+    await recordSignupBonusClaim(user);
+  }
 
   // The raw collection, not the model: `phone` is immutable and required for this role,
   // and removing it is exactly the point.

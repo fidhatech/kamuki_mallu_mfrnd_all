@@ -70,3 +70,10 @@ export const ensurePushIndexes = async () => {
   // Profile → Notifications: per-user newest-first, the unread badge, and the 90-day TTL.
   await mongoose.model("Notification").syncIndexes();
 };
+
+// Welcome-bonus claims. The unique identityHash index is what stops a re-registration (or two
+// racing signups) on the same phone / Google / Apple id from being paid the bonus twice, so it
+// must exist before the first signup, not lazily.
+export const ensureBonusClaimIndexes = async () => {
+  await mongoose.model("SignupBonusClaim").syncIndexes();
+};

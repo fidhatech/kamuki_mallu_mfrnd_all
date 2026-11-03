@@ -9,6 +9,7 @@ import {
   ensureWalletTransactionIndexes,
   ensurePayoutIndexes,
   ensurePushIndexes,
+  ensureBonusClaimIndexes,
 } from "./config/indexes.js";
 import {
   expireLapsedSubscriptions,
@@ -60,6 +61,9 @@ const startServer = async () => {
 
     // The unique token index is what keeps device registration idempotent.
     await ensurePushIndexes();
+
+    // The unique identity index is what stops a re-registration being paid a second welcome bonus.
+    await ensureBonusClaimIndexes();
 
     // Phase 5 moved the creator's flat rates into pricing.*. Must run before anything reads
     // a profile, or a pre-Phase-5 creator's rates read back as 0 and their calls go free.

@@ -1,5 +1,7 @@
+import crypto from "node:crypto";
 import mongoose from "mongoose";
 import BonusSettings from "../models/BonusSettings.js";
+import SignupBonusClaim from "../models/SignupBonusClaim.js";
 import CoinGrant from "../models/CoinGrant.js";
 import User from "../models/User.js";
 import Wallet from "../models/Wallet.js";
@@ -76,17 +78,75 @@ export const updateBonusSettings = async (body = {}, adminId) => {
 };
 
 /**
+ * Hashes of every sign-in identity on an account (phone, Google id, Apple id). Hashed so a
+ * claim kept after the account is deleted doesn't keep the phone number around.
+ */
+const identityHashes = (user) =>
+  [
+    user.phone && `phone:${user.phone}`,
+    user.googleId && `google:${user.googleId}`,
+    user.appleId && `apple:${user.appleId}`,
+  ]
+    .filter(Boolean)
+    .map((id) => crypto.createHash("sha256").update(id).digest("hex"));
+
+/**
+ * Record that this account's identities have had their welcome bonus, so a later account on
+ * the same phone / Google / Apple id (after this one is deleted) isn't paid again. Idempotent.
+ */
+export const recordSignupBonusClaim = async (user) => {
+  const hashes = identityHashes(user);
+  if (!hashes.length) return;
+  await SignupBonusClaim.bulkWrite(
+    hashes.map((identityHash) => ({
+      updateOne: {
+        filter: { identityHash },
+        update: { $setOnInsert: { identityHash, userId: user._id } },
+        upsert: true,
+      },
+    })),
+    { ordered: false }
+  );
+};
+
+/**
  * Credit a brand-new account its welcome bonus. Returns what was given (0 when off). Never
  * throws: a bonus hiccup must not fail a signup — it's logged and the account still exists.
+ *
+ * Once per person, not once per account: a phone number / Google / Apple account that was
+ * paid a welcome bonus before (on an account since deleted) gets nothing the second time.
  */
 export const applySignupBonus = async (user) => {
   try {
     const settings = await getSettingsDoc();
     const amount = settings.signupBonus?.[user.role] ?? 0;
     if (!(amount > 0)) return 0;
-    await applyTransaction(user._id, "signup_bonus", amount, "signup", null, {
-      note: settings.signupMessage || "Welcome bonus",
-    });
+
+    // Claim first: the unique index lets exactly one account per identity through, so a
+    // re-registration after deleting the account — or two signups racing — gets nothing.
+    const hashes = identityHashes(user);
+    if (hashes.length) {
+      if (await SignupBonusClaim.exists({ identityHash: { $in: hashes } })) {
+        appLogger.info(`No welcome bonus for ${user._id}: this identity already had one`, "BONUS");
+        return 0;
+      }
+      try {
+        await SignupBonusClaim.insertMany(hashes.map((identityHash) => ({ identityHash, userId: user._id })));
+      } catch (err) {
+        if (err?.code === 11000) return 0;
+        throw err;
+      }
+    }
+
+    try {
+      await applyTransaction(user._id, "signup_bonus", amount, "signup", null, {
+        note: settings.signupMessage || "Welcome bonus",
+      });
+    } catch (err) {
+      // Not paid after all — free the identity so it isn't locked out of a bonus it never got.
+      await SignupBonusClaim.deleteMany({ identityHash: { $in: hashes }, userId: user._id }).catch(() => {});
+      throw err;
+    }
     return amount;
   } catch (err) {
     appLogger.error(`Signup bonus failed for ${user._id}`, "BONUS", err);
