@@ -3,6 +3,7 @@ import ServiceProviderProfile from "../models/ServiceProviderProfile.js";
 import User from "../models/User.js";
 import Block from "../models/Block.js";
 import { isOnline, getOnlineUserIds } from "../realtime/presence.js";
+import { isUserBusy } from "../realtime/callRegistry.js";
 import { canAccess } from "./accessService.js";
 import { listCreatorContent } from "./contentService.js";
 import { getViewUrl } from "./storageService.js";
@@ -82,6 +83,9 @@ const serializeCard = async (profile, user, viewerId, online) => ({
   languages: profile.languages ?? [],
   categories: profile.categories ?? [],
   online,
+  // On a call (or being rung) right now: the app shows "In another call" and holds the call
+  // button rather than letting the user tap it and be told so.
+  busy: isUserBusy(profile.userId),
   profilePhotoUrl: await photoUrl(profile.profilePhotoId, viewerId),
   pricing: {
     audioPerMinute: profile.pricing.audioPerMinute ?? null,

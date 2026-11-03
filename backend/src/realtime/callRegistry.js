@@ -1,3 +1,5 @@
+import { announceCreatorsChanged } from "./discoveryEvents.js";
+
 const activeCalls = new Map();
 
 export const registerCall = (callId, { callerId, providerId, callerName, callType }) => {
@@ -10,12 +12,17 @@ export const registerCall = (callId, { callerId, providerId, callerName, callTyp
     status: "ringing",
     timeoutHandle: null,
   });
+  // The creator is busy now — discovery shows that on their card, so lists refresh.
+  announceCreatorsChanged(providerId);
 };
 
 export const getCall = (callId) => activeCalls.get(callId);
 
 export const removeCall = (callId) => {
+  const entry = activeCalls.get(callId);
   activeCalls.delete(callId);
+  // Free again, unless they're somehow on another call too.
+  if (entry && !isUserBusy(entry.providerId)) announceCreatorsChanged(entry.providerId);
 };
 
 export const setTimeoutHandle = (callId, handle) => {

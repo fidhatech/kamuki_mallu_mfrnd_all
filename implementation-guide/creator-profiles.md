@@ -81,6 +81,7 @@ The home screen. Every creator appears from signup; only those an admin has **su
       "languages": ["hindi", "english"],
       "categories": ["music"],
       "online": true,
+      "busy": false,
       "profilePhotoUrl": "https://...s3...?X-Amz-Signature=...",
       "pricing": { "audioPerMinute": 10, "videoPerMinute": 20, "chatPerMinute": 5, "subscriptionWeekly": 100 },
       "access": { "audio": "open", "video": "subscribers_only", "chat": "open" },
@@ -96,6 +97,7 @@ Notes for the list screen:
 
 - `access` here is the creator's **rule**, not a verdict for you. `"video": "subscribers_only"` means video needs a subscription; it does not tell you whether *you* have one. Use it to draw a lock badge; get the real answer from the profile endpoint before letting someone start something.
 - `profilePhotoUrl` is a presigned URL good for ~15 minutes. Don't persist it. It is `null` when the creator has no photo, or their photo has been hidden by a suspension.
+- `busy` is `true` while the creator is on a call (or being rung) with someone else. Show it on the card ("In another call") and hold the call buttons — tapping would only get the `busy` error from `call:initiate`. It flips back the moment the call ends; both edges fire `creators:changed`, so a list that refetches on that event stays current.
 - `online` comes from live socket presence and changes constantly. Re-fetch the first page when the screen regains focus rather than trusting a 10-minute-old list.
 
 > **`sort=online` is a filter, not an ordering.** It means "online creators, most popular first". Presence lives in the API server's memory rather than the database, so it cannot be a stable pagination key — sorting by it would repeat and skip rows as people connect and disconnect mid-scroll. `?online=true` does the same thing on any sort.

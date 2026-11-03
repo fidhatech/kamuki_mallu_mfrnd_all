@@ -25,6 +25,7 @@ const { default: Block } = await import("../src/models/Block.js");
 const { default: Subscription } = await import("../src/models/Subscription.js");
 const { markOnline, clearAll: clearPresence } = await import("../src/realtime/presence.js");
 const { provisionUser, signToken } = await import("../src/services/authService.js");
+const { registerCall, removeCall, clearAll: clearCalls } = await import("../src/realtime/callRegistry.js");
 const { applyTransaction } = await import("../src/services/walletService.js");
 
 const app = createApp();
@@ -72,6 +73,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   clearPresence();
+  clearCalls();
   await clearTestDb();
 });
 
@@ -95,6 +97,24 @@ describe("GET /api/creators", () => {
       online: true,
     });
     expect(res.body.creators[0].pricing.audioPerMinute).toBe(10);
+  });
+
+  it("marks a creator who is on another call as busy, until the call ends", async () => {
+    const creator = await makeCreator();
+    const other = await provisionUser({ phone: uniquePhone(), name: "Other", role: "user" });
+
+    let res = await asUser(request(app).get(BASE));
+    expect(res.body.creators[0].busy).toBe(false);
+
+    registerCall("call-1", { callerId: other._id, providerId: creator._id, callerName: "Other", callType: "audio" });
+    res = await asUser(request(app).get(BASE));
+    expect(res.body.creators[0]).toMatchObject({ id: creator._id.toString(), online: true, busy: true });
+    res = await asUser(request(app).get(`${BASE}/${creator._id}`));
+    expect(res.body.busy ?? res.body.creator?.busy).toBe(true);
+
+    removeCall("call-1");
+    res = await asUser(request(app).get(BASE));
+    expect(res.body.creators[0].busy).toBe(false);
   });
 
   it.each(["unverified", "pending", "rejected"])("hides a creator in state %s", async (state) => {
