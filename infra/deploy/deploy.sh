@@ -25,6 +25,10 @@ healthy() {
 
 switch_to "$REL"
 if healthy; then
+  # TURN is what carries a call's audio/video between phones on mobile networks. Re-applied
+  # on every release so a config fix reaches a box that bootstrapped long ago; a failure
+  # here is loud but doesn't roll back a healthy API.
+  bash "$REL/infra/deploy/coturn.sh" "$REL" || echo "warning: coturn setup failed — calls may have no audio/video" >&2
   echo "deploy ok: $(cat "$REL/REVISION" 2>/dev/null || basename "$REL")"
   # Keep the five newest releases for rollback.
   ls -1dt "$ROOT"/releases/*/ | tail -n +6 | xargs -r rm -rf

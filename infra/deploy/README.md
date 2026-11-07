@@ -55,8 +55,8 @@ from the instance role — don't put `AWS_ACCESS_KEY_ID` in the secret.
 
 To add or change a value (msg91, Razorpay, Firebase — see `backend/.env.example`):
 edit the secret in the console, then re-run the workflow (Actions → Deploy Backend →
-Run workflow). Changing `TURN_SECRET` also needs coturn re-rendered: terminate the
-instance and let the ASG rebuild it.
+Run workflow). That also re-renders coturn's config from `TURN_SECRET`
+(`coturn.sh` runs on every release and restarts coturn only when its config changed).
 
 Mongo passwords are in `fidha/db/prod`. Admin console login is
 `admin@fidha.local` / `ADMIN_BOOTSTRAP_PASSWORD` from the backend secret.

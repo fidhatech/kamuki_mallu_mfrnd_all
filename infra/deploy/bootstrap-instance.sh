@@ -70,16 +70,7 @@ certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos \
   --register-unsafely-without-email --redirect || echo "warning: TLS certificate not issued" >&2
 
 echo "==> coturn"
-TURN_SECRET="$(aws secretsmanager get-secret-value --region "$AWS_REGION" --secret-id "$SECRET_NAME" \
-  --query SecretString --output text | jq -r .TURN_SECRET)"
-sed -e "s|^static-auth-secret=.*|static-auth-secret=$TURN_SECRET|" -e "s|^realm=.*|realm=$DOMAIN|" \
-  "$REL/infra/coturn/turnserver.conf" > /etc/fidha/turnserver.conf
-echo "external-ip=$EIP/$PRIVATE_IP" >> /etc/fidha/turnserver.conf
-chmod 600 /etc/fidha/turnserver.conf
-docker rm -f coturn 2>/dev/null || true
-docker run -d --name coturn --restart unless-stopped --network host \
-  -v /etc/fidha/turnserver.conf:/etc/coturn/turnserver.conf:ro \
-  coturn/coturn:4.6 -c /etc/coturn/turnserver.conf
+bash "$HERE/coturn.sh" "$REL"
 
 touch /etc/fidha/.bootstrapped
 echo "==> bootstrap done: https://$DOMAIN"
