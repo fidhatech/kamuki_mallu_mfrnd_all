@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:get/get.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -147,6 +147,42 @@ class CallController extends GetxController with WidgetsBindingObserver {
     if (_foreground && phase.value == CallPhase.incoming && id != null) {
       CallKitUi.hideRinging(id);
     }
+
+    // The OS takes the camera from an app that leaves the screen (locked,
+    // backgrounded, covered by the native call screen); coming back, re-open
+    // it or the other side stares at a frozen / black picture.
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      if (_inVideoCall) _cameraStale = true;
+    } else if (state == AppLifecycleState.resumed) {
+      if (_cameraStale) _refreshCamera();
+      _rtc?.refreshRemoteVideo();
+    }
+  }
+
+  /// Set when this side's camera may have been opened (or kept) while the app
+  /// was off screen, so its track sends nothing. Cleared by [_refreshCamera].
+  bool _cameraStale = false;
+
+  bool get _inVideoCall =>
+      isVideo &&
+      (phase.value == CallPhase.connecting ||
+          phase.value == CallPhase.ongoing);
+
+  static bool get _appResumed =>
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  Future<void> _refreshCamera() async {
+    // The first camera must exist before it can be replaced.
+    await _setupFuture;
+    final rtc = _rtc;
+    if (rtc == null || !_inVideoCall || !_appResumed) return;
+    _cameraStale = false;
+    try {
+      await rtc.restartCamera();
+    } catch (e) {
+      if (kDebugMode) debugPrint('camera restart failed: $e');
+    }
   }
 
   /// Calls this phone has finished with. The server replays a still-ringing
@@ -222,11 +258,7 @@ class CallController extends GetxController with WidgetsBindingObserver {
       return;
     }
 
-    if (!await _ensurePermissions(type == 'video')) {
-      _toast('Permission needed',
-          'Microphone${type == 'video' ? ' and camera' : ''} access is required to call.');
-      return;
-    }
+    if (!await _ensurePermissions(type == 'video')) return;
 
     _reset();
     isCaller.value = true;
@@ -481,12 +513,100 @@ class CallController extends GetxController with WidgetsBindingObserver {
           },
         });
       }
-      ..onRemoteStream = () => remoteConnected.value = true;
+      ..onRemoteStream = () {
+        remoteConnected.value = true;
+      }
+      ..onIceStateChanged = _onIceState;
+
+    // Answered from the lock screen, a notification or the native call
+    // screen: the camera opens while the app isn't visible and gives no
+    // frames. That was the "first call she can see him, he can't see her —
+    // call again and it works" bug: the second call is answered in the app.
+    if (isVideo && !_appResumed) _cameraStale = true;
 
     final ice = await _iceServers();
     await _rtc!.setup(iceServers: ice, isVideo: isVideo);
     micEnabled.value = true;
     camEnabled.value = true;
+
+    // Came on screen while the camera was opening: the resume handler ran
+    // before there was anything to restart, so do it now.
+    if (_cameraStale && _appResumed) unawaited(_refreshCamera());
+  }
+
+  // ── Media path watchdog ─────────────────────────────────────────────
+  //
+  // The call is "ongoing" once the offer/answer is exchanged, but the voice
+  // only flows once ICE connects. A Wi-Fi ↔ mobile-data switch or a strict
+  // NAT can leave ICE `disconnected` / `failed` while everything else looks
+  // fine — a silent call that keeps billing. So: on a drop, the caller
+  // restarts ICE; if media doesn't come back in time, end the call.
+
+  Timer? _iceWatchdog;
+  bool _iceRestarted = false;
+  static const _iceGrace = Duration(seconds: 4);
+  static const _iceGiveUp = Duration(seconds: 15);
+
+  void _onIceState(RTCIceConnectionState state) {
+    if (kDebugMode) debugPrint('call ICE state: $state');
+    switch (state) {
+      case RTCIceConnectionState.RTCIceConnectionStateConnected:
+      case RTCIceConnectionState.RTCIceConnectionStateCompleted:
+        // Media flows from here: make sure the peer's video is on screen,
+        // whichever order its tracks arrived in.
+        _rtc?.refreshRemoteVideo();
+        _iceWatchdog?.cancel();
+        _iceWatchdog = null;
+        _iceRestarted = false;
+        break;
+      case RTCIceConnectionState.RTCIceConnectionStateDisconnected:
+        // Often recovers by itself within a couple of seconds.
+        _iceWatchdog ??= Timer(_iceGrace, _recoverMedia);
+        break;
+      case RTCIceConnectionState.RTCIceConnectionStateFailed:
+        _iceWatchdog?.cancel();
+        _iceWatchdog = null;
+        _recoverMedia();
+        break;
+      default:
+        break;
+    }
+  }
+
+  Future<void> _recoverMedia() async {
+    _iceWatchdog?.cancel();
+    final active = phase.value == CallPhase.ongoing ||
+        phase.value == CallPhase.connecting;
+    if (!active || _rtc == null || _callId == null) return;
+    // Only the caller re-offers — both sides doing it at once would collide.
+    if (isCaller.value && !_iceRestarted) {
+      _iceRestarted = true;
+      try {
+        final offer = await _rtc!.createIceRestartOffer();
+        if (offer != null) {
+          _socket.emit('call:offer', {'callId': _callId, 'payload': offer});
+        }
+      } catch (e) {
+        if (kDebugMode) debugPrint('ICE restart failed: $e');
+      }
+    }
+    _iceWatchdog = Timer(_iceGiveUp, _giveUpOnMedia);
+  }
+
+  void _giveUpOnMedia() {
+    _iceWatchdog = null;
+    final active = phase.value == CallPhase.ongoing ||
+        phase.value == CallPhase.connecting;
+    if (!active || _callId == null) return;
+    _socket.emit('call:end', {'callId': _callId});
+    endMessage = 'Call ended — the connection was lost';
+    _finish(CallEndReason.error);
+  }
+
+  void _stopIceWatchdog() {
+    _iceWatchdog?.cancel();
+    _iceWatchdog = null;
+    _iceRestarted = false;
   }
 
   Future<List<Map<String, dynamic>>> _iceServers() async {
@@ -551,6 +671,7 @@ class CallController extends GetxController with WidgetsBindingObserver {
       _doneCallIds.add(id);
       CallKitUi.dismiss(id);
     }
+    _stopIceWatchdog();
     _rtc?.dispose();
     _rtc = null;
     _reset();
@@ -605,6 +726,7 @@ class CallController extends GetxController with WidgetsBindingObserver {
     }
     // Refresh the wallet at rest after a paid call settles.
     if (isCaller.value) _wallet.load();
+    _stopIceWatchdog();
     _rtc?.dispose();
     _rtc = null;
   }
@@ -645,6 +767,7 @@ class CallController extends GetxController with WidgetsBindingObserver {
     _pendingOffer = null;
     _pendingCandidates.clear();
     _remoteDescriptionSet = false;
+    _cameraStale = false;
     _elapsedTimer?.cancel();
     _outgoingTimeout?.cancel();
   }
@@ -681,11 +804,51 @@ class CallController extends GetxController with WidgetsBindingObserver {
     }
   }
 
+  /// Asks for the microphone (and camera for video), and explains what to do
+  /// when it can't be had. Returns true only when every one is granted.
+  ///
+  /// iOS shows its prompt exactly ONCE per permission: after "Don't Allow"
+  /// every later request returns permanentlyDenied with no prompt, so the only
+  /// way back is the app's page in Settings — offered here, instead of a toast
+  /// that leaves the user stuck. (permission_handler also needs the
+  /// PERMISSION_* macros in ios/Podfile, or iOS reports every permission as
+  /// permanently denied without ever asking.)
   Future<bool> _ensurePermissions(bool video) async {
     final needed = <Permission>[Permission.microphone];
     if (video) needed.add(Permission.camera);
     final statuses = await needed.request();
-    return statuses.values.every((s) => s.isGranted || s.isLimited);
+    if (statuses.values.every((s) => s.isGranted || s.isLimited)) return true;
+
+    final missing = video ? 'microphone and camera' : 'microphone';
+    final blocked = statuses.values
+        .any((s) => s.isPermanentlyDenied || s.isRestricted);
+    if (!blocked) {
+      _toast('Permission needed',
+          'Allow $missing access to ${video ? 'video' : 'audio'} call.');
+      return false;
+    }
+    final open = await Get.dialog<bool>(
+      AlertDialog(
+        title: const Text('Allow access in Settings'),
+        content: Text(
+          'Calls need your $missing. Open Settings and turn on '
+          '${video ? 'Microphone and Camera' : 'Microphone'} for this app, '
+          'then try again.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Get.back(result: false),
+            child: const Text('Not now'),
+          ),
+          TextButton(
+            onPressed: () => Get.back(result: true),
+            child: const Text('Open Settings'),
+          ),
+        ],
+      ),
+    );
+    if (open == true) await openAppSettings();
+    return false;
   }
 
   Map<String, dynamic> _asMap(dynamic data) {

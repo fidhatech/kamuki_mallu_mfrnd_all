@@ -10,6 +10,8 @@ import 'package:http/testing.dart';
 import 'package:fidha_dating_app/controllers/discovery_controller.dart';
 import 'package:fidha_dating_app/controllers/wallet_controller.dart';
 import 'package:fidha_dating_app/core/network/api_client.dart';
+import 'package:fidha_dating_app/data/models/house_creators.dart';
+import 'package:fidha_dating_app/core/network/socket_service.dart';
 import 'package:fidha_dating_app/core/utils/after_build.dart';
 import 'package:fidha_dating_app/data/repositories/creator_repository.dart';
 import 'package:fidha_dating_app/data/repositories/wallet_repository.dart';
@@ -136,7 +138,7 @@ void main() {
               // The pattern every screen uses: the controller is constructed
               // inside build, via a field initializer or Get.find.
               controller = Get.put(
-                DiscoveryController(CreatorRepository(_api())),
+                DiscoveryController(CreatorRepository(_api()), SocketService()),
               );
               controller.loading.listen((_) =>
                   phases.add(SchedulerBinding.instance.schedulerPhase));
@@ -155,7 +157,9 @@ void main() {
       // onReady fired after the frame, and the fetch ran and completed.
       expect(phases, isNotEmpty, reason: 'onReady should have fetched');
       expect(controller.loading.value, isFalse);
-      expect(controller.creators, isEmpty);
+      // An empty server page leaves only the house profiles.
+      expect(controller.creators.map((c) => c.id),
+          HouseCreators.all.map((c) => c.id));
       expect(tester.takeException(), isNull);
     });
   });

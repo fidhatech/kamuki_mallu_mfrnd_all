@@ -1,0 +1,45 @@
+import 'package:flutter/widgets.dart';
+import 'package:get/get.dart';
+
+import '../../controllers/provider_console_controller.dart';
+import '../../core/constants/auth_constants.dart';
+import '../../data/models/user_model.dart';
+import '../home/home_shell.dart';
+import 'onboarding_availability_view.dart';
+import 'onboarding_dob_view.dart';
+import 'onboarding_photo_view.dart';
+
+/// Decides where a signed-in account belongs: the home shell if the wizard
+/// is done, or the first step it hasn't finished if not.
+///
+/// Every entry point into an already-authenticated session — a returning
+/// user's OTP verify, and a restored session on cold start — routes through
+/// here, so a wizard interrupted at any point (the app killed, a network
+/// drop) picks back up exactly where it left off rather than skipping ahead
+/// or starting over.
+class OnboardingRouter {
+  OnboardingRouter._();
+
+  static Future<Widget> resume(UserModel user) async {
+    if (user.profileComplete) return const HomeShell();
+
+    // Host app: every account here is a creator (a member session never
+    // gets this far — see OtpController.verify and AuthController.bootstrap),
+    // so the creator steps are the only ones. A creator's date of birth, photo and onboarded flag all live on
+    // ServiceProviderProfile, not on the account — fetch it to find out
+    // which of the remaining steps is first-missing.
+    final console = Get.find<ProviderConsoleController>();
+    await console.load();
+    final profile = console.profile.value;
+
+    if (profile == null || profile.dateOfBirth == null) {
+      return const OnboardingDobView(role: AuthConstants.roleServiceProvider);
+    }
+    if (profile.profilePhotoId == null) {
+      return const OnboardingPhotoView(role: AuthConstants.roleServiceProvider);
+    }
+    // Prices are set by the platform, so availability is the creator's last
+    // step — whether `onboarded` is still false or just flipped elsewhere.
+    return const OnboardingAvailabilityView();
+  }
+}

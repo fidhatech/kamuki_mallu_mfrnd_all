@@ -6,58 +6,54 @@ import '../models/paginated.dart';
 
 /// Filters for `GET /api/creators`. Everything is optional; nulls are dropped
 /// by [ApiClient] so a default query is just `?limit=20`.
+///
+/// There is no sort and no "online" switch: the server lists only creators who
+/// are online *and* have audio, video or chat switched on, most popular first.
 class CreatorFilters {
   const CreatorFilters({
-    this.sort = 'popular',
-    this.onlineOnly = false,
     this.language,
     this.category,
     this.maxAudioRate,
     this.hasContent = false,
   });
 
-  /// `popular` (default) · `new` · `price` · `online`.
-  ///
-  /// Note `sort=online` is a *filter*, not an ordering — it means "online
-  /// creators, most popular first". Presence lives in the API server's memory
-  /// rather than the database, so it cannot be a stable pagination key.
-  final String sort;
+  /// The languages the home screen's chip row offers, in the order shown.
+  /// Lower-case, because that is how the API stores and matches them.
+  static const languages = [
+    'malayalam',
+    'tamil',
+    'hindi',
+    'telugu',
+    'kannada',
+    'english',
+  ];
 
-  final bool onlineOnly;
   final String? language;
   final String? category;
   final int? maxAudioRate;
   final bool hasContent;
 
   bool get isDefault =>
-      sort == 'popular' &&
-      !onlineOnly &&
       language == null &&
       category == null &&
       maxAudioRate == null &&
       !hasContent;
 
-  /// How many filters beyond the sort are active — drives the badge count on
-  /// the filter button.
+  /// How many filters the sheet owns are active — drives the badge on the
+  /// filter button. Language is left out: the chip row already shows it.
   int get activeCount => [
-        onlineOnly,
-        language != null,
         category != null,
         maxAudioRate != null,
         hasContent,
       ].where((e) => e).length;
 
   CreatorFilters copyWith({
-    String? sort,
-    bool? onlineOnly,
     Object? language = _unset,
     Object? category = _unset,
     Object? maxAudioRate = _unset,
     bool? hasContent,
   }) =>
       CreatorFilters(
-        sort: sort ?? this.sort,
-        onlineOnly: onlineOnly ?? this.onlineOnly,
         language: language == _unset ? this.language : language as String?,
         category: category == _unset ? this.category : category as String?,
         maxAudioRate:
@@ -66,8 +62,6 @@ class CreatorFilters {
       );
 
   Map<String, dynamic> toQuery({String? cursor, int? limit}) => {
-        'sort': sort,
-        if (onlineOnly) 'online': 'true',
         'language': language,
         'category': category,
         'maxAudioRate': maxAudioRate,

@@ -173,6 +173,10 @@ class CreatorAvailability {
   bool get acceptingAudioCalls => _audio ?? acceptingCalls;
   bool get acceptingVideoCalls => _video ?? acceptingCalls;
 
+  /// Any of audio, video or chat on — the creator counts as online.
+  bool get acceptsAnything =>
+      acceptingAudioCalls || acceptingVideoCalls || acceptingChats;
+
   /// Whether the payload carried the per-type switches at all.
   bool get hasPerTypeFlags => _audio != null || _video != null;
 

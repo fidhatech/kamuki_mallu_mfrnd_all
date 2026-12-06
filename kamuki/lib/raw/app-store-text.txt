@@ -1,0 +1,66 @@
+KAMUKI - App Store Connect text
+Paste each block between the ===== lines into the matching App Store Connect field.
+
+-----------------------------------------------------------------
+SUBTITLE  (App Information page, max 30 characters)
+=====
+Talk, chat & video call live
+=====
+
+-----------------------------------------------------------------
+PROMOTIONAL TEXT  (version page, max 170 characters, can be changed any time without a new review)
+=====
+Talk to real people in Malayalam, Tamil, Hindi, English and more. Video call, voice call or chat with hosts who are online now. New members get welcome coins.
+=====
+
+-----------------------------------------------------------------
+DESCRIPTION  (version page, max 4,000 characters)
+=====
+KAMUKI lets you talk, chat and video call real people whenever you want someone to talk to - in Malayalam, Tamil, Telugu, Kannada, Hindi or English.
+
+VIDEO AND VOICE CALLS
+Call a host who is online with one tap. Calls are clear and run in real time, and you only pay for the time you talk. Incoming calls ring like a normal phone call, even when the app is closed.
+
+LIVE CHAT
+Prefer typing? Start a chat session, share photos and keep the conversation going. Photos sent in chat disappear after 24 hours.
+
+DISCOVER HOSTS
+Browse host profiles with photos, bios, languages and interests. See who is online right now, filter by language and interest, and find people you click with.
+
+POSTS AND SUBSCRIPTIONS
+Follow your favourite hosts' posts. Subscribe to a host to unlock their subscriber-only posts, calls and chats, or unlock a single post you like.
+
+SIMPLE COIN WALLET
+Use coins for calls, chats, subscriptions and posts. Your balance and every transaction are always visible in your wallet. New members get welcome bonus coins.
+
+PRIVATE AND SAFE
+- Sign in with your mobile number and a one-time code - no passwords.
+- Hosts never see your phone number.
+- Calls are never recorded.
+- Block anyone, any time. Our team removes accounts that break the rules.
+- Delete your account from inside the app whenever you want.
+
+WHO IT'S FOR
+KAMUKI is only for adults aged 18 and over.
+
+Questions or feedback: mallufrndsupport@gmail.com
+
+KAMUKI is made by Fidha Technologies Private Limited, Ernakulam, Kerala.
+=====
+
+-----------------------------------------------------------------
+KEYWORDS  (version page, max 100 characters, comma separated, no spaces after commas)
+=====
+voice call,friends,malayalam,tamil,telugu,kannada,hindi,host,stranger,mallu,kerala,meet,indian
+=====
+
+-----------------------------------------------------------------
+NOTES BEFORE YOU PASTE
+- Do not put "KAMUKI" or words from the subtitle (talk, chat, video call, live) in Keywords. Apple already indexes those, so repeating them wastes characters.
+- Remove "New members get welcome coins" (promotional text) and "New members get welcome bonus coins" (description) if the welcome bonus is set to 0 in the admin console.
+- The description does not mention Razorpay, UPI or card payments on purpose. On iOS, coins must be sold through Apple In-App Purchase (guideline 3.1.1). Mentioning another payment method gets the app rejected.
+- The "Screenshots are blocked" line from the Google Play listing is left out. That protection is Android-only (FLAG_SECURE), so claiming it on iOS would be false.
+- "Report" is left out of the safety section because the app has a block button but no report button. Apple's guideline 1.2 requires a way to report content or users in apps like this, so add one before you submit, then add "or report" to that line.
+- Support URL and Privacy Policy URL go in their own fields:
+    Privacy policy:   https://13-207-173-124.sslip.io/privacy/
+    Account deletion: https://13-207-173-124.sslip.io/delete-account/

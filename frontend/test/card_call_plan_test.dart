@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fidha_dating_app/controllers/discovery_controller.dart';
 import 'package:fidha_dating_app/core/network/api_client.dart';
 import 'package:fidha_dating_app/core/network/api_exception.dart';
+import 'package:fidha_dating_app/core/network/socket_service.dart';
 import 'package:fidha_dating_app/data/models/creator_model.dart';
 import 'package:fidha_dating_app/data/repositories/creator_repository.dart';
 
@@ -54,6 +55,7 @@ Future<CardCallPlan> _plan({
 }) {
   final controller = DiscoveryController(
     _StubCreatorRepository(answer: answer, failure: failure),
+    SocketService(),
   );
   return controller.prepareCall('c1', 'video');
 }
@@ -155,6 +157,7 @@ void main() {
         _StubCreatorRepository(
           failure: const ApiException('boom', statusCode: 500),
         ),
+        SocketService(),
       );
       await controller.prepareCall('c1', 'audio');
       expect(controller.preparingCall.value, isNull);
@@ -162,7 +165,7 @@ void main() {
     });
 
     test('only the creator and type being checked shows a spinner', () {
-      final controller = DiscoveryController(_StubCreatorRepository());
+      final controller = DiscoveryController(_StubCreatorRepository(), SocketService());
       controller.preparingCall.value = 'c1:video';
       expect(controller.preparingTypeFor('c1'), 'video');
       expect(controller.preparingTypeFor('c2'), isNull);

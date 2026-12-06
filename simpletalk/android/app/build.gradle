@@ -1,0 +1,135 @@
+plugins {
+    id "com.android.application"
+    id "kotlin-android"
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+def localProperties = new Properties()
+def localPropertiesFile = rootProject.file('local.properties')
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.withReader('UTF-8') { reader ->
+        localProperties.load(reader)
+    }
+}
+
+def flutterVersionCode = localProperties.getProperty('flutter.versionCode')
+if (flutterVersionCode == null) {
+    flutterVersionCode = '1'
+}
+
+def flutterVersionName = localProperties.getProperty('flutter.versionName')
+if (flutterVersionName == null) {
+    flutterVersionName = '1.0'
+}
+
+// Release signing: the Play upload key. android/key.properties and the keystore it names are
+// gitignored — keep the backup safe; losing them means asking Google to reset the upload key.
+// Without key.properties a release build falls back to the debug key, which Play rejects.
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file('key.properties')
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withReader('UTF-8') { reader ->
+        keystoreProperties.load(reader)
+    }
+}
+
+android {
+    namespace "com.simpletalk.app"
+    compileSdk 36
+    ndkVersion flutter.ndkVersion
+
+    compileOptions {
+        // Required by flutter_local_notifications (uses java.time via desugaring).
+        coreLibraryDesugaringEnabled true
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    kotlinOptions {
+        jvmTarget = '1.8'
+    }
+
+    sourceSets {
+        main.java.srcDirs += 'src/main/kotlin'
+    }
+
+    defaultConfig {
+        // Play package name — permanent once the first build is uploaded.
+        applicationId "com.simpletalk.app"
+        // You can update the following values to match your application needs.
+        // For more information, see: https://docs.flutter.dev/deployment/android#reviewing-the-gradle-build-configuration.
+        // Pinned rather than using flutter.minSdkVersion, which is 19 on
+        // Flutter 3.16 — and core library desugaring (enabled above for
+        // flutter_local_notifications) is only allowed below API 21 with an
+        // explicit multidex setup, which is what made AGP fail the build with
+        // "In order to use core library desugaring, please enable multidex".
+        // 21 is also the floor flutter_webrtc sets.
+        minSdkVersion flutter.minSdkVersion
+        // Multidex is native from API 21 up, so this costs nothing here; it
+        // keeps the desugaring check satisfied if minSdk is ever lowered.
+        multiDexEnabled true
+        targetSdkVersion flutter.targetSdkVersion
+        versionCode flutterVersionCode.toInteger()
+        versionName flutterVersionName
+
+        // Screenshots and screen recording are blocked app-wide (MainActivity sets
+        // FLAG_SECURE) so paid content can't be captured. Only an explicit
+        // `flutter build apk -PallowScreenshots=true` lifts it — for local UI review
+        // over adb — so no build ever ships unprotected by accident.
+        buildConfigField "boolean", "ALLOW_SCREENSHOTS", (project.findProperty("allowScreenshots") == "true").toString()
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePropertiesFile.exists()) {
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+                storeFile file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            if (keystorePropertiesFile.exists()) {
+                signingConfig signingConfigs.release
+            } else {
+                logger.warn("WARNING: android/key.properties is missing — this release build is signed with the DEBUG key and cannot be uploaded to Play.")
+                signingConfig signingConfigs.debug
+            }
+            // R8 shrinks release builds; these keep rules cover what reflection-heavy plugins
+            // (Razorpay checkout, WebRTC, CallKit, local notifications) need at runtime.
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+flutter {
+    source '../..'
+}
+
+dependencies {
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
+}
+
+// Push notifications. The google-services plugin FAILS the build when google-services.json is
+// missing, so it is applied only once that file is dropped into android/app/. Until then the app
+// builds and runs normally; Firebase.initializeApp() fails at startup, is caught, and push stays
+// off (the "keep the app open" notices stay up) — see core/notifications/push_service.dart.
+//
+// It ALSO fails the build when the file has no client for this applicationId — and a Firebase
+// config is tied to one package name (a file downloaded for another app id breaks every build).
+// So the file must exist AND be registered for this app; otherwise push stays off, with a warning.
+def googleServices = file("google-services.json")
+if (googleServices.exists()) {
+    if (googleServices.text.contains("\"package_name\": \"${android.defaultConfig.applicationId}\"")) {
+        apply plugin: "com.google.gms.google-services"
+    } else {
+        logger.warn("WARNING: android/app/google-services.json has no client for ${android.defaultConfig.applicationId} — push notifications are DISABLED in this build. Add an Android app with that package name in the Firebase console and download its google-services.json.")
+    }
+}

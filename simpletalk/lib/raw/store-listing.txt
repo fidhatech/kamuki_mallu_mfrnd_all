@@ -1,0 +1,61 @@
+M FRND HOST — STORE LISTING
+===========================
+
+APP NAME
+--------
+M FRND HOST
+
+
+SHORT DESCRIPTION (80 characters max)
+-------------------------------------
+Chat, take calls and earn from home — the host app for Malayali women.
+
+
+FULL DESCRIPTION (4,000 characters max)
+---------------------------------------
+M FRND HOST is the app for women who host on Mallu Frnd. Chat with members, take audio and video calls, share posts, and earn coins for every minute you talk — on your own time, from wherever you are.
+
+EARN ON YOUR OWN SCHEDULE
+Go online when you want to talk and offline when you don't. Choose whether you take calls, chats or both. There are no fixed hours and no targets.
+
+AUDIO AND VIDEO CALLS
+Members call you in real time with clear audio and video. Calls ring even when the app is closed, so you don't miss them while you're online. You earn for every minute of the call.
+
+LIVE CHAT
+Chat with members in timed sessions and share photos. Photos sent in chat disappear after 24 hours.
+
+POSTS AND SUBSCRIBERS
+Share photos and posts with everyone, with your subscribers only, or set a price to unlock a single post. Members can subscribe to you to get your subscriber-only posts, calls and chats. See who your subscribers are from your Studio.
+
+YOUR STUDIO
+Everything you need in one place: your profile, your posts, your subscribers, your earnings and your withdrawals. Edit your photos, bio, languages and interests any time.
+
+CLEAR EARNINGS AND EASY WITHDRAWALS
+See what you earn from each call, chat, subscription and post. Your coin balance and every transaction are always visible. Add your UPI ID or bank account and withdraw your earnings as money.
+
+PRIVATE AND SAFE
+• Sign in with your mobile number and a one-time code — no passwords.
+• Members never see your phone number.
+• Calls are never recorded.
+• Screenshots and screen recording are blocked inside the app to protect your privacy.
+• Block anyone who makes you uncomfortable. Our team reviews reports and removes accounts that break the rules.
+• Delete your account from the app whenever you want.
+
+WHO IT'S FOR
+M FRND HOST is for women aged 18 and over who want to host on Mallu Frnd. Members join through the separate MalluFriend app.
+
+Privacy policy: https://13-207-173-124.sslip.io/privacy/
+Questions or feedback: mallufrndsupport@gmail.com
+
+M FRND HOST is made by Fidha Technologies Private Limited, Ernakulam, Kerala.
+
+
+APP STORE SUBTITLE (30 characters max)
+--------------------------------------
+Chat, call and earn
+
+
+CHECK BEFORE PUBLISHING
+-----------------------
+• Blocking: confirm the host app has a block button. If it doesn't, remove that bullet.
+• Privacy link: update it if you move to your own domain.

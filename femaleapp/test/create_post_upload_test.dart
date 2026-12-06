@@ -65,6 +65,7 @@ class _ScriptedUploadService extends UploadService {
     repository: ProviderRepository(api),
     uploads: uploads,
     media: mediaRepo,
+    socket: SocketService(),
     call: CallController(
       socket: SocketService(),
       repository: CallRepository(api),

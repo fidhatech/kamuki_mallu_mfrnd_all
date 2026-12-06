@@ -130,7 +130,7 @@ class AppBinding extends Bindings {
 
     // ── Screen controllers (built on first use, after sign-in) ─────
     Get.lazyPut<DiscoveryController>(
-      () => DiscoveryController(creatorRepo),
+      () => DiscoveryController(creatorRepo, socket),
       fenix: true,
     );
     Get.lazyPut<FeedController>(

@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -13,9 +11,10 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/utils/after_build.dart';
 import '../../core/widgets/app_snackbar.dart';
-import '../../core/widgets/remote_image.dart';
 import '../../core/widgets/state_views.dart';
 import '../../data/models/creator_model.dart';
+import '../../data/models/house_creators.dart';
+import '../../data/repositories/creator_repository.dart';
 import '../creator/creator_profile_view.dart';
 import '../wallet/topup_view.dart';
 import 'widgets/creator_card.dart';
@@ -24,10 +23,10 @@ import 'widgets/creator_filter_sheet.dart';
 
 /// Discovery — the user app's home screen.
 ///
-/// Page one is re-fetched whenever the screen regains focus. That is not
-/// belt-and-braces: `online` is computed from the API server's in-memory
-/// presence map at the instant the request is handled, nothing pushes a
-/// change, and a creator who was online thirty seconds ago may not be now.
+/// Only creators who are online right now, with audio, video or chat switched
+/// on, are ever listed — offline creators leave the grid rather than greying
+/// out. The controller refetches when the server says that set changed; page
+/// one is also re-fetched on focus, for whatever changed while we were away.
 class DiscoveryView extends StatefulWidget {
   const DiscoveryView({super.key});
 
@@ -83,6 +82,13 @@ class _DiscoveryViewState extends State<DiscoveryView>
   }
 
   void _openProfile(String creatorId) {
+    // House profiles have no server profile to open; tapping one says what
+    // ringing her would.
+    if (HouseCreators.isHouse(creatorId)) {
+      final name = _controller.creators.firstWhereOrNull((c) => c.id == creatorId)?.label ?? 'She';
+      AppSnackbar.error(context, HouseCreators.busyMessage(name));
+      return;
+    }
     Get.to(() => CreatorProfileView(creatorId: creatorId))
         ?.then((_) => _controller.refreshList());
   }
@@ -170,9 +176,6 @@ class _DiscoveryViewState extends State<DiscoveryView>
           physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
           slivers: [
             SliverToBoxAdapter(child: _Header(wallet: _wallet)),
-            SliverToBoxAdapter(
-              child: _LiveRail(controller: _controller, onOpen: _openProfile),
-            ),
             PinnedHeaderSliver(child: _FilterBar(controller: _controller)),
             Obx(() {
               if (_controller.loading.value && _controller.creators.isEmpty) {
@@ -192,24 +195,24 @@ class _DiscoveryViewState extends State<DiscoveryView>
               }
               if (_controller.isEmpty) {
                 final f = _controller.filters.value;
-                final plain = f.isDefault;
-                // "Online" with nothing else set, and no one live: that's not
-                // a filter to widen, it's a quiet moment — point at everyone.
-                final quiet = !plain && f.copyWith(onlineOnly: false).isDefault;
+                final language = f.language;
+                // Nobody live is the normal quiet moment, not a mistake to
+                // fix — so with no filters there is nothing to press. The list
+                // fills itself the moment someone comes online.
                 return SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.all(20),
                     child: BlurFade(
                       child: EmptyState(
-                        icon: quiet ? Icons.nightlight_round : Icons.search_off_rounded,
-                        title: quiet ? 'No one is live right now' : 'No one matches that',
-                        message: quiet
-                            ? 'Call someone later, or browse everyone now.'
-                            : plain
-                                ? 'Nobody is listed yet. Check back soon.'
-                                : 'Try widening your filters.',
-                        actionLabel: quiet ? 'See everyone' : (plain ? null : 'Clear filters'),
-                        onAction: quiet ? () => _controller.selectChip('popular') : _controller.clearFilters,
+                        icon: Icons.nightlight_round,
+                        title: language == null
+                            ? 'No one is live right now'
+                            : 'No one is live in ${_languageLabel(language)}',
+                        message: f.isDefault
+                            ? 'They\'ll appear here the moment someone comes online.'
+                            : 'Try another language, or see everyone online.',
+                        actionLabel: f.isDefault ? null : 'See everyone online',
+                        onAction: f.isDefault ? null : _controller.clearFilters,
                       ),
                     ),
                   ),
@@ -335,261 +338,53 @@ class _BalancePill extends StatelessWidget {
   }
 }
 
-// ── Live now ──────────────────────────────────────────────────────────
-
-/// Who you could reach this second, as a row of portraits ringed in a slowly
-/// turning rose sweep. Drawn from the page already loaded — no extra request —
-/// and hidden when the grid itself is already "online only".
-class _LiveRail extends StatelessWidget {
-  const _LiveRail({required this.controller, required this.onOpen});
-
-  final DiscoveryController controller;
-  final void Function(String id) onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final still = MediaQuery.of(context).disableAnimations;
-    return Obx(() {
-      final live = controller.activeChip == DiscoveryController.onlineChip
-          ? const <CreatorSummary>[]
-          : controller.creators.where((c) => c.online).take(12).toList();
-      return AnimatedSize(
-        duration: still ? Duration.zero : const Duration(milliseconds: 420),
-        curve: const Cubic(0.16, 1, 0.3, 1),
-        alignment: Alignment.topCenter,
-        child: live.isEmpty
-            ? const SizedBox(width: double.infinity)
-            : Padding(
-                padding: const EdgeInsets.only(top: 16),
-                child: SizedBox(
-                  height: 96,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    physics: const BouncingScrollPhysics(),
-                    itemCount: live.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 14),
-                    itemBuilder: (_, i) => BlurFade(
-                      delay: Duration(milliseconds: 80 + 50 * math.min(i, 6)),
-                      offset: 0,
-                      child: _LiveAvatar(creator: live[i], onTap: () => onOpen(live[i].id)),
-                    ),
-                  ),
-                ),
-              ),
-      );
-    });
-  }
-}
-
-class _LiveAvatar extends StatefulWidget {
-  const _LiveAvatar({required this.creator, required this.onTap});
-
-  final CreatorSummary creator;
-  final VoidCallback onTap;
-
-  @override
-  State<_LiveAvatar> createState() => _LiveAvatarState();
-}
-
-class _LiveAvatarState extends State<_LiveAvatar> with SingleTickerProviderStateMixin {
-  late final AnimationController _spin = AnimationController(vsync: this, duration: const Duration(seconds: 6));
-  bool _down = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.of(context).disableAnimations) {
-      _spin.stop();
-    } else if (!_spin.isAnimating) {
-      _spin.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _spin.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = widget.creator;
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _down = true),
-      onTapUp: (_) => setState(() => _down = false),
-      onTapCancel: () => setState(() => _down = false),
-      onTap: widget.onTap,
-      child: AnimatedScale(
-        scale: _down ? 0.92 : 1,
-        duration: const Duration(milliseconds: 200),
-        curve: const Cubic(0.16, 1, 0.3, 1),
-        child: SizedBox(
-          width: 68,
-          child: Column(
-            children: [
-              SizedBox(
-                height: 68,
-                width: 68,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    RotationTransition(
-                      turns: _spin,
-                      child: const DecoratedBox(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: SweepGradient(
-                            colors: [AppColors.brand, AppColors.plum, Color(0xFFFFB3C6), AppColors.brand],
-                            stops: [0, 0.4, 0.75, 1],
-                          ),
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(2.5),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(color: AppColors.background, shape: BoxShape.circle),
-                        child: Padding(
-                          padding: const EdgeInsets.all(2.5),
-                          child: ClipOval(
-                            child: RemoteImage(url: c.profilePhotoUrl, cacheKey: c.id, fallbackInitials: c.initials),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      right: 3,
-                      bottom: 3,
-                      child: Container(
-                        height: 14,
-                        width: 14,
-                        decoration: BoxDecoration(
-                          color: AppColors.success,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: AppColors.background, width: 2.5),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                c.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.caption.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w500),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 // ── Filter bar ────────────────────────────────────────────────────────
 
-/// The one-choice row. Online first, because "who can I reach right now" is
-/// the question people actually open this screen with.
-const _chips = [
-  (key: DiscoveryController.onlineChip, label: 'Online'),
-  (key: 'popular', label: 'Popular'),
-  (key: 'new', label: 'New'),
-  (key: 'price', label: 'Price'),
-];
+String _languageLabel(String value) =>
+    value.isEmpty ? value : value[0].toUpperCase() + value.substring(1);
 
-/// A segmented control whose white thumb slides to the picked answer, pinned
-/// to the top while the grid scrolls under it.
+/// One row of languages, "Online" (everyone live) first. Every creator listed
+/// is online, so the only question left is which language you want to talk in.
+/// Scrolls sideways: there are more languages than fit across a phone, and
+/// the row pins to the top while the grid scrolls under it.
 class _FilterBar extends StatelessWidget {
   const _FilterBar({required this.controller});
   final DiscoveryController controller;
 
   @override
   Widget build(BuildContext context) {
-    final still = MediaQuery.of(context).disableAnimations;
     return ColoredBox(
       color: AppColors.background,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
+        padding: const EdgeInsets.fromLTRB(0, 16, 16, 10),
         child: Obx(() {
           final filters = controller.filters.value;
-          final extra = filters.activeCount - (filters.onlineOnly ? 1 : 0);
-          final active = _chips.indexWhere((c) => c.key == controller.activeChip);
+          final extra = filters.activeCount;
+          final active = controller.activeLanguage;
           return Row(
             children: [
               Expanded(
-                child: Container(
+                child: SizedBox(
                   height: 44,
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: AppColors.field,
-                    borderRadius: BorderRadius.circular(16),
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.only(left: 16),
+                    physics: const BouncingScrollPhysics(),
+                    children: [
+                      _LanguageChip(
+                        label: 'Online',
+                        live: true,
+                        selected: active == null,
+                        onTap: () => controller.selectLanguage(null),
+                      ),
+                      for (final language in CreatorFilters.languages)
+                        _LanguageChip(
+                          label: _languageLabel(language),
+                          selected: active == language,
+                          onTap: () => controller.selectLanguage(language),
+                        ),
+                    ],
                   ),
-                  child: LayoutBuilder(builder: (_, box) {
-                    final slot = box.maxWidth / _chips.length;
-                    return Stack(
-                      children: [
-                        AnimatedPositioned(
-                          duration: still ? Duration.zero : const Duration(milliseconds: 420),
-                          curve: const Cubic(0.34, 1.3, 0.64, 1),
-                          left: slot * math.max(active, 0),
-                          top: 0,
-                          bottom: 0,
-                          width: slot,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: AppColors.surface,
-                              borderRadius: BorderRadius.circular(12),
-                              boxShadow: [
-                                BoxShadow(color: AppColors.plum.withValues(alpha: 0.10), blurRadius: 10, offset: const Offset(0, 3)),
-                              ],
-                            ),
-                          ),
-                        ),
-                        Row(
-                          children: [
-                            for (var i = 0; i < _chips.length; i++)
-                              Expanded(
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () {
-                                    if (i != active) HapticFeedback.selectionClick();
-                                    controller.selectChip(_chips[i].key);
-                                  },
-                                  child: Center(
-                                    child: AnimatedDefaultTextStyle(
-                                      duration: const Duration(milliseconds: 220),
-                                      style: TextStyle(
-                                        fontFamily: AppTextStyles.sans,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: i == active ? AppColors.roseText : AppColors.textSecondary,
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          if (i == 0) ...[
-                                            Container(
-                                              height: 6,
-                                              width: 6,
-                                              decoration: const BoxDecoration(color: AppColors.success, shape: BoxShape.circle),
-                                            ),
-                                            const SizedBox(width: 5),
-                                          ],
-                                          Text(_chips[i].label),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ],
-                    );
-                  }),
                 ),
               ),
               const SizedBox(width: 8),
@@ -617,6 +412,72 @@ class _FilterBar extends StatelessWidget {
             ],
           );
         }),
+      ),
+    );
+  }
+}
+
+class _LanguageChip extends StatelessWidget {
+  const _LanguageChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.live = false,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  /// Draws the green "live" dot — on the Online chip only.
+  final bool live;
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.of(context).disableAnimations;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: GestureDetector(
+        onTap: () {
+          if (!selected) HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: AnimatedContainer(
+          duration: still ? Duration.zero : const Duration(milliseconds: 220),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? AppColors.surface : AppColors.field,
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: selected
+                ? [
+                    BoxShadow(color: AppColors.plum.withValues(alpha: 0.10), blurRadius: 10, offset: const Offset(0, 3)),
+                  ]
+                : null,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (live) ...[
+                Container(
+                  height: 6,
+                  width: 6,
+                  decoration: const BoxDecoration(color: AppColors.success, shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontFamily: AppTextStyles.sans,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: selected ? AppColors.roseText : AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

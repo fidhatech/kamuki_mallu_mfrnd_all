@@ -3,8 +3,10 @@ import 'dart:io';
 import 'package:get/get.dart';
 
 import '../core/notifications/push_service.dart';
+import '../core/notifications/stay_online_service.dart';
 import '../core/media/upload_service.dart';
 import '../core/network/api_exception.dart';
+import '../core/network/socket_service.dart';
 import '../data/models/earnings_model.dart';
 import '../data/models/media_model.dart';
 import '../data/models/provider_profile_model.dart';
@@ -27,15 +29,18 @@ class ProviderConsoleController extends GetxController {
     required UploadService uploads,
     required MediaRepository media,
     required CallController call,
+    required SocketService socket,
   })  : _repo = repository,
         _uploads = uploads,
         _media = media,
-        _call = call;
+        _call = call,
+        _socket = socket;
 
   final ProviderRepository _repo;
   final UploadService _uploads;
   final MediaRepository _media;
   final CallController _call;
+  final SocketService _socket;
 
   final Rxn<ProviderProfile> profile = Rxn<ProviderProfile>();
   final Rx<EarningsSummary> earnings = EarningsSummary.empty.obs;
@@ -77,6 +82,35 @@ class ProviderConsoleController extends GetxController {
   /// ring the phone. Nothing the app does works around that.
   bool get mustStayInForeground => !PushService.instance.active.value;
 
+  @override
+  void onInit() {
+    super.onInit();
+    _socket.on('availability:changed', _onAvailabilityChanged);
+  }
+
+  @override
+  void onClose() {
+    _socket.off('availability:changed', _onAvailabilityChanged);
+    super.onClose();
+  }
+
+  /// The server switched every toggle off after 3 calls in a row went
+  /// unanswered (missed, declined, or dropped). The same news also arrives as
+  /// an `availability_off` push for a phone whose app isn't open.
+  void _onAvailabilityChanged(dynamic data) {
+    load();
+    if (data is Map && data['reason'] == 'missed_calls') {
+      Get.snackbar(
+        "You're offline now",
+        'You missed ${data['missedCalls'] ?? 3} calls in a row, so calls and '
+            'chat were switched off. Turn them back on when you are ready.',
+        snackPosition: SnackPosition.BOTTOM,
+        borderRadius: 14,
+        duration: const Duration(seconds: 6),
+      );
+    }
+  }
+
   // The first fetch belongs in onReady, not onInit: onInit runs synchronously
   // inside the build phase, and the `loading = true` below it would mark a
   // listening Obx dirty mid-build — which Flutter refuses, leaving the screen
@@ -116,6 +150,9 @@ class ProviderConsoleController extends GetxController {
     // And which call types she is actually taking, so a video call she has
     // switched off is declined rather than rung.
     _call.providerAcceptsCallType = fresh.availability.acceptsCallType;
+    // Any switch on means online, and online means the app keeps running in
+    // the background to take the call.
+    StayOnlineService.sync(online: fresh.availability.acceptsAnything);
     _resolvePhotoUrls(fresh);
   }
 
@@ -236,6 +273,9 @@ class ProviderConsoleController extends GetxController {
         acceptingChats: chats,
       ),
     );
+    // Started from the tap itself, while the app is certainly in the
+    // foreground — Android refuses to start the service from the background.
+    StayOnlineService.sync(online: profile.value!.availability.acceptsAnything);
     try {
       _adopt(await _repo.updateAvailability(
         acceptingChats: chats,
@@ -245,6 +285,7 @@ class ProviderConsoleController extends GetxController {
       return null;
     } on ApiException catch (e) {
       profile.value = current; // roll back to what the server last confirmed
+      StayOnlineService.sync(online: current.availability.acceptsAnything);
       return e.message;
     }
   }

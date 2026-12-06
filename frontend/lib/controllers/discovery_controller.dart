@@ -1,25 +1,45 @@
+import 'dart:async';
+
 import 'package:get/get.dart';
 
 import '../core/network/api_exception.dart';
+import '../core/network/socket_service.dart';
 import '../data/models/creator_model.dart';
+import '../data/models/house_creators.dart';
 import '../data/repositories/creator_repository.dart';
 import '../core/utils/billing_units.dart';
 
 /// The discovery screen: a cursor-paginated, filterable list of creators.
 ///
-/// Two things drive the design. Presence is **not pushed** — `online` is a
-/// point-in-time snapshot from the API server's memory — so the first page is
-/// re-fetched whenever the screen regains focus rather than trusted from a
-/// ten-minute-old list. And pagination is cursor-based everywhere in this API:
-/// there is no page or offset, because these lists are written to constantly
-/// and an offset would re-show one row and silently skip another.
+/// The server lists only creators who are online and have audio, video or chat
+/// switched on, so the list goes stale the moment one of them connects, drops,
+/// or flips a switch. The server announces each of those as `creators:changed`
+/// and page one is re-fetched — debounced, because a burst of creators coming
+/// online should cost one request, not ten. Two backstops catch what the event
+/// misses: a socket reconnect refetches (events sent while this phone was
+/// disconnected are gone for good), and so does a call refused because the
+/// creator is offline — the card that offered the call was wrong, so it goes.
+/// Focus still refreshes too.
+///
+/// Pagination is cursor-based everywhere in this API: there is no page or
+/// offset, because these lists are written to constantly and an offset would
+/// re-show one row and silently skip another.
 class DiscoveryController extends GetxController {
-  DiscoveryController(this._repo);
+  DiscoveryController(this._repo, this._socket);
 
   final CreatorRepository _repo;
+  final SocketService _socket;
 
   final RxList<CreatorSummary> creators = <CreatorSummary>[].obs;
   final Rx<CreatorFilters> filters = const CreatorFilters().obs;
+
+  static const _changedEvent = 'creators:changed';
+  static const _callErrorEvent = 'call:error';
+
+  /// `call:error` codes that mean the creator should no longer be listed.
+  static const _goneCodes = {'provider_offline', 'creator_unavailable'};
+  static const _changedDebounce = Duration(milliseconds: 1500);
+  Timer? _changedTimer;
 
   final RxBool loading = false.obs;
   final RxBool loadingMore = false.obs;
@@ -42,11 +62,35 @@ class DiscoveryController extends GetxController {
   @override
   void onReady() {
     super.onReady();
+    _socket.on(_changedEvent, _onCreatorsChanged);
+    _socket.on(_callErrorEvent, _onCallError);
+    _socket.addConnectListener(_onReconnect);
     refreshList();
   }
 
+  @override
+  void onClose() {
+    _socket.off(_changedEvent, _onCreatorsChanged);
+    _socket.off(_callErrorEvent, _onCallError);
+    _socket.removeConnectListener(_onReconnect);
+    _changedTimer?.cancel();
+    super.onClose();
+  }
+
+  void _onCreatorsChanged(dynamic _) {
+    _changedTimer?.cancel();
+    _changedTimer = Timer(_changedDebounce, refreshList);
+  }
+
+  void _onReconnect() => _onCreatorsChanged(null);
+
+  void _onCallError(dynamic data) {
+    final code = data is Map ? data['code']?.toString() : null;
+    if (_goneCodes.contains(code)) refreshList();
+  }
+
   /// Replaces the whole list from page one. Safe to call on every screen
-  /// focus — it is the only way `online` stays honest.
+  /// focus and every `creators:changed`.
   Future<void> refreshList() async {
     final generation = ++_generation;
     loading.value = true;
@@ -54,7 +98,12 @@ class DiscoveryController extends GetxController {
     try {
       final page = await _repo.discover(filters: filters.value);
       if (generation != _generation) return; // superseded
-      creators.assignAll(page.items);
+      // The house profiles always lead the list, whoever else is live.
+      final house = HouseCreators.matching(
+        filters.value,
+        like: page.items.isEmpty ? null : page.items.first.pricing,
+      );
+      creators.assignAll([...house, ...page.items]);
       _cursor = page.nextCursor;
       _exhausted = !page.hasMore;
     } on ApiException catch (e) {
@@ -94,32 +143,14 @@ class DiscoveryController extends GetxController {
     refreshList();
   }
 
-  /// The chip row's key for "online creators", which is a filter rather than
-  /// an ordering — hence its own name instead of a fourth `sort` value.
-  static const onlineChip = 'online';
+  /// The language the chip row shows as picked; null is "All".
+  String? get activeLanguage => filters.value.language;
 
-  /// Which chip the bar should draw as selected. Exactly one always is:
-  /// `sort` always has a value, and `popular` is the default.
-  String get activeChip =>
-      filters.value.onlineOnly ? onlineChip : filters.value.sort;
-
-  /// Picks one chip, and only one.
-  ///
-  /// The row used to be an Online toggle sitting beside three sort chips, so
-  /// two of the four could read as active at once — which made "Online" look
-  /// like it had been ignored when Popular stayed lit beside it. They are four
-  /// answers to a single question, so selecting one now clears the rest.
-  /// Anyone who genuinely wants online *and* cheapest still has both in the
-  /// filter sheet, which is where combining belongs.
-  void selectChip(String chip) {
-    final current = filters.value;
+  /// Picks a language chip, or "All" with null.
+  void selectLanguage(String? language) {
     // Re-picking what is already picked would refetch the same page.
-    if (chip == activeChip) return;
-    applyFilters(
-      chip == onlineChip
-          ? current.copyWith(onlineOnly: true, sort: 'popular')
-          : current.copyWith(onlineOnly: false, sort: chip),
-    );
+    if (language == activeLanguage) return;
+    applyFilters(filters.value.copyWith(language: language));
   }
 
   void clearFilters() => applyFilters(const CreatorFilters());
@@ -154,6 +185,17 @@ class DiscoveryController extends GetxController {
   Future<CardCallPlan> prepareCall(String creatorId, String callType) async {
     preparingCall.value = '$creatorId:$callType';
     try {
+      // A house profile is never rung: it is always on another call. The
+      // pause stands in for the check a real card makes with the server.
+      if (HouseCreators.isHouse(creatorId)) {
+        await Future<void>.delayed(const Duration(milliseconds: 1200));
+        final name = creators.firstWhereOrNull((c) => c.id == creatorId)?.label ?? 'She';
+        return CardCallPlan(
+          kind: CardCallKind.unavailable,
+          message: HouseCreators.busyMessage(name),
+        );
+      }
+
       final profile = await _repo.profile(creatorId);
 
       // The creator's own per-type switch comes first. The backend still

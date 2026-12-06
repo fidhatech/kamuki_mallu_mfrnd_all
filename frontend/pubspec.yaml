@@ -108,6 +108,7 @@ flutter:
   # on transparent. It has no black in it, so mark-light and mark-dark are the same image.
   assets:
     - assets/brand/
+    - assets/profile/
 
   # The admin console's type system, bundled so the app renders the same offline:
   # Source Serif 4 for display and headings, IBM Plex Sans for UI text, Plex Mono for figures.

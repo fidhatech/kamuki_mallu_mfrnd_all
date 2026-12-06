@@ -163,6 +163,8 @@ class AppBinding extends Bindings {
         // call layer what an incoming ring is worth — see
         // CallController.providerRateResolver.
         call: Get.find<CallController>(),
+        // Hears the server switch the creator offline after missed calls.
+        socket: socket,
       ),
       fenix: true,
     );

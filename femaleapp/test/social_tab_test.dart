@@ -112,6 +112,7 @@ class _Harness {
     repository: ProviderRepository(api),
     uploads: uploads,
     media: media,
+    socket: SocketService(),
     call: CallController(
       socket: SocketService(),
       repository: CallRepository(api),

@@ -249,6 +249,7 @@ class CreatorSummary {
     this.languages = const [],
     this.categories = const [],
     this.profilePhotoUrl,
+    this.photoAsset,
     this.pricing = const CreatorPricing(),
     this.accessRules = const {},
     this.availability = const CreatorAvailability(),
@@ -270,6 +271,10 @@ class CreatorSummary {
 
   /// Presigned for ~15 minutes. Never persist it; cache by id if you must.
   final String? profilePhotoUrl;
+
+  /// A photo bundled with the app, drawn instead of [profilePhotoUrl]. Only
+  /// the house profiles (`house_creators.dart`) carry one.
+  final String? photoAsset;
 
   final CreatorPricing pricing;
 

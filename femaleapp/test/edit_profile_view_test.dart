@@ -100,6 +100,7 @@ Future<_StubProviderRepository> _pumpEditor(
     repository: repo,
     uploads: UploadService(repository: MediaRepository(api)),
     media: MediaRepository(api),
+    socket: SocketService(),
     call: CallController(
       socket: SocketService(),
       repository: CallRepository(api),

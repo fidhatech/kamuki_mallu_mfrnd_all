@@ -75,6 +75,9 @@ dependencies:
   firebase_core: ^4.15.0
   firebase_messaging: ^16.7.0
   flutter_callkit_incoming: ^3.1.6
+  # Android foreground service that keeps a creator's app (and its socket)
+  # alive in the background while any of audio / video / chat is switched on.
+  flutter_foreground_task: ^9.1.0
 
 dev_dependencies:
   flutter_test:

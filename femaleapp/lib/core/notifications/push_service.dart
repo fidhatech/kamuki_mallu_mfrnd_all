@@ -16,6 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../controllers/call_controller.dart';
 import '../../controllers/home_shell_controller.dart';
 import '../../controllers/notifications_controller.dart';
+import '../../controllers/provider_console_controller.dart';
 import '../../views/call/call_history_view.dart';
 import '../../views/chat/chat_thread_view.dart';
 import '../../views/creator_console/subscribers_view.dart';
@@ -408,6 +409,12 @@ class PushService {
         return;
       case 'chat_message':
         if (data['threadId'] == openThreadId) return;
+      case 'availability_off':
+        // The socket's `availability:changed` already told an open console;
+        // this covers one that was not listening.
+        if (Get.isRegistered<ProviderConsoleController>()) {
+          Get.find<ProviderConsoleController>().load();
+        }
       case 'coins_granted':
       case 'coins_deducted':
       case 'payment_update':
@@ -489,6 +496,8 @@ class PushService {
         return 'missed_call:${data['callId']}';
       case 'payment_update':
         return 'payment:${data['orderId']}';
+      case 'availability_off':
+        return 'availability';
       default:
         return '${data['type']}';
     }
@@ -615,6 +624,11 @@ class PushService {
         return;
       case 'call_ended':
         Get.to(() => const CallHistoryView());
+        return;
+      case 'availability_off':
+        // The Studio holds the switches to turn back on.
+        _goToTab(shell,
+            shell.tabs.contains(HomeTab.studio) ? HomeTab.studio : HomeTab.profile);
         return;
       case 'new_content':
         _goToTab(shell, HomeTab.feed);

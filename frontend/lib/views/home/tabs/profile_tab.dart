@@ -16,6 +16,7 @@ import '../../auth/phone_view.dart';
 import '../../call/call_history_view.dart';
 import '../../creator_console/edit_profile_view.dart';
 import '../../notifications/notifications_view.dart';
+import '../../profile/blocked_profiles_view.dart';
 import '../../profile/user_edit_profile_view.dart';
 
 /// Account screen — shows the signed-in user (real data from the login
@@ -164,6 +165,11 @@ class ProfileTab extends StatelessWidget {
                             : 0,
                         onTap: () => Get.to(() => const NotificationsView()),
                       )),
+                  _Row(
+                    icon: Icons.block_rounded,
+                    label: 'Blocked profiles',
+                    onTap: () => Get.to(() => const BlockedProfilesView()),
+                  ),
                   _Row(
                     icon: Icons.lock_outline_rounded,
                     label: 'Privacy & safety',

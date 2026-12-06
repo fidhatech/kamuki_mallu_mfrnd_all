@@ -33,14 +33,6 @@ class CreatorFilterSheet extends StatefulWidget {
 class _CreatorFilterSheetState extends State<CreatorFilterSheet> {
   late CreatorFilters _filters = widget.initial;
 
-  static const _languages = [
-    'english',
-    'hindi',
-    'malayalam',
-    'tamil',
-    'telugu',
-    'kannada',
-  ];
   static const _categories = ['music', 'talk', 'gaming', 'wellness', 'comedy'];
 
   @override
@@ -77,53 +69,20 @@ class _CreatorFilterSheetState extends State<CreatorFilterSheet> {
                 Expanded(child: Text('Filters', style: AppTextStyles.heading)),
                 TextButton(
                   onPressed: () =>
-                      setState(() => _filters = const CreatorFilters()),
+                      // The chip row owns the language, so Reset leaves it.
+                      setState(() => _filters =
+                          CreatorFilters(language: _filters.language)),
                   child: const Text('Reset'),
                 ),
               ],
             ),
             const SizedBox(height: 8),
-            _Label('Sort by'),
-            Wrap(
-              spacing: 8,
-              children: [
-                _chip(
-                    'Popular',
-                    _filters.sort == 'popular',
-                    () => setState(
-                        () => _filters = _filters.copyWith(sort: 'popular'))),
-                _chip(
-                    'Newest',
-                    _filters.sort == 'new',
-                    () => setState(
-                        () => _filters = _filters.copyWith(sort: 'new'))),
-                _chip(
-                    'Lowest price',
-                    _filters.sort == 'price',
-                    () => setState(
-                        () => _filters = _filters.copyWith(sort: 'price'))),
-              ],
-            ),
-            const SizedBox(height: 20),
             // The sheet's own background is a coloured Container, which would
             // swallow these switches' splashes — so they get a Material of
             // their own.
             Material(
               color: AppColors.surface,
               child: Column(children: [
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  activeColor: AppColors.rose,
-                  value: _filters.onlineOnly,
-                  onChanged: (v) => setState(
-                      () => _filters = _filters.copyWith(onlineOnly: v)),
-                  title: const Text('Online now',
-                      style: TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: Text(
-                    'Presence changes constantly and is never pushed — the list is a snapshot.',
-                    style: AppTextStyles.caption,
-                  ),
-                ),
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
                   activeColor: AppColors.rose,
@@ -136,20 +95,6 @@ class _CreatorFilterSheetState extends State<CreatorFilterSheet> {
               ]),
             ),
             const SizedBox(height: 12),
-            _Label('Language'),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _languages
-                  .map((l) => _chip(
-                        _titleCase(l),
-                        _filters.language == l,
-                        () => setState(() => _filters = _filters.copyWith(
-                            language: _filters.language == l ? null : l)),
-                      ))
-                  .toList(),
-            ),
-            const SizedBox(height: 20),
             _Label('Category'),
             Wrap(
               spacing: 8,

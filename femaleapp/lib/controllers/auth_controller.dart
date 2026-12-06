@@ -6,6 +6,7 @@ import '../core/network/api_exception.dart';
 import '../core/network/socket_service.dart';
 import '../core/notifications/call_notification_service.dart';
 import '../core/notifications/push_service.dart';
+import '../core/notifications/stay_online_service.dart';
 import '../core/storage/auth_storage.dart';
 import '../core/storage/challenge_storage.dart';
 import '../data/models/otp_models.dart';
@@ -166,6 +167,8 @@ class AuthController extends GetxController {
     // discovery to whoever signs in next on this phone. It used to close only
     // after the push unregister below, so anything that threw there skipped it.
     _socket.disconnect();
+    // Nobody is online on this phone any more, so nothing keeps it running.
+    StayOnlineService.stop();
     // Then, while the bearer token is still set: a phone that changes hands
     // must stop receiving this account's notifications. Best effort — a failure
     // here must not leave the rest of the old session in place.

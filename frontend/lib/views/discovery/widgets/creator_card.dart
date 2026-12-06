@@ -87,11 +87,14 @@ class _CreatorCardState extends State<CreatorCard> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  RemoteImage(
-                    url: c.profilePhotoUrl,
-                    cacheKey: c.id,
-                    fallbackInitials: c.initials,
-                  ),
+                  if (c.photoAsset != null)
+                    Image.asset(c.photoAsset!, fit: BoxFit.cover)
+                  else
+                    RemoteImage(
+                      url: c.profilePhotoUrl,
+                      cacheKey: c.id,
+                      fallbackInitials: c.initials,
+                    ),
                   // Ink scrim, tinted toward the brand rather than flat black,
                   // so white type reads on any photo.
                   DecoratedBox(
