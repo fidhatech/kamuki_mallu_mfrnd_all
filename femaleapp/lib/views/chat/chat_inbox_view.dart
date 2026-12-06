@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 
+import '../../controllers/auth_controller.dart';
 import '../../controllers/chat_inbox_controller.dart';
+import '../../controllers/home_shell_controller.dart';
 import '../../core/notifications/push_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
@@ -10,6 +12,7 @@ import '../../core/utils/after_build.dart';
 import '../../core/widgets/remote_image.dart';
 import '../../core/widgets/state_views.dart';
 import '../../data/models/chat_model.dart';
+import '../home/home_tab.dart';
 import 'chat_thread_view.dart';
 
 /// The conversation list.
@@ -34,6 +37,8 @@ class _ChatInboxViewState extends State<ChatInboxView>
     with WidgetsBindingObserver {
   final ChatInboxController _inbox = Get.find<ChatInboxController>();
   final ScrollController _scroll = ScrollController();
+  final bool _isCreator = Get.isRegistered<AuthController>() &&
+      (Get.find<AuthController>().user.value?.isServiceProvider ?? false);
 
   @override
   void initState() {
@@ -120,10 +125,15 @@ class _ChatInboxViewState extends State<ChatInboxView>
                 EmptyState(
                   icon: Icons.chat_bubble_outline_rounded,
                   title: 'No conversations yet',
-                  // Host app: hosts wait to be messaged, so there is no one
-                  // to browse and no shortcut to offer.
                   message:
-                      'Go online in your Studio and members can start a chat.',
+                      'Find someone you\'d like to talk to and start a chat.',
+                  // Creators wait to be messaged; there's no one for them
+                  // to browse, so only users get the shortcut.
+                  actionLabel: _isCreator ? null : 'Browse creators',
+                  onAction: _isCreator
+                      ? null
+                      : () =>
+                          Get.find<HomeShellController>().go(HomeTab.discover),
                 )
               else
                 ..._inbox.threads.map(

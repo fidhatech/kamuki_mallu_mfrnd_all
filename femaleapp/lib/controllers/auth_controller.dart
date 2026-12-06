@@ -1,6 +1,5 @@
 import 'package:get/get.dart';
 
-import '../core/constants/app_variant.dart';
 import '../core/network/api_client.dart';
 import '../core/network/api_exception.dart';
 import '../core/network/socket_service.dart';
@@ -61,12 +60,6 @@ class AuthController extends GetxController {
     _api.setAuthToken(token);
     try {
       final fresh = await _repo.me();
-      // Host app only: a saved member (`user`) session is dropped, never
-      // resumed, so the app lands on the phone screen.
-      if (fresh.role != AppVariant.role) {
-        await _clearSession();
-        return false;
-      }
       _beginSession(token, fresh);
       await _storage.saveUser(fresh);
       return true;
@@ -81,7 +74,7 @@ class AuthController extends GetxController {
       // on launch should not log anyone out. Run on the cached user and let
       // the next 401 from any endpoint sort it out.
       final cached = await _storage.readUser();
-      if (cached == null || cached.role != AppVariant.role) {
+      if (cached == null) {
         await _clearSession();
         return false;
       }

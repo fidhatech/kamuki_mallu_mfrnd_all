@@ -164,6 +164,11 @@ class AuthErrors {
               : 'That took a little too long. Let\'s verify your number again.',
           action: AuthErrorAction.restart,
         );
+      case 409 when e.message.contains('sign up as female'):
+        // This number (or Google / Apple account) already has a male account,
+        // in this app or another, and one identity is never both a male and a
+        // female account. The server's sentence says exactly that.
+        return AuthFlowException(e.message);
       case 409:
         return AuthFlowException(
           provider != null

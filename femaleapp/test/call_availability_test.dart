@@ -4,19 +4,27 @@ import 'package:fidha_dating_app/core/constants/auth_constants.dart';
 import 'package:fidha_dating_app/data/models/creator_model.dart';
 
 void main() {
-  group('the host app only ever signs up hosts', () {
-    test('every answer is a creator, never a member', () {
-      // M FRND HOST never asks a gender; whatever reaches roleForGender, the
-      // account it makes is a host. Members sign up on the MalluFriend app.
-      for (final gender in [
-        AuthConstants.genderFemale,
-        AuthConstants.genderMale,
-        '',
-        'other',
-      ]) {
-        expect(AuthConstants.roleForGender(gender),
-            AuthConstants.roleServiceProvider);
-      }
+  group('signup asks a gender and derives the role', () {
+    test('a woman is a creator', () {
+      expect(
+        AuthConstants.roleForGender(AuthConstants.genderFemale),
+        AuthConstants.roleServiceProvider,
+      );
+    });
+
+    test('a man is a member', () {
+      expect(
+        AuthConstants.roleForGender(AuthConstants.genderMale),
+        AuthConstants.roleUser,
+      );
+    });
+
+    test('anything unexpected lands on the paying side, never the creator one',
+        () {
+      // Being wrong in this direction costs a user a studio they did not ask
+      // for; being wrong the other way hands out a creator console.
+      expect(AuthConstants.roleForGender(''), AuthConstants.roleUser);
+      expect(AuthConstants.roleForGender('other'), AuthConstants.roleUser);
     });
   });
 

@@ -1,4 +1,5 @@
-// Signup asks for a gender, never for a role. Nobody picks "service provider"
+// Every app (Kamuki, MalluFriend, M FRND HOST) asks for a gender at signup,
+// never for a role. Nobody picks "service provider"
 // out of a dropdown: a woman signing up is a creator, a man is a member, and
 // the role is derived from that one answer.
 
@@ -37,28 +38,18 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   }
 
-  testWidgets('it asks woman or man, not a role', (tester) async {
+  testWidgets('it asks male or female, not a role', (tester) async {
     await pump(tester);
 
     expect(find.text('I am'), findsOneWidget);
-    expect(find.text('Woman'), findsOneWidget);
-    expect(find.text('Man'), findsOneWidget);
+    expect(find.text('Male'), findsOneWidget);
+    expect(find.text('Female'), findsOneWidget);
 
     // The old dropdown put the product's internal vocabulary in front of the
     // person signing up.
     expect(find.text('Service provider'), findsNothing);
     expect(find.text('Member'), findsNothing);
     expect(find.text('I am a'), findsNothing);
-  });
-
-  testWidgets('choosing Woman explains what a creator account is',
-      (tester) async {
-    await pump(tester);
-
-    await tester.tap(find.text('Woman'));
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(find.textContaining('studio'), findsOneWidget);
   });
 
   testWidgets(
@@ -73,7 +64,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(
-      find.textContaining('choose whether you are a woman or a man'),
+      find.textContaining('choose whether you are male or female'),
       findsOneWidget,
     );
   });

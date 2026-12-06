@@ -295,9 +295,9 @@ class OtpController extends GetxController {
 
   /// Step 3, reached only when the server said the number was new.
   ///
-  /// The screen asks for a **gender**, not a role. In this member app either
-  /// answer is a member (`user`); [AuthConstants.roleForGender] is the one
-  /// place that mapping lives. The role is what the signup endpoint takes; the
+  /// The screen asks for a **gender**, not a role: male is a member (`user`),
+  /// female a host (`service_provider`); [AuthConstants.roleForGender] is the
+  /// one place that mapping lives. The role is what the signup endpoint takes; the
   /// gender itself is written to the creator profile immediately afterwards,
   /// because `/api/auth/signup/complete` has nowhere to put it.
   ///

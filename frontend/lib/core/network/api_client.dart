@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../constants/api_constants.dart';
+import '../constants/app_branding.dart';
 import 'api_exception.dart';
 import 'api_logger.dart';
 
@@ -72,6 +73,7 @@ class ApiClient {
     final headers = <String, String>{
       'Content-Type': 'application/json',
       'Accept': 'application/json',
+      'X-App': AppBranding.clientAppId,
       if (_authToken != null) 'Authorization': 'Bearer $_authToken',
     };
 

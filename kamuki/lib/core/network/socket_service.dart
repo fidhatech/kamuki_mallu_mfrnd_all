@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import '../constants/api_constants.dart';
+import '../constants/app_branding.dart';
 
 /// Thin wrapper around the Socket.IO connection. The JWT is passed in the
 /// handshake `auth` (not a header) exactly as the calling guide requires.
@@ -66,7 +67,7 @@ class SocketService {
           // in discovery, and the new one didn't.
           .enableForceNew()
           .disableAutoConnect()
-          .setAuth({'token': token}) // JWT string, no "Bearer " prefix
+          .setAuth({'token': token, 'app': AppBranding.clientAppId}) // JWT string, no "Bearer " prefix
           .build(),
     );
 

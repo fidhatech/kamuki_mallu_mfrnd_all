@@ -24,11 +24,11 @@ class AuthConstants {
   static const String genderFemale = 'female';
   static const String genderMale = 'male';
 
-  /// **This is the host app (M FRND HOST).** Every account it creates is a
-  /// host (`service_provider`), and the signup screen never asks for gender.
-  /// Members (`user`) sign up on the separate MalluFriend app, so nothing here
-  /// creates one.
-  static String roleForGender(String gender) => roleServiceProvider;
+  /// Signup asks Male or Female: a woman becomes a host (`service_provider`),
+  /// a man a member (`user`). A host's account is the same one in Kamuki and
+  /// MalluFriend; a member account belongs to this app only.
+  static String roleForGender(String gender) =>
+      gender == genderFemale ? roleServiceProvider : roleUser;
 
   /// Dial code assumed when the user types a bare national number. The
   /// backend makes the same assumption.

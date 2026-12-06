@@ -16,6 +16,7 @@ import '../../auth/phone_view.dart';
 import '../../call/call_history_view.dart';
 import '../../creator_console/edit_profile_view.dart';
 import '../../notifications/notifications_view.dart';
+import '../../profile/user_edit_profile_view.dart';
 
 /// Account screen — shows the signed-in user (real data from the login
 /// response) and account actions including sign out.
@@ -71,6 +72,11 @@ class ProfileTab extends StatelessWidget {
         // there looking identical until the tab is rebuilt for another reason.
         child: Obx(() {
           final user = Get.find<AuthController>().user.value;
+          // A creator's profile is editable (`PATCH /api/provider/me`); a
+          // member's name and number come from sign-in and there is no endpoint
+          // to change them, so the row stays inert for them rather than opening
+          // a screen that could not save.
+          final isCreator = user?.isServiceProvider ?? false;
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 120),
@@ -102,7 +108,7 @@ class ProfileTab extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            user?.name ?? 'Host',
+                            user?.name ?? '${AppBranding.appName} member',
                             style: AppTextStyles.wordmark.copyWith(
                               fontSize: 22,
                             ),
@@ -134,8 +140,9 @@ class ProfileTab extends StatelessWidget {
                   _Row(
                     icon: Icons.person_outline_rounded,
                     label: 'Edit profile',
-                    // Host app: every account edits its creator profile.
-                    onTap: () => Get.to(() => const EditProfileView()),
+                    onTap: () => Get.to(() => isCreator
+                        ? const EditProfileView()
+                        : const UserEditProfileView()),
                   ),
                   _Row(
                     icon: Icons.call_outlined,
