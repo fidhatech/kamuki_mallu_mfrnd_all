@@ -16,6 +16,7 @@ import {
 import { clientIp } from "../services/auditService.js";
 import { deleteOwnAccount } from "../services/accountService.js";
 import { normalizePhone } from "../utils/phone.js";
+import { requestClientApp } from "../utils/clientApp.js";
 import User from "../models/User.js";
 import { AppError } from "../utils/AppError.js";
 import { clearSessionCookie, setSessionCookie } from "../utils/authCookie.js";
@@ -47,23 +48,23 @@ export const verifyOtp = async (req, res) => {
   }
 
   const { phone, isBypass, bypass } = await verifyChallenge({ challengeId, code });
-  const result = await resolveVerifiedPhone({ phone, isBypass, bypass, ip: clientIp(req) });
+  const result = await resolveVerifiedPhone({ phone, isBypass, bypass, ip: clientIp(req), app: requestClientApp(req) });
   res.status(200).json(result);
 };
 
 export const googleSignIn = async (req, res) => {
-  const result = await resolveGoogleSignIn({ idToken: req.body?.idToken });
+  const result = await resolveGoogleSignIn({ idToken: req.body?.idToken, app: requestClientApp(req) });
   res.status(200).json(result);
 };
 
 export const appleSignIn = async (req, res) => {
-  const result = await resolveAppleSignIn({ idToken: req.body?.idToken });
+  const result = await resolveAppleSignIn({ idToken: req.body?.idToken, app: requestClientApp(req) });
   res.status(200).json(result);
 };
 
 export const signupComplete = async (req, res) => {
   const { signupToken, name, role, email } = req.body;
-  const result = await completeSignup({ signupToken, name, role, email });
+  const result = await completeSignup({ signupToken, name, role, email, app: requestClientApp(req) });
   res.status(201).json(result);
 };
 

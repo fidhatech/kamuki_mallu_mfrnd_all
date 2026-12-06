@@ -1,6 +1,7 @@
 import { verifyToken } from "../services/authService.js";
 import { AppError } from "../utils/AppError.js";
 import { readSessionCookie } from "../utils/authCookie.js";
+import { parseClientApp, tokenAllowedInApp } from "../utils/clientApp.js";
 
 /** A Bearer header wins when present; otherwise the admin console's HttpOnly session cookie. */
 export const requireAuth = (req, res, next) => {
@@ -12,13 +13,18 @@ export const requireAuth = (req, res, next) => {
     return next(new AppError(401, "missing or invalid authorization header"));
   }
 
+  let payload;
   try {
-    const payload = verifyToken(token);
-    req.user = { id: payload.sub, role: payload.role };
-    next();
+    payload = verifyToken(token);
   } catch {
-    next(new AppError(401, "invalid or expired token"));
+    return next(new AppError(401, "invalid or expired token"));
   }
+  // A member account belongs to one app; its token is refused in the others.
+  if (!tokenAllowedInApp(payload, parseClientApp(req.headers["x-app"]))) {
+    return next(new AppError(401, "this account belongs to another app", "WRONG_APP"));
+  }
+  req.user = { id: payload.sub, role: payload.role };
+  next();
 };
 
 export const requireRole =

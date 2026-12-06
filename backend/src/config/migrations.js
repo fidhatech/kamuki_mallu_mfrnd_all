@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { syncCreatorsToPlatform } from "../services/platformPricingService.js";
 import appLogger from "../utils/appLogger.js";
+import { legacyClientApp } from "../utils/clientApp.js";
 
 /**
  * Phase 5 moved the creator's two flat rates into `pricing.*` alongside the two new prices.
@@ -96,4 +97,23 @@ export const migrateAdminPricing = async () => {
     { $unset: { "pricing.timeSlots": "" } }
   );
   await syncCreatorsToPlatform();
+};
+
+/**
+ * Member accounts became per-app (see utils/clientApp.js). Every member account created before
+ * that belongs to LEGACY_CLIENT_APP, the one app that existed — label them so the per-app
+ * sign-in lookup finds them. Creators stay unlabelled: they sign in to every app.
+ *
+ * Idempotent: it only matches members still missing `app`.
+ */
+export const migrateMemberApps = async () => {
+  const app = legacyClientApp();
+  const result = await mongoose.connection
+    .collection("users")
+    .updateMany({ role: "user", app: { $exists: false } }, { $set: { app } });
+
+  if (result.modifiedCount) {
+    appLogger.info(`Labelled ${result.modifiedCount} existing member account(s) as app "${app}"`, "DB");
+  }
+  return result.modifiedCount;
 };

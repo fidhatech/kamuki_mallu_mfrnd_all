@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { CLIENT_APPS } from "../utils/clientApp.js";
 
 // Identity rules differ by role:
 //   user / service_provider → phone is the credential, email is optional profile data — or,
@@ -40,6 +41,10 @@ const userSchema = new mongoose.Schema(
     },
     name: { type: String, required: true, trim: true },
     role: { type: String, enum: ["admin", "user", "service_provider"], required: true },
+    // The app a member (`user`) account belongs to — each app has its own member accounts, so
+    // one phone can be a member in every app. A creator signs in to every app with one account
+    // and has no `app`. See utils/clientApp.js.
+    app: { type: String, enum: CLIENT_APPS, immutable: true },
     // Plain `user` accounts have no `ServiceProviderProfile` to carry this on, so it lives
     // here instead — a `service_provider` keeps using `ServiceProviderProfile.dateOfBirth`
     // (already wired to `/api/provider/me`), so this field is only ever set for `user`.
@@ -63,8 +68,12 @@ const userSchema = new mongoose.Schema(
 // non-sparse unique index allows only one null — which would reject the second phone-only
 // user (no email) or the second admin (no phone). Filtering on $type: "string" indexes only
 // documents that actually carry the field.
+// Unique per app, not globally: a member account exists once per app per phone / Google /
+// Apple id. A creator has no `app` (null in the index), so there is still only one creator
+// account per identity. That an identity is never BOTH a creator and a member is enforced in
+// authService, not here.
 userSchema.index(
-  { phone: 1 },
+  { phone: 1, app: 1 },
   { unique: true, partialFilterExpression: { phone: { $type: "string" } } }
 );
 userSchema.index(
@@ -72,11 +81,11 @@ userSchema.index(
   { unique: true, partialFilterExpression: { email: { $type: "string" } } }
 );
 userSchema.index(
-  { googleId: 1 },
+  { googleId: 1, app: 1 },
   { unique: true, partialFilterExpression: { googleId: { $type: "string" } } }
 );
 userSchema.index(
-  { appleId: 1 },
+  { appleId: 1, app: 1 },
   { unique: true, partialFilterExpression: { appleId: { $type: "string" } } }
 );
 userSchema.index({ role: 1 });

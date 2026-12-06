@@ -15,7 +15,7 @@ import {
   expireLapsedSubscriptions,
   notifyExpiringSubscriptions,
 } from "./services/subscriptionService.js";
-import { migrateAdminPricing, migrateCallAvailability, migrateProviderPricing } from "./config/migrations.js";
+import { migrateAdminPricing, migrateCallAvailability, migrateMemberApps, migrateProviderPricing } from "./config/migrations.js";
 import appLogger from "./utils/appLogger.js";
 import { asciiLogger } from "./utils/asciiLogger.js";
 import { initRealtime } from "./realtime/index.js";
@@ -71,6 +71,8 @@ const startServer = async () => {
     // Admin-set pricing: point every non-overridden creator at the platform price.
     await migrateAdminPricing();
     await migrateCallAvailability();
+    // Member accounts are per-app now; label the ones from before so they can still sign in.
+    await migrateMemberApps();
 
     const bootstrap = await bootstrapAdmin();
     if (bootstrap.created) {

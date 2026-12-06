@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import mongoose from "mongoose";
 import BonusSettings from "../models/BonusSettings.js";
+import { accountApp, legacyClientApp } from "../utils/clientApp.js";
 import SignupBonusClaim from "../models/SignupBonusClaim.js";
 import CoinGrant from "../models/CoinGrant.js";
 import User from "../models/User.js";
@@ -81,14 +82,20 @@ export const updateBonusSettings = async (body = {}, adminId) => {
  * Hashes of every sign-in identity on an account (phone, Google id, Apple id). Hashed so a
  * claim kept after the account is deleted doesn't keep the phone number around.
  */
-const identityHashes = (user) =>
-  [
-    user.phone && `phone:${user.phone}`,
-    user.googleId && `google:${user.googleId}`,
-    user.appleId && `apple:${user.appleId}`,
+const identityHashes = (user) => {
+  // A member account is per app, so its welcome bonus is too: a member of a second app on the
+  // same phone is paid there once. The legacy app keeps the unprefixed form claims were
+  // recorded under before the split, so nobody there gets paid twice.
+  const app = accountApp(user);
+  const scope = app && app !== legacyClientApp() ? `${app}:` : "";
+  return [
+    user.phone && `${scope}phone:${user.phone}`,
+    user.googleId && `${scope}google:${user.googleId}`,
+    user.appleId && `${scope}apple:${user.appleId}`,
   ]
     .filter(Boolean)
     .map((id) => crypto.createHash("sha256").update(id).digest("hex"));
+};
 
 /**
  * Record that this account's identities have had their welcome bonus, so a later account on

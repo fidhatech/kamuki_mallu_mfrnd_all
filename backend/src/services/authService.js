@@ -11,6 +11,7 @@ import { audit } from "./auditService.js";
 import { requireUsableMedia } from "./storageService.js";
 import { requireObjectId } from "../utils/objectId.js";
 import * as firebase from "./push/providers/firebase.js";
+import { accountApp, legacyClientApp } from "../utils/clientApp.js";
 
 const SALT_ROUNDS = 10;
 const TOKEN_EXPIRY = "30d";
@@ -26,8 +27,32 @@ const getJwtSecret = () => {
   return process.env.JWT_SECRET;
 };
 
-export const signToken = ({ id, role }) =>
-  jwt.sign({ sub: id.toString(), role }, getJwtSecret(), { expiresIn: TOKEN_EXPIRY });
+// `app` is set for a member (`user`) session only: a member account belongs to one app, and
+// requireAuth / socketAuth refuse its token in any other. A creator's token works in every app.
+export const signToken = ({ id, role, app }) =>
+  jwt.sign({ sub: id.toString(), role, ...(app && { app }) }, getJwtSecret(), { expiresIn: TOKEN_EXPIRY });
+
+const sessionFor = async (user) => ({
+  isNewUser: false,
+  token: signToken({ id: user._id, role: user.role, app: accountApp(user) }),
+  user: await sanitizeUser(user),
+});
+
+/**
+ * The account an identity (`{ phone }`, `{ googleId }` or `{ appleId }`) signs in to from
+ * `app`: its creator account if it has one — the same one in every app — otherwise its member
+ * account in this app. A member account in another app is NOT a match: the same phone gets a
+ * new account here. Member accounts from before the split may still lack `app`; they belong to
+ * the legacy app.
+ */
+const findAccountForApp = (identity, app) =>
+  User.findOne({
+    ...identity,
+    $or: [
+      { role: "service_provider" },
+      { role: "user", app: app === legacyClientApp() ? { $in: [app, null] } : app },
+    ],
+  }).sort({ role: 1 }); // "service_provider" < "user": a creator account wins
 
 /**
  * Verify a full session token. A signup token carries `purpose: "signup"` and is REJECTED
@@ -106,6 +131,8 @@ export const sanitizeUser = async (user) => {
     signInMethod: user.googleId ? "google" : user.appleId ? "apple" : user.role === "admin" ? "password" : "phone",
     name: user.name,
     role: user.role,
+    // The app a member account belongs to; null for a creator (one account in every app).
+    app: accountApp(user),
     profilePhotoId: user.profilePhotoId ? user.profilePhotoId.toString() : null,
     dateOfBirth: user.dateOfBirth ? user.dateOfBirth.toISOString().slice(0, 10) : null,
     createdAt: user.createdAt,
@@ -117,13 +144,15 @@ export const sanitizeUser = async (user) => {
  * Create an account plus the side collections its role requires. Single place that knows a
  * service_provider needs a profile and that everyone non-admin needs a wallet.
  */
-export const provisionUser = async ({ phone, googleId, appleId, name, role, email }) => {
+export const provisionUser = async ({ phone, googleId, appleId, name, role, email, app }) => {
   const user = await User.create({
     phone,
     googleId,
     appleId,
     name,
     role,
+    // Only a member account belongs to an app; a creator's is shared by every app.
+    app: role === "user" ? (app ?? legacyClientApp()) : undefined,
     email: email ? email.toLowerCase() : undefined,
     phoneVerifiedAt: phone ? new Date() : undefined,
   });
@@ -147,11 +176,11 @@ export const provisionUser = async ({ phone, googleId, appleId, name, role, emai
  * signup token if it doesn't. Bypass numbers skip the signup form entirely — a store
  * reviewer must never be asked to fill one in.
  */
-export const resolveVerifiedPhone = async ({ phone, isBypass, bypass, ip }) => {
-  let user = await User.findOne({ phone });
+export const resolveVerifiedPhone = async ({ phone, isBypass, bypass, ip, app = legacyClientApp() }) => {
+  let user = await findAccountForApp({ phone }, app);
 
   if (!user && isBypass && bypass) {
-    user = await provisionUser({ phone, name: bypass.name, role: bypass.role });
+    user = await provisionUser({ phone, name: bypass.name, role: bypass.role, app });
     appLogger.info(`Auto-created ${bypass.role} account for bypass number ${phone}`, "AUTH");
   }
 
@@ -159,11 +188,7 @@ export const resolveVerifiedPhone = async ({ phone, isBypass, bypass, ip }) => {
     if (isBypass) {
       await audit({ action: "bypass_login", phone, meta: { userId: user._id.toString() }, ip });
     }
-    return {
-      isNewUser: false,
-      token: signToken({ id: user._id, role: user.role }),
-      user: await sanitizeUser(user),
-    };
+    return sessionFor(user);
   }
 
   return { isNewUser: true, signupToken: signSignupToken(phone), phone };
@@ -178,7 +203,7 @@ export const resolveVerifiedPhone = async ({ phone, isBypass, bypass, ip }) => {
  * account is unverified profile data, so matching on it would hand that account to whoever owns
  * the address at Google or Apple.
  */
-export const resolveSocialSignIn = async ({ provider, idToken }) => {
+export const resolveSocialSignIn = async ({ provider, idToken, app = legacyClientApp() }) => {
   const config = SOCIAL_PROVIDERS[provider];
   if (typeof idToken !== "string" || !idToken) {
     throw new AppError(400, "idToken is required");
@@ -198,14 +223,8 @@ export const resolveSocialSignIn = async ({ provider, idToken }) => {
     throw new AppError(401, `not a ${config.label} sign-in`);
   }
 
-  const user = await User.findOne({ [config.field]: id });
-  if (user) {
-    return {
-      isNewUser: false,
-      token: signToken({ id: user._id, role: user.role }),
-      user: await sanitizeUser(user),
-    };
-  }
+  const user = await findAccountForApp({ [config.field]: id }, app);
+  if (user) return sessionFor(user);
 
   // Apple may hand out a private relay address; it is still verified and still reaches the user.
   const email = decoded.email_verified && decoded.email ? decoded.email.toLowerCase() : null;
@@ -219,11 +238,11 @@ export const resolveSocialSignIn = async ({ provider, idToken }) => {
   };
 };
 
-export const resolveGoogleSignIn = ({ idToken }) => resolveSocialSignIn({ provider: "google", idToken });
-export const resolveAppleSignIn = ({ idToken }) => resolveSocialSignIn({ provider: "apple", idToken });
+export const resolveGoogleSignIn = ({ idToken, app }) => resolveSocialSignIn({ provider: "google", idToken, app });
+export const resolveAppleSignIn = ({ idToken, app }) => resolveSocialSignIn({ provider: "apple", idToken, app });
 
 /** Finish registration for a phone proven by a verified OTP, or a verified Google / Apple account. */
-export const completeSignup = async ({ signupToken, name, role, email }) => {
+export const completeSignup = async ({ signupToken, name, role, email, app = legacyClientApp() }) => {
   const { phone, social } = verifySignupToken(signupToken);
   const socialField = social && SOCIAL_PROVIDERS[social.provider].field;
 
@@ -237,9 +256,23 @@ export const completeSignup = async ({ signupToken, name, role, email }) => {
   const duplicate = phone
     ? "an account already exists for this number"
     : `an account already exists for this ${SOCIAL_PROVIDERS[social.provider].label} account`;
-  const existing = await User.findOne(phone ? { phone } : { [socialField]: social.id });
-  if (existing) {
-    throw new AppError(409, duplicate);
+  // One identity is EITHER one creator account (signs in to every app) OR member accounts, one
+  // per app — never both, so a sign-in never has to choose between a creator and a member.
+  const existing = await User.find(phone ? { phone } : { [socialField]: social.id }).select("role app").lean();
+  if (existing.some((u) => u.role === "service_provider")) {
+    throw new AppError(409, duplicate, "ALREADY_REGISTERED");
+  }
+  if (role === "user" && existing.some((u) => u.role === "user" && accountApp(u) === app)) {
+    throw new AppError(409, duplicate, "ALREADY_REGISTERED");
+  }
+  if (role === "service_provider" && existing.length) {
+    throw new AppError(
+      409,
+      phone
+        ? "This number is already registered as a male account, so it can't sign up as female. Use a different number."
+        : `This ${SOCIAL_PROVIDERS[social.provider].label} account is already registered as a male account, so it can't sign up as female.`,
+      "MEMBER_CANNOT_HOST"
+    );
   }
 
   // A Google / Apple account keeps its verified email — unless another account already lists
@@ -256,9 +289,10 @@ export const completeSignup = async ({ signupToken, name, role, email }) => {
       name: name.trim(),
       role,
       email,
+      app,
     });
     return {
-      token: signToken({ id: user._id, role: user.role }),
+      token: signToken({ id: user._id, role: user.role, app: accountApp(user) }),
       user: await sanitizeUser(user),
       // Coins credited as a welcome bonus (0 when off), so the app can show it right away —
       // a push can't reach an account that hasn't registered a device yet.
@@ -267,7 +301,7 @@ export const completeSignup = async ({ signupToken, name, role, email }) => {
   } catch (err) {
     // Two concurrent completions race on the partial unique index; the loser gets a clean 409.
     if (err?.code === 11000) {
-      throw new AppError(409, duplicate);
+      throw new AppError(409, duplicate, "ALREADY_REGISTERED");
     }
     throw err;
   }

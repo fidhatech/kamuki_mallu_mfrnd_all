@@ -179,6 +179,8 @@ const serializeUserRow = (u, balanceByUser, spentByUser) => ({
   name: u.name,
   phone: u.phone ?? null,
   email: u.email ?? null,
+  // Which app this member account belongs to (one member account per app per phone).
+  app: u.app ?? null,
   profilePhotoId: u.profilePhotoId ? u.profilePhotoId.toString() : null,
   walletBalance: balanceByUser.get(u._id.toString()) ?? 0,
   totalSpentCredits: spentByUser.get(u._id.toString()) ?? 0,
