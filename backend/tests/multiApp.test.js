@@ -13,6 +13,12 @@ const { default: User } = await import("../src/models/User.js");
 const { signToken } = await import("../src/services/authService.js");
 const { migrateMemberApps } = await import("../src/config/migrations.js");
 const { socketAuthMiddleware } = await import("../src/realtime/socketAuth.js");
+const { MEMBERS_SHARE_ACCOUNTS_ACROSS_APPS } = await import("../src/utils/clientApp.js");
+
+// While members temporarily share one account across apps, the per-app-member tests are skipped
+// and the shared-account ones run instead; flipping the switch back swaps them.
+const itPerApp = MEMBERS_SHARE_ACCOUNTS_ACROSS_APPS ? it.skip : it;
+const itShared = MEMBERS_SHARE_ACCOUNTS_ACROSS_APPS ? it : it.skip;
 
 const app = createApp();
 const PHONE = "+917869088589";
@@ -85,7 +91,7 @@ describe("a female host: one account in every app", () => {
     expect((await verifyFrom("mallufrnd")).isNewUser).toBe(false);
   });
 
-  it("is refused on a number that already has a male account", async () => {
+  itPerApp("is refused on a number that already has a male account", async () => {
     await register("kamuki", "user");
     const { signupToken } = await verifyFrom("mfrndhost");
     const res = await signUp("mfrndhost", signupToken, "service_provider", 409);
@@ -94,7 +100,7 @@ describe("a female host: one account in every app", () => {
 });
 
 describe("a male member: a separate account per app", () => {
-  it("registers a new account when the same number signs in to another app", async () => {
+  itPerApp("registers a new account when the same number signs in to another app", async () => {
     const kamuki = await register("kamuki", "user");
     expect(kamuki.user.app).toBe("kamuki");
 
@@ -123,14 +129,14 @@ describe("a male member: a separate account per app", () => {
     expect(res.body.error.code).toBe("ALREADY_REGISTERED");
   });
 
-  it("can't use one app's session in another app", async () => {
+  itPerApp("can't use one app's session in another app", async () => {
     const { token } = await register("kamuki", "user");
     await me(token, "kamuki").expect(200);
     const res = await me(token, "mallufrnd").expect(401);
     expect(res.body.error.code).toBe("WRONG_APP");
   });
 
-  it("can't connect a socket from another app", () => {
+  itPerApp("can't connect a socket from another app", () => {
     const token = signToken({ id: "u1", role: "user", app: "kamuki" });
     const connect = (auth) => {
       let error;
@@ -139,6 +145,44 @@ describe("a male member: a separate account per app", () => {
     };
     expect(connect({ app: "kamuki" })).toBeUndefined();
     expect(connect({ app: "mallufrnd" })).toBeInstanceOf(Error);
+  });
+});
+
+describe("a male member: one account in every app (temporary)", () => {
+  itShared("signs in to the other apps with the account he made in Kamuki", async () => {
+    const created = await register("kamuki", "user");
+
+    for (const other of ["mallufrnd", "mfrndhost"]) {
+      const session = await verifyFrom(other);
+      expect(session.isNewUser).toBe(false);
+      expect(session.user.id).toBe(created.user.id);
+      await me(session.token, other).expect(200);
+    }
+    expect(await User.countDocuments({ phone: PHONE })).toBe(1);
+  });
+
+  itShared("uses one session in every app, REST and socket", async () => {
+    const { token } = await register("kamuki", "user");
+    for (const other of ["kamuki", "mallufrnd", "mfrndhost"]) await me(token, other).expect(200);
+
+    let error;
+    socketAuthMiddleware({ handshake: { auth: { token, app: "mfrndhost" } }, data: {} }, (err) => (error = err));
+    expect(error).toBeUndefined();
+  });
+
+  itShared("refuses a second member account for the same number in another app", async () => {
+    const { signupToken } = await verifyFrom("kamuki");
+    await signUp("kamuki", signupToken, "user");
+    const res = await signUp("mallufrnd", signupToken, "user", 409);
+    expect(res.body.error.code).toBe("ALREADY_REGISTERED");
+  });
+
+  itShared("prefers this app's account when the number already has one per app", async () => {
+    const kamuki = await User.create({ phone: PHONE, name: "K", role: "user", app: "kamuki" });
+    const mallu = await User.create({ phone: PHONE, name: "M", role: "user", app: "mallufrnd" });
+    expect((await verifyFrom("mallufrnd")).user.id).toBe(mallu.id);
+    expect((await verifyFrom("kamuki")).user.id).toBe(kamuki.id);
+    expect((await verifyFrom("mfrndhost")).user.id).toBe(kamuki.id); // none there: the oldest
   });
 });
 
@@ -154,12 +198,12 @@ describe("old app builds and accounts from before the split", () => {
     await me(res.body.token, "kamuki").expect(200);
   });
 
-  it("keeps an old token (no app in it) working in the legacy app only", async () => {
+  itPerApp("keeps an old token (no app in it) working in the legacy app only", async () => {
     const token = signToken({ id: "507f1f77bcf86cd799439011", role: "user" });
     await me(token, "mallufrnd").expect(401);
   });
 
-  it("labels existing members with LEGACY_CLIENT_APP so they still sign in there", async () => {
+  itPerApp("labels existing members with LEGACY_CLIENT_APP so they still sign in there", async () => {
     process.env.LEGACY_CLIENT_APP = "mallufrnd";
     const old = await User.collection.insertOne({ phone: PHONE, name: "Old", role: "user", createdAt: new Date() });
 
