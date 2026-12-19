@@ -5,7 +5,9 @@
 set -euo pipefail
 REL="$(cd "$1" && pwd)"
 ROOT=/opt/fidha
-PREV="$(readlink -f "$ROOT/current" 2>/dev/null || true)"
+# -e, not -f: on a fresh box `current` doesn't exist yet, and `readlink -f` still prints
+# "/opt/fidha/current", so a failed first deploy "rolled back" to a link pointing at itself.
+PREV="$(readlink -e "$ROOT/current" 2>/dev/null || true)"
 
 (cd "$REL/backend" && npm ci --omit=dev --no-audit --no-fund)
 
