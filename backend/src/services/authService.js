@@ -11,7 +11,7 @@ import { audit } from "./auditService.js";
 import { requireUsableMedia } from "./storageService.js";
 import { requireObjectId } from "../utils/objectId.js";
 import * as firebase from "./push/providers/firebase.js";
-import { accountApp, legacyClientApp, MEMBERS_SHARE_ACCOUNTS_ACROSS_APPS } from "../utils/clientApp.js";
+import { accountApp, legacyClientApp } from "../utils/clientApp.js";
 
 const SALT_ROUNDS = 10;
 const TOKEN_EXPIRY = "30d";
@@ -45,28 +45,14 @@ const sessionFor = async (user) => ({
  * new account here. Member accounts from before the split may still lack `app`; they belong to
  * the legacy app.
  */
-const findAccountForApp = async (identity, app) => {
-  if (MEMBERS_SHARE_ACCOUNTS_ACROSS_APPS) {
-    // TEMPORARY: any member account signs in to every app. A creator account still wins, then
-    // the member account in this app (an identity may already have one per app), then the oldest.
-    const accounts = await User.find({ ...identity, role: { $in: ["service_provider", "user"] } }).sort({
-      createdAt: 1,
-    });
-    return (
-      accounts.find((u) => u.role === "service_provider") ??
-      accounts.find((u) => accountApp(u) === app) ??
-      accounts[0] ??
-      null
-    );
-  }
-  return User.findOne({
+const findAccountForApp = (identity, app) =>
+  User.findOne({
     ...identity,
     $or: [
       { role: "service_provider" },
       { role: "user", app: app === legacyClientApp() ? { $in: [app, null] } : app },
     ],
   }).sort({ role: 1 }); // "service_provider" < "user": a creator account wins
-};
 
 /**
  * Verify a full session token. A signup token carries `purpose: "signup"` and is REJECTED
@@ -276,10 +262,7 @@ export const completeSignup = async ({ signupToken, name, role, email, app = leg
   if (existing.some((u) => u.role === "service_provider")) {
     throw new AppError(409, duplicate, "ALREADY_REGISTERED");
   }
-  if (
-    role === "user" &&
-    existing.some((u) => u.role === "user" && (MEMBERS_SHARE_ACCOUNTS_ACROSS_APPS || accountApp(u) === app))
-  ) {
+  if (role === "user" && existing.some((u) => u.role === "user" && accountApp(u) === app)) {
     throw new AppError(409, duplicate, "ALREADY_REGISTERED");
   }
   if (role === "service_provider" && existing.length) {

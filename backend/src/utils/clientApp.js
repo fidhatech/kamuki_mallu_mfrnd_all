@@ -17,14 +17,6 @@ export const CLIENT_APPS = ["kamuki", "mallufrnd", "mfrndhost"];
 
 const DEFAULT_LEGACY_APP = "kamuki";
 
-/**
- * TEMPORARY: while true, a member (`user`) account is shared by every app, like a creator's —
- * a man who signed up in one app signs in to all three with the same account (and wallet), and
- * signing up again in another app is refused as ALREADY_REGISTERED. Set back to `false` to
- * restore one member account per app.
- */
-export const MEMBERS_SHARE_ACCOUNTS_ACROSS_APPS = true;
-
 /** The app that headerless requests, and member accounts from before the split, belong to. */
 export const legacyClientApp = () => {
   const configured = process.env.LEGACY_CLIENT_APP?.trim().toLowerCase();
@@ -54,9 +46,7 @@ export const requestClientApp = (req) => {
  * creator's or an admin's works everywhere.
  */
 export const tokenAllowedInApp = (payload, requestApp) =>
-  MEMBERS_SHARE_ACCOUNTS_ACROSS_APPS ||
-  payload.role !== "user" ||
-  (payload.app ?? legacyClientApp()) === requestApp;
+  payload.role !== "user" || (payload.app ?? legacyClientApp()) === requestApp;
 
 /** The app a member account belongs to. Accounts saved before the split have none yet. */
 export const accountApp = (user) => (user.role === "user" ? (user.app ?? legacyClientApp()) : null);
